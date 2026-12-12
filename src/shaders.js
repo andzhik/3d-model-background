@@ -65,6 +65,8 @@ export const vertexShader = /* glsl */ `
 
 export const fragmentShader = atmosphere + /* glsl */ `
   uniform sampler2DShadow sunlight;
+  uniform sampler2DShadow lemurShadow;
+  uniform mat4 lemurMatrix;
   uniform vec2 texel;
   uniform vec3 key;
   uniform bool mirrored;
@@ -85,8 +87,13 @@ export const fragmentShader = atmosphere + /* glsl */ `
     if (any(lessThan(p, vec3(0.))) || any(greaterThan(p, vec3(1.)))) return 1.;
     p.z -= .000035;
     vec2 d = texel * .56;
-    return .25 * (texture(sunlight, p + vec3(d, 0.)) + texture(sunlight, p - vec3(d, 0.))
+    float lit = .25 * (texture(sunlight, p + vec3(d, 0.)) + texture(sunlight, p - vec3(d, 0.))
                 + texture(sunlight, p + vec3(d.x, -d.y, 0.)) + texture(sunlight, p + vec3(-d.x, d.y, 0.)));
+    vec3 q = (lemurMatrix * vec4(point, 1.)).xyz * .5 + .5;
+    if (all(lessThan(abs(q - .5), vec3(.5)))) {
+      lit *= texture(lemurShadow, q - vec3(0., 0., .0003));
+    }
+    return lit;
   }
 
   void main() {

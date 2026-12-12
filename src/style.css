@@ -178,6 +178,29 @@ kbd + kbd { margin-left: -5px }
 }
 #reset:hover { background: #ffdb90; transform: translateY(-2px) }
 .hints svg { width: 19px }
+#yoga {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  border: var(--line);
+  border-radius: 28px;
+  padding: 5px 7px 5px 17px;
+  font-size: 14px;
+}
+#yoga select { border-radius: 20px; padding: 7px 12px; background: #172b35cb }
+.mobile #yoga { bottom: calc(var(--bottom) + 62px) }
+@media (max-width: 540px) {
+  #yoga, .mobile #yoga { bottom: calc(var(--bottom) + 112px); left: auto; right: var(--pad); transform: none }
+  #yoga { gap: 5px; padding-left: 11px }
+  #yoga select { padding-inline: 6px }
+}
 .flying .hints, .mobile .hints { display: none }
 .flying #shade { opacity: .72 }
 .instruments {

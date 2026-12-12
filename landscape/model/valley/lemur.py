@@ -14,6 +14,7 @@ from mathutils import Matrix, Vector
 
 from .geometry import Mesh, UP, collection, place, tint
 from .terrain import POINT
+from .yoga import animate
 
 MM4 = .004
 SIDES = [(1,'.L'),(-1,'.R')]
@@ -27,6 +28,7 @@ class Skin(Mesh):
         self.rest = {}
         self.motion = {}
         self.weights = []
+        self.blink = {}
         self.rand = Random(499)
         self.bone('Root',None,(0,0,0),(0,0,40))
         self.bone('Pelvis','Root',(0,0,58),(0,0,126),offset=(0,0,311.1))
@@ -106,18 +108,6 @@ class Skin(Mesh):
                 bone.parent = data.edit_bones[parent]
                 bone.use_connect = (bone.head-bone.parent.tail).length<.00001
         bpy.ops.object.mode_set(mode='OBJECT')
-        # Convert global rotations to Blender's parent-relative pose channels.
-        for name,(parent,_,_) in self.rest.items():
-            rest = data.bones[name].matrix_local
-            delta = self.motion[name].copy()
-            if parent:
-                delta = self.motion[parent].inverted() @ delta
-            delta.translation *= MM4
-            pose = rig.pose.bones[name]
-            pose.matrix_basis = rest.inverted() @ delta @ rest
-            pose.keyframe_insert('location',frame=1)
-            pose.keyframe_insert('rotation_quaternion',frame=1)
-        rig.animation_data.action.name = 'Lotus | seated meditation'
         self.v = [v*MM4 for v in self.v]
         skin = self.emit(group,'Lemur | pied coat',mat)
         skin.parent = rig
@@ -134,6 +124,7 @@ class Skin(Mesh):
         mod = skin.modifiers.new('Lotus | skin','ARMATURE')
         mod.object = rig
         mod.use_deform_preserve_volume = True
+        animate(scene,rig,skin,self,MM4)
         bpy.context.view_layer.update()
 
 
@@ -174,9 +165,10 @@ def legs(m,s,side):
     foot = m.bone('Foot'+side,shin,ankle,toe,FORWARD)
     m.limb(thigh,hip,knee,[
         (-.33,0,0,SLATE),(-.14,39,44,SLATE),(.26,53,56,'696165'),
-        (.68,52,58,'736868'),(1,39,45,'817575'),(1.24,0,0,SLATE)],9)
+        (.68,52,58,'736868'),(.92,46,48,'817575'),(1.11,33,34,'817575'),
+        (1.24,0,0,SLATE)],9)
     m.limb(shin,knee,ankle,[
-        (-.24,0,0,SLATE),(-.15,33,32,'645d64'),(.06,47,49,'827b81'),
+        (-.24,0,0,SLATE),(-.12,33,32,'766b70'),(.06,45,47,'7c7377'),
         (.31,40,36,'706971'),(.63,26,23,'837a79'),(.99,19,17,'807776'),
         (1.045,0,0,SLATE)],8)
     m.limb(foot,ankle,toe,[(-.24,0,0,SLATE),(0,19,16,SLATE),
@@ -194,15 +186,27 @@ def arms(m,s,side):
     upper = m.bone('Arm'+side,'Chest',shoulder,elbow,lateral)
     fore = m.bone('Forearm'+side,upper,elbow,wrist,lateral)
     palm = m.bone('Hand'+side,fore,wrist,(s*194,-91,112),lateral)
-    m.limb(upper,shoulder,elbow,[
-        (-.29,0,0,SLATE),(-.1,26,26,'534f56'),(.29,33,30,'5e5960'),
-        (.7,26,23,'686268'),(.99,22,20,'6e676d'),(1.17,0,0,SLATE)],8,FORWARD)
-    m.limb(fore,elbow,wrist,[
-        (-.19,0,0,SLATE),(.04,23,20,'71686b'),(.39,22,18,'93837d'),
-        (.94,15,13,'9d8e87'),(1.12,0,0,'5e5556')],7)
-    m.limb(palm,wrist,(s*197,-92,111),[
-        (-.22,0,0,INK),(0,15,13,'363238'),(.58,20,14,'322f36'),
-        (.97,15,11,'24232b'),(1.19,0,0,INK)],7)
+    # A single sleeve from the shoulder through the heel of the hand.
+    # The same ring of vertices belongs to both sides of each hinge.
+    prev = None
+    for j,(joint,t,w,h,color,other) in enumerate([
+            (upper,-.10,26,26,'534f56',None),(upper,.29,30,33,'5e5960',None),
+            (upper,.76,24,26,'686268',None),(upper,1,23,22,'6e676d',fore),
+            (fore,.32,22,20,'83787a',None),(fore,.78,17,16,'968681',None),
+            (fore,1,16,14,'94827c',palm),(palm,.34,18,14,'494147',None),
+            (palm,.68,21,14,'38343b',None),(palm,1,16,11,'29272e',None)]):
+        _,a,b = m.rest[joint]
+        row = []
+        for i in range(8):
+            angle = tau*(i+.12*(j%2))/8
+            row.append(m.point(a.lerp(b,t)+Vector((0,w*cos(angle),h*sin(angle)))))
+            m.weights.append({joint:.5,other:.5} if other else {joint:1})
+        if prev:
+            m.strip(prev,row,color)
+        else:
+            m.cap(row,m.vertex(Vector(shoulder).lerp(Vector(elbow),-.29),upper),SLATE)
+        prev = row
+    m.cap(prev,m.vertex((s*204,-92,110),palm),INK)
     # Thumb and index meet above the open palm, leaving a clear loop.
     digits = [
         ('Thumb',[(174,-92,126,10),(189,-90,141,8),(198,-91,154,5)]),
@@ -224,37 +228,50 @@ def head(m):
     def face(p):
         return m.vertex(p,'Head')
 
-    seam = [face(p) for p in [(0,0,437),(0,-49,412),(0,-74,372),
-                              (0,-85,342),(0,-47,319)]]
+    seam = [face(p) for p in [(0,0,437),(0,-53,411),(0,-76,372),
+                              (0,-85,342),(0,-50,317)]]
     outlines = []
     for s,side in SIDES:
         def arc(pts):
             return [face((s*x,y,z)) for x,y,z in pts]
 
-        contour = [seam[0]]+arc([(27,-18,430),(49,-22,420),(57,-28,399),
-                                  (64,-30,350),(45,-35,329),(21,-48,322)])+[seam[-1]]
+        contour = [seam[0]]+arc([(28,-21,434),(49,-29,422),(59,-34,398),
+                                  (66,-35,349),(46,-43,329),(21,-50,321)])+[seam[-1]]
         outlines.append(contour)
-        patch = arc([(31,-62,406),(38,-59,401),(46,-55,391),(49,-53,376),
-                     (44,-59,362),(31,-69,355),(19,-71,360),(12,-73,364),
-                     (8,-75,374),(14,-71,391),(23,-68,398)])
-        m.strip(contour+seam[-2:0:-1],patch,
-                ['f5e8dd','5b5354','534e55','a99994',MILK,'eee7da','e5d5ca',
+        patch = arc([(32,-62,402),(39,-59,395),(47,-55,386),(49,-54,373),
+                     (43,-61,359),(32,-68,352),(20,-72,359),(13,-74,363),
+                     (9,-76,372),(15,-73,385),(23,-69,393)])
+        # The dark crown ends in a low, nearly horizontal brow above the blaze.
+        brow, = arc([(25,-49,411)])
+        m.face((seam[0],contour[1],brow),'64595a')
+        m.face((seam[0],brow,seam[1]),'5e5559')
+        m.strip([brow]+contour[1:]+seam[-2:0:-1],patch,
+                ['fff2e7','60565a','534e55','c0afaa',MILK,'eee7da','e5d5ca',
                  'c9b5a8','fff3e0','fff7eb','fff1e7'])
-        lid = arc([(28,-77,387),(35,-76,386),(42,-74,383),(44,-72,379),
-                   (38,-75,373),(31,-78,370),(22,-79,370),(18,-79,373),
-                   (16,-79,376),(19,-79,381),(23,-78,385)])
+        first = len(m.v)
+        lid = arc([(29,-78,382),(36,-77,382),(42,-75,380),(44,-74,377),
+                   (39,-77,371),(31,-79,368),(23,-80,369),(18,-80,372),
+                   (15,-80,375),(19,-80,378),(23,-79,381)])
         m.strip(patch,lid,['302d34','211e24','191820','302c30','26252e','38343a',
                            '2d2c34','1e1d26','16141c','292731','302d38'],.17)
-        # Inset amber irises, dark limbal rings, pupils and catchlights.
-        for r,y,c in [(8.5,-78,'131119'),(6.1,-79,'8c430b'),(4.45,-80,'d27b11')]:
-            row = arc([(29+r*cos(a),y,378+r*.8*sin(a)) for a in
-                       (tau*(.27-i/11) for i in range(11))])
-            m.strip(lid,row,c,.16)
+        # Set the upper edge of the amber iris under the lid.
+        amber = ['743706','864308','a5520b','b96510','bc6811','c36d12',
+                 'bf690d','b7610a','a5520b','884006','71330a']
+        for r,y,c in [(9.2,-80,'100f15'),(8.1,-81,'492509'),(4.35,-82,amber)]:
+            row = arc([(29+r*cos(a),y,375+min(4.9,r*.81*sin(a))) for a in
+                       (tau*(.25-i/11) for i in range(11))])
+            m.strip(lid,row,c,.12)
             lid = row
-        m.cap(lid,face((s*29,-82,378)),'100d12')
-        glint = (s*29+3.4,-80.5,381)
-        m.limb('Head',glint,(glint[0],-83,glint[2]),
-               [(-.8,0,0,MILK),(0,1.8,1.8,MILK),(1,0,0,'ffffff')],6)
+        m.cap(lid,face((s*29,-83,375)),'100d12')
+        glint = (s*29+2.65,-82.7,377.4)
+        m.limb('Head',glint,(glint[0],-84,glint[2]),
+               [(-.8,0,0,MILK),(0,1.55,1.55,MILK),(1,0,0,'ffffff')],6)
+        for i in range(first,len(m.v)):
+            x,y,z = m.motion['Head'] @ m.v[i]
+            crease = 372 + .022*(abs(x)-28)**2
+            # Fold the colored rings and glints back behind the meeting lids.
+            inset = 0 if i<first+11 else 9
+            m.blink[i] = Vector((0,inset,crease-z+.025*(z-375)))
         ear = m.bone('Ear'+side,'Head',(s*49,-2,384),(s*88,13,444))
         outer = [(41,-1,411),(56,-2,430),(90,13,444),(93,9,405),
                  (81,3,386),(57,-2,370),(46,-3,382)]
@@ -278,8 +295,8 @@ def head(m):
 
     # The dark muzzle narrows at the tear ducts and projects beyond the chin.
     prev = None
-    for y,w,h,z,c in [(-57,23,19,343,'493e42'),(-78,22,17,343,'3b373b'),
-                      (-94,16,11,341,'28252b'),(-101,11,7,343,'131218')]:
+    for y,w,h,z,c in [(-57,25,19,343,'493e42'),(-78,24,17,342,'494348'),
+                      (-93,17,11,338,'302d33'),(-99,12,7,340,'18161b')]:
         row = [face((x*w,y,z+dz*h)) for x,dz in
                [(0,1.35),(.52,.97),(1,.07),(.9,-.49),(.49,-.92),
                 (0,-1),(-.49,-.92),(-.9,-.49),(-1,.07),(-.52,.97)]]
@@ -288,7 +305,7 @@ def head(m):
         else:
             m.cap(row,face((0,-46,343)),c)
         prev = row
-    m.cap(row,face((0,-105,337)),'100e11')
+    m.cap(row,face((0,-105,333)),'100e11')
     for sign in (-1,1):
         m.limb('Head',(sign*5,-98,343),(sign*6,-104,344),
                [(-.3,0,0,INK),(0,5,3,'27242a'),(.5,4,2,'16151a'),
@@ -299,10 +316,10 @@ def tail(m):
     # One continuous tube. Share each boundary ring between adjacent bones.
     # Successive rotations about Z keep the stripes upright through the curl.
     path = [Vector((x,y,28)) for x,y in [
-        (0,33),(12,75),(48,97),(91,96),(130,77),(168,46),(199,11),
-        (218,-31),(226,-78),(228,-126),(225,-177),(216,-228),(206,-280),
-        (186,-330),(150,-366),(110,-388),(70,-398),(33,-398),
-        (-3,-393),(-38,-387),(-71,-382),(-96,-379)]]
+        (0,33),(11,67),(43,85),(80,84),(115,70),(149,47),(178,20),
+        (198,-13),(208,-51),(211,-90),(212,-130),(208,-169),(198,-206),
+        (178,-237),(148,-258),(111,-270),(73,-274),(36,-274),
+        (1,-272),(-32,-268),(-63,-266),(-89,-266)]]
     names = []
     for j,(a,b) in enumerate(zip(path,path[1:])):
         parent = names[-1] if names else 'Pelvis'

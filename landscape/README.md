@@ -45,33 +45,55 @@ change its whole family. To change a single copy, make its mesh single-user firs
 
 ### Inspect the lemur
 
-![T-pose and two views of the seated lemur](lemur-poses.png)
+![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
 
-Select **Lemur | Lotus** in the **11 | Ring-tailed lemur** collection.
-In **Armature Data Properties → Skeleton**, switch between **Rest Position**
-for the standing T-pose with extended tail and **Pose Position** for meditation.
-To see the bones, turn on **Show Overlays** in the viewport and enter Pose Mode.
+Choose **Lotus Point | still** under **Scene Properties → Camera**. Start
+at frame 1 and press **Space** to see the entire 14-second cycle. The
+default **Flight** camera arrives during Lotus at frame 1261 and catches
+the rise back to standing.
 
-The 51-bone armature drives a single flat-shaded mesh made of overlapping
-volumes at the joints. The **Lotus | seated meditation** action holds one
-keyed pose throughout the flight. The fingers keep their gesture in the
-rest pose. Each digit has its own bone and the tail has 21 segments.
-The model and pose are specific to the landscape and live in
-[`model/valley/lemur.py`](model/valley/lemur.py).
+| Pose | Frame in the first cycle |
+| --- | --- |
+| Mountain | 1 |
+| Upward salute | 70 |
+| Bend left | 112 |
+| Bend right | 175 |
+| Lotus | 253 |
+
+To hold a pose, select **Lemur | Lotus** in the **11 | Ring-tailed lemur**
+collection. Open the **Dope Sheet**, switch its mode to **Action Editor**
+and choose the corresponding **Yoga** action. Select **Yoga | Flow** to
+resume the sequence. The **Inhale** and **Blink** shape keys play on the
+coat independently of the selected action.
+
+In **Armature Data Properties → Skeleton**, **Rest Position** shows the
+T-pose with an extended tail. Switch back to **Pose Position** for animation.
+Turn on **Show Overlays** and enter Pose Mode to inspect the 51 bones.
+Each arm runs continuously through the elbow and wrist into the palm.
+The fingers retain their meditation gesture. The tail has 21 segments.
+See [the overhead view](lemur-overhead.png), [the hand](lemur-hand.png)
+and [the eyelids](lemur-blink.png).
+
+[`lemur.py`](model/valley/lemur.py) builds the model and rig.
+[`yoga.py`](model/valley/yoga.py) sets the pose timing, solves the knees
+as the legs cross, curls the tail and keys the actions.
 
 ### Rebuild and check the flyover
 
 From this folder, the first command below the variable assignment overwrites
 only `flyover.blend`. Save any hand edits under a different filename first.
 The second command checks the saved meshes, linked model reuse, tree grounding,
-rest and seated poses, skin weights, framing during the five-second hold and
-camera clearance at every frame using the posed geometry. It also checks
+rest pose, five holds, skin weights, ground contact and motion over a full
+cycle. It checks framing against the animated mesh for all five seconds
+at Lotus Point and camera clearance at every frame using an enclosing
+sphere for the moving lemur. It also checks
 the water tint, facet sizes, transparency and looping vertical motion. It
 checks that the underwater objects sit on the bed below the lowest wave
 and that the river, lake and tarn each contain all three kinds of detail. It
 casts rays through the mine to check the opening, the floor and the view of
 the lantern from the edge of the flying area.
-The last command renders `lemur-poses.png` without changing the saved file.
+The last command renders the pose lineup and the three detail views without
+changing the saved file.
 
 ```powershell
 $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
@@ -110,11 +132,13 @@ the same Blender executable as above.
 ```
 
 This writes [valley.bin.gz](../public/valley.bin.gz) and leaves the Blender
-file untouched. The exporter samples the seated lemur, groups linked meshes,
+file untouched. The exporter samples the yoga flow every three frames and
+packs the breathing and blinking offsets separately. It groups linked meshes,
 copies per-face colors and transforms, and creates lower-detail trees for
 distance. It also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates
-Cycles lighting with a cached sunlight shadow map and a lower-resolution
-reflection pass. The minimap uses the existing Atlas render.
+Cycles lighting with a cached sunlight shadow map, a small shadow map for the
+moving lemur and a lower-resolution reflection pass. The minimap uses the
+existing Atlas render.
 
 See the [flight controls and browser checks](../README.md#fly-the-valley-in-threejs).

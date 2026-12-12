@@ -1,12 +1,17 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
 from math import isfinite
+from pathlib import Path
+import sys
 
 import bmesh
 import bpy
 from mathutils import Euler, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from valley.yoga import PERIOD, POSES, BLINKS
 
 
 def check_lemur(scene):
@@ -15,6 +20,16 @@ def check_lemur(scene):
     assert skin.find_armature()==rig and rig.data.pose_position=='POSE'
     for v in skin.data.vertices:
         assert abs(sum(g.weight for g in v.groups)-1)<1e-5, v.index
+    flow = rig.animation_data.action
+    assert flow.name=='Yoga | Flow'
+    for label,frame in POSES.items():
+        scene.frame_set(frame)
+        expected = [b.tail.copy() for b in rig.pose.bones]
+        rig.animation_data.action = bpy.data.actions['Yoga | '+label]
+        scene.frame_set(frame+51)
+        assert all((v-b.tail).length<.0001 for v,b in zip(expected,rig.pose.bones)), label
+        rig.animation_data.action = flow
+    scene.frame_set(scene.timeline_markers['Lotus Point'].frame)
     for side in ('.L','.R'):
         arm = rig.data.bones['Arm'+side]
         direction = (arm.tail_local-arm.head_local).normalized()
@@ -23,30 +38,64 @@ def check_lemur(scene):
         assert (shin.tail_local-shin.head_local).normalized().z<-.9999
         assert rig.pose.bones['Hand'+side].head.z < rig.pose.bones['Chest'].head.z
         assert rig.pose.bones['Foot'+side].head.x*direction.x < 0
-    assert rig.data.bones['Tail.21'].tail_local.y > 3
-    assert rig.pose.bones['Tail.21'].tail.y < -1
+        for pair in [('Arm','Forearm'),('Forearm','Hand')]:
+            groups = {skin.vertex_groups[n+side].index for n in pair}
+            assert sum({g.group for g in v.groups}==groups for v in skin.data.vertices)==8
+    length = sum(b.length for b in rig.data.bones if b.name.startswith('Tail.'))
+    assert 3<length<3.2 and -1.15<rig.pose.bones['Tail.21'].tail.y<-1
     deps = bpy.context.evaluated_depsgraph_get()
     posed = skin.evaluated_get(deps)
     for mesh in (skin.data,posed.data):
         assert all(isfinite(x) for v in mesh.vertices for x in v.co)
         assert abs(min(v.co.z for v in mesh.vertices))<.002
         assert all(p.area>1e-10 for p in mesh.polygons)
-    print(f'T-pose and seated pose checked, {len(rig.data.bones)} bones, '
-          f'{len(skin.data.polygons)} triangles, normalized weights.')
-    return skin,posed
+    print(f'Rest and {len(POSES)} holds checked, {len(rig.data.bones)} bones, '
+          f'{len(skin.data.polygons)} triangles, normalized weights and shared wrist/elbow rings.')
+    keys = skin.data.shape_keys.key_blocks
+    radius = 0
+    for f in range(1,PERIOD+2):
+        scene.frame_set(f)
+        bones = rig.pose.bones
+        if f in BLINKS:
+            assert keys['Blink'].value>.99
+        if f==1:
+            assert keys['Inhale'].value<.01 and bones['Head'].head.z>2.5
+            assert bones['Hand.L'].head.z<bones['Chest'].head.z
+        if f==49:
+            assert keys['Inhale'].value>.99 and keys['Blink'].value<.01
+        if f==POSES['Upward salute']:
+            assert all(bones['Hand'+s].head.z>bones['Head'].tail.z for s in ('.L','.R'))
+        if f==POSES['Bend left']:
+            assert bones['Head'].head.x>.2
+        if f==POSES['Bend right']:
+            assert bones['Head'].head.x<-.2
+        verts = [v.co.copy() for v in skin.evaluated_get(deps).data.vertices]
+        assert -.002<min(v.z for v in verts)<.01, f
+        radius = max(radius,max(v.length for v in verts))
+        if f==1:
+            first = verts
+        else:
+            assert max((p-q).length for p,q in zip(previous,verts))<.4, f
+        previous = verts
+    assert max((p-q).length for p,q in zip(first,verts))<.0001
+    print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing.')
+    return skin,radius
 
 
-def check_framing(scene,posed,eyes,channels):
+def check_framing(scene,skin,eyes,channels):
     # Test the actual skin against all four image edges for the whole hold.
     frame = scene.camera.data.view_frame(scene=scene)
     right,top = max(v.x/-v.z for v in frame),max(v.y/-v.z for v in frame)
     angles = [channels.find('rotation_euler',index=i) for i in range(3)]
-    vertices = [posed.matrix_world @ v.co for v in posed.data.vertices]
+    deps = bpy.context.evaluated_depsgraph_get()
     first = scene.timeline_markers['Lotus Point'].frame
     for f in range(first,first+5*scene.render.fps+1):
+        scene.frame_set(f)
+        posed = skin.evaluated_get(deps)
         eye = eyes[f-scene.frame_start]
         view = Euler(tuple(c.evaluate(f) for c in angles)).to_matrix().transposed()
-        for v in vertices:
+        for vert in posed.data.vertices:
+            v = posed.matrix_world @ vert.co
             x,y,z = view @ (v-eye)
             assert abs(x)<-z*right and abs(y)<-z*top, (f,v)
     print(f'Entire lemur inside the flight camera for five seconds from {first}.')
@@ -134,7 +183,7 @@ def check_mine(scene,terrain,objects):
 
 def check(scene):
     check_water(scene)
-    skin,posed = check_lemur(scene)
+    skin,reach = check_lemur(scene)
     objects = [o for o in scene.objects if o.type=='MESH']
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
@@ -176,16 +225,19 @@ def check(scene):
     frames = range(scene.frame_start,scene.frame_end+1)
     locations = [channels.find('location',index=i) for i in range(3)]
     eyes = [Vector(tuple(c.evaluate(f) for c in locations)) for f in frames]
-    check_framing(scene,posed,eyes,channels)
+    check_framing(scene,skin,eyes,channels)
     line = KDTree(len(eyes))
     for f,p in zip(frames,eyes):
         line.insert(p,f)
     line.balance()
-    # Only meshes that can get within 10 m of the camera need exact tests.
+    # The entire moving character fits inside this sphere for the whole cycle.
+    distance,at = min(((eye-skin.matrix_world.translation).length-reach,f)
+                      for eye,f in zip(eyes,frames))
+    # Only static meshes within 10 m of the camera need exact tests.
     vertices,faces = [],[]
     for obj in objects:
         if obj==skin:
-            obj = posed
+            continue
         matrix = obj.matrix_world
         radius = max((matrix.to_3x3()@Vector(p)).length for p in obj.bound_box)
         if line.find(matrix.translation)[2] > radius + 10:
@@ -195,10 +247,12 @@ def check(scene):
         faces.extend(tuple(start+i for i in poly.vertices) for poly in obj.data.polygons)
     world = BVHTree.FromPolygons(vertices,faces)
     closest,frame = min((world.find_nearest(p)[3],f) for p,f in zip(eyes,frames))
-    print(f'{len(eyes)} frames. Minimum clearance {closest:.2f} m at {frame}.')
+    print(f'{len(eyes)} frames. Scenery clearance {closest:.2f} m at {frame}. '
+          f'Lemur clearance at least {distance:.2f} m at {at}.')
     step = max((b-a).length for a,b in zip(eyes,eyes[1:]))
     # The BVH includes the flat water basis. Allow for the highest crest.
     assert closest>step+cam.data.clip_start+.04, (closest,step)
+    assert distance>step+cam.data.clip_start, (distance,step)
     print('All tree roots grounded. Camera path clear.')
 
 

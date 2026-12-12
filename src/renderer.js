@@ -3,31 +3,55 @@ import { populate } from './valley.js'
 import { fragmentShader, sky, vertexShader } from './shaders.js'
 import waterSettings from '../landscape/model/valley/water.json'
 
-// The scenery and lighting are fixed. Cache a single orthographic depth pass
-// for the whole playable valley, including trees outside the current view.
-function sunlight(renderer, scene, key) {
-  const width = Math.min(3072, renderer.capabilities.maxTextureSize)
-  const height = Math.floor(width * 2 / 3)
+function shadowMap(renderer, scene, light, width, height) {
   const depth = new THREE.DepthTexture(width, height)
   depth.compareFunction = THREE.LessEqualCompare
   depth.minFilter = depth.magFilter = THREE.LinearFilter
   const target = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth })
-  const light = new THREE.OrthographicCamera(-239, 239, 174, -138, 1, 1150)
-  light.position.copy(key).multiplyScalar(570)
-  light.up.set(0, 0, 1)
-  light.lookAt(0, 0, 0)
+  light.updateMatrixWorld()
   const material = new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false })
-  scene.overrideMaterial = material
-  renderer.setRenderTarget(target)
-  renderer.render(scene, light)
-  renderer.setRenderTarget(null)
-  scene.overrideMaterial = null
-  material.dispose()
-  return {
-    sunlight: { value: depth },
-    texel: { value: new THREE.Vector2(1 / width, 1 / height) },
-    lightMatrix: { value: new THREE.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse) },
+  function draw() {
+    scene.overrideMaterial = material
+    renderer.setRenderTarget(target)
+    renderer.render(scene, light)
+    renderer.setRenderTarget(null)
+    scene.overrideMaterial = null
   }
+  draw()
+  return {
+    draw, depth, matrix: new THREE.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
+  }
+}
+
+function sunlight(renderer, scene, key, lemur, uniforms) {
+  // Cache fixed scenery once. A separate small map follows the moving figure.
+  const width = Math.min(3072, renderer.capabilities.maxTextureSize)
+  const height = Math.floor(width * 2 / 3)
+  function light(center, distance, ...bounds) {
+    const camera = new THREE.OrthographicCamera(...bounds)
+    camera.position.copy(center).addScaledVector(key, distance)
+    camera.up.set(0, 0, 1)
+    camera.lookAt(center)
+    return camera
+  }
+  lemur.visible = false
+  const world = light(new THREE.Vector3(), 570, -239, 239, 174, -138, 1, 1150)
+  const fixed = shadowMap(renderer, scene, world, width, height)
+  lemur.visible = true
+  const casters = new THREE.Scene()
+  casters.add(lemur.clone()) // Shares the animated geometry.
+  const center = lemur.position.clone()
+  center.z += 1.5
+  const local = light(center, 8, -2.6, 2.6, 2.6, -2.6, .1, 18)
+  const moving = shadowMap(renderer, casters, local, 512, 512)
+  Object.assign(uniforms, {
+    sunlight: { value: fixed.depth },
+    texel: { value: new THREE.Vector2(1 / width, 1 / height) },
+    lightMatrix: { value: fixed.matrix },
+    lemurShadow: { value: moving.depth },
+    lemurMatrix: { value: moving.matrix },
+  })
+  return moving.draw
 }
 
 export function createRenderer(canvas, meshes) {
@@ -54,9 +78,10 @@ export function createRenderer(canvas, meshes) {
     transparent: true, depthWrite: false,
   })
   const valley = populate(scene, meshes, land, water)
+  const { lemur } = valley
   valley.clouds.visible = valley.lake.visible = false
   valley.update()
-  Object.assign(uniforms, sunlight(renderer, scene, key))
+  const shadow = sunlight(renderer, scene, key, lemur.mesh, uniforms)
   valley.clouds.visible = valley.lake.visible = true
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
@@ -142,7 +167,15 @@ export function createRenderer(canvas, meshes) {
     }
   }
 
+  let pose = ''
+  function selectPose(name) {
+    pose = name
+  }
   function draw(time) {
+    if (camera.position.distanceToSquared(lemur.mesh.position) < 55 ** 2) {
+      lemur.animate(time, pose)
+      shadow()
+    }
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
       const phase = time * 2 * Math.PI / period
@@ -152,5 +185,5 @@ export function createRenderer(canvas, meshes) {
     renderer.render(scene, camera)
   }
   resize()
-  return { resize, updateView, draw, measure, quality }
+  return { resize, updateView, draw, measure, quality, selectPose, poses: lemur.poses }
 }

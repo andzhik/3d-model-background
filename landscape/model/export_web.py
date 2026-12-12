@@ -67,11 +67,53 @@ def distant_tree(source, output):
     return count
 
 
-def clearance(groups, output):
+def yoga(skin):
+    """Sample Blender's volume-preserving skin once per rig key. Keep the
+    two shape-key offsets separate so they still play during held poses."""
+    scene = bpy.context.scene
+    flow = skin.parent.animation_data.action
+    poses = {m.name: m.frame-1 for m in flow.pose_markers}
+    period = int(flow.frame_range[1]-flow.frame_range[0])
+    step, scale = 3, 8192
+    assert period % step == 0
+    keys = skin.data.shape_keys
+    curves = keys.animation_data.action.layers[0].strips[0].channelbags[0].fcurves
+    weights = [[round(curves.find(f'key_blocks["{name}"].value').evaluate(f), 5)
+                for f in range(1, period+1)] for name in ('Inhale','Blink')]
+    keys.animation_data.action = None
+    inhale, blink = keys.key_blocks['Inhale'], keys.key_blocks['Blink']
+    deps = bpy.context.evaluated_depsgraph_get()
+    count = len(skin.data.vertices)
+    samples = []
+    for frame in range(1, period+1, step):
+        for i, (inhale.value, blink.value) in enumerate([(0,0), (1,0), (0,1)]):
+            scene.frame_set(frame)
+            points = np.empty((count, 3), np.float32)
+            skin.evaluated_get(deps).data.vertices.foreach_get('co', points.ravel())
+            if i == 0:
+                base = points
+            samples.append(points-base if i else base)
+    inhale.value = blink.value = 0
+    scene.frame_set(1)
+    samples = np.array(samples)
+    assert np.abs(samples).max()*scale < 32767
+    triangles = np.empty((len(skin.data.loop_triangles), 3), np.int32)
+    skin.data.loop_triangles.foreach_get('vertices', triangles.ravel())
+    output = triangles.tobytes() + np.rint(samples*scale).astype('<i2').tobytes()
+    assert len(output) % 4 == 0
+    # Include the full reach of the stretches when building the clearance grid.
+    bounds = np.vstack([samples[::3], samples[::3]+samples[1::3]]).reshape(-1, 3)
+    bounds += np.array(skin.matrix_world.translation)
+    info = dict(poses=poses, fps=scene.render.fps, period=period, step=step, scale=scale,
+                vertices=count, inhale=weights[0], blink=weights[1])
+    return info, output, bounds
+
+
+def clearance(groups, output, motion):
     """Half-metre grid. The camera climbs ahead of roofs, tree crowns and steep banks."""
     radius, step = 216, .5
     size = int(2 * radius / step) + 1
-    points, faces, canopy = [], [], []
+    points, faces, canopy = [], [], [motion]
     for mesh, objects in groups.items():
         if mesh.name.startswith(('Cumulus ', 'Meadow ', 'Mirror Lake')):
             continue
@@ -109,6 +151,8 @@ def clearance(groups, output):
 def export():
     if not bpy.app.background:
         raise RuntimeError('Run in a separate background Blender process.')
+    skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
+    info, samples, bounds = yoga(skin)
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:
@@ -118,7 +162,7 @@ def export():
             groups[obj.data].append(obj)
 
     data, meshes = bytearray(), []
-    grid = clearance(groups, data)
+    grid = clearance(groups, data, bounds)
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
         count = triangles(mesh, data, water)
@@ -128,6 +172,9 @@ def export():
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
         if water:
             meshes[-1]['waterVertices'] = len(mesh.vertices)
+        if mesh.name == skin.data.name:
+            meshes[-1]['yoga'] = info
+            data.extend(samples)
     header = json.dumps(dict(grid=grid, meshes=meshes), separators=(',', ':')).encode()
     # Align the float arrays following the uint16 height grid.
     header += b' ' * (-(len(header) + grid['size']**2 * 2) % 4)

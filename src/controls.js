@@ -74,6 +74,13 @@ export function bindControls(flight, renderer, redraw, visit) {
     renderer.quality(event.target.value)
     redraw()
   })
+  const pose = find('#pose')
+  for (const name of renderer.poses) pose.add(new Option(name, name))
+  pose.addEventListener('change', () => {
+    renderer.selectPose(pose.value)
+    pose.blur()
+    redraw()
+  })
   find('#sensitivity').addEventListener('input', event => { flight.sensitivity = event.target.valueAsNumber })
   find('#invert').addEventListener('change', event => { flight.invert = event.target.checked })
   find('#show-fps').addEventListener('change', event => {
@@ -107,7 +114,8 @@ export function bindControls(flight, renderer, redraw, visit) {
           code === 'KeyH' && dialog.id === 'guide')) dialog.close()
       return
     }
-    if (code === 'Space' && event.target instanceof HTMLButtonElement) return
+    if (event.target instanceof HTMLSelectElement ||
+        code === 'Space' && event.target instanceof HTMLButtonElement) return
     if (movement.has(code)) {
       event.preventDefault()
       if (event.repeat) return

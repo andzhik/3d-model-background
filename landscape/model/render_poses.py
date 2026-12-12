@@ -1,4 +1,4 @@
-"""Render three evaluated views of the flyover rig in a temporary studio."""
+"""Render the yoga holds and close inspections in a temporary studio."""
 import sys
 from math import radians
 from pathlib import Path
@@ -9,6 +9,7 @@ from mathutils import Vector
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 
 from valley.geometry import place
+from valley.yoga import POSES, BLINKS
 
 
 def review(scene):
@@ -17,12 +18,11 @@ def review(scene):
     studio = bpy.data.scenes.new('Lotus Point | rig review')
     studio.world = scene.world
     studio.collection.objects.link(next(o for o in scene.objects if o.type=='LIGHT'))
-    for state,x,yaw in [('REST',-2.65,0),('POSE',.06,27),('POSE',2.96,147)]:
-        rig.data.pose_position = state
-        bpy.context.view_layer.update()
+    def snapshot(frame,x=0,yaw=0):
+        scene.frame_set(frame)
         mesh = bpy.data.meshes.new_from_object(
             skin.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-        place(studio.collection,mesh,(x,0,0),yaw=radians(yaw))
+        return place(studio.collection,mesh,(x,0,0),yaw=radians(yaw))
     floor = bpy.data.meshes.new('Seamless')
     floor.from_pydata([(-50,-50,0),(50,-50,0),(50,50,0),(-50,50,0)],[],[(0,1,2,3)])
     mat = bpy.data.materials.new('Dove grey')
@@ -30,18 +30,36 @@ def review(scene):
     shader.inputs['Base Color'].default_value = (.27,.32,.43,1)
     floor.materials.append(mat)
     place(studio.collection,floor)
-    camera = place(studio.collection,bpy.data.cameras.new('Poses'),(0,-12,4.6))
-    camera.rotation_euler = (Vector((0,0,1.28))-camera.location).to_track_quat('-Z','Y').to_euler()
+    camera = place(studio.collection,bpy.data.cameras.new('Poses'))
     camera.data.type = 'ORTHO'
-    camera.data.ortho_scale = 8.74
     studio.camera = camera
     studio.render.engine = scene.render.engine
     studio.cycles.device = scene.cycles.device
-    studio.cycles.samples = 24
+    studio.cycles.samples = 10
+    studio.cycles.use_denoising = True
+    studio.cycles.max_bounces = 3
+    studio.render.use_persistent_data = True
     studio.view_settings.look = scene.view_settings.look
-    studio.render.resolution_x,studio.render.resolution_y = 1800,810
-    studio.render.filepath = '//lemur-poses.png'
-    bpy.ops.render.render(scene=studio.name,write_still=True)
+
+    def render(name,size,width,eye,target):
+        camera.location = eye
+        camera.rotation_euler = (Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler()
+        camera.data.ortho_scale = width
+        studio.render.resolution_x,studio.render.resolution_y = size
+        studio.render.filepath = '//lemur-'+name+'.png'
+        bpy.ops.render.render(scene=studio.name,write_still=True)
+
+    poses = [snapshot(frame,x,yaw) for frame,x,yaw in
+             zip(POSES.values(),[-5.78,-3.08,-.43,2.49,5.46],[0,8,0,-12,0],strict=True)]
+    render('poses',(2560,810),13.46,(0,-12,3.35),(0,0,1.62))
+    for obj in poses:
+        obj.hide_render = True
+    lotus = snapshot(POSES['Lotus'])
+    render('overhead',(980,900),2.38,(0,-.4,10),(0,-.4,0))
+    render('hand',(960,720),.75,(3,-9,3.5),(.66,-.31,.56))
+    lotus.location.x = -.44
+    snapshot(BLINKS[-1],.44)
+    render('blink',(1600,720),1.78,(0,-10,1.92),(0,0,1.5))
 
 
 if __name__=='__main__':

@@ -37,9 +37,56 @@ export function unpack(buffer) {
     mesh.geometry = geometry(mesh.count, mesh.waterVertices)
     if (mesh.distant) mesh.low = geometry(mesh.distant)
     mesh.matrices = read(Float32Array, mesh.instances * 16)
+    if (mesh.yoga) {
+      const { vertices, period, step } = mesh.yoga
+      mesh.yoga.indices = read(Uint32Array, 3 * mesh.count)
+      mesh.yoga.samples = read(Int16Array, 9 * vertices * period / step)
+    }
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected valley data size')
   return { grid, meshes }
+}
+
+// Sample the Blender rig between keys, then layer the two independent
+// shape keys over that pose. Reuse the same flat-shaded buffers on every draw.
+function character({ name, geometry, matrices, yoga }, material) {
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.name = name
+  mesh.applyMatrix4(new THREE.Matrix4().fromArray(matrices))
+  mesh.matrixAutoUpdate = false
+  const { vertices, period, step, fps, poses, scale, indices, samples } = yoga
+  const { position, normal } = geometry.attributes
+  position.setUsage(THREE.DynamicDrawUsage)
+  normal.setUsage(THREE.DynamicDrawUsage)
+  const width = vertices * 3
+  const points = new Float32Array(width)
+  function weight(values, frame) {
+    const i = Math.floor(frame)
+    return THREE.MathUtils.lerp(values[i], values[(i + 1) % period], frame - i)
+  }
+  function animate(seconds, pose) {
+    const time = seconds * fps % period
+    const inhale = weight(yoga.inhale, time)
+    const blink = weight(yoga.blink, time)
+    const frame = (poses[pose] ?? time) / step
+    const mix = frame - Math.floor(frame)
+    const start = Math.floor(frame) * width * 3
+    const next = (start + width * 3) % samples.length
+    for (let i = 0; i < width; i++) {
+      const a = start + i, b = next + i
+      const from = samples[a] + inhale * samples[a + width] + blink * samples[a + 2 * width]
+      const to = samples[b] + inhale * samples[b + width] + blink * samples[b + 2 * width]
+      points[i] = THREE.MathUtils.lerp(from, to, mix) / scale
+    }
+    for (let i = 0; i < indices.length; i++) {
+      const j = indices[i] * 3
+      position.setXYZ(i, points[j], points[j + 1], points[j + 2])
+    }
+    position.needsUpdate = true
+    geometry.computeVertexNormals()
+    geometry.computeBoundingSphere()
+  }
+  return { mesh, animate, poses: Object.keys(poses) }
 }
 
 export async function decodeValley(response) {
@@ -96,6 +143,7 @@ function family(scene, source, material) {
 }
 
 export function populate(scene, meshes, land, water) {
+  let lemur
   const families = []
   const fixed = new Map()
   const frustum = new THREE.Frustum()
@@ -105,6 +153,11 @@ export function populate(scene, meshes, land, water) {
   scene.add(lake, clouds)
   for (const source of meshes) {
     const { name, geometry, instances, matrices } = source
+    if (source.yoga) {
+      lemur = character(source, land)
+      scene.add(lemur.mesh)
+      continue
+    }
     if (instances > 1) {
       const parent = name.startsWith('Cumulus ') ? clouds : scene
       families.push(family(parent, source, land))
@@ -133,5 +186,5 @@ export function populate(scene, meshes, land, water) {
     }
     for (const cull of families) cull(camera?.position, camera && frustum, detail)
   }
-  return { lake, clouds, update }
+  return { lake, clouds, lemur, update }
 }

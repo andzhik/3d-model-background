@@ -22,11 +22,44 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 test('the export includes the posed lemur and reuses the original mesh library', () => {
   assert.equal(meshes.length, 54)
   assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13297)
-  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2374)
+  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2438)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
     assert.ok(m.geometry.boundingSphere.radius > 0)
+  }
+})
+
+test('the yoga loop and held poses keep breathing, blinking and ground clearance', () => {
+  const { lemur } = populate(new Scene(), meshes)
+  const { mesh, poses } = lemur
+  const { geometry, position: origin } = mesh
+  const { position, normal } = geometry.attributes
+  assert.deepEqual(poses, ['Mountain', 'Upward salute', 'Bend left', 'Bend right', 'Lotus'])
+  function height(time, pose) {
+    lemur.animate(time, pose)
+    geometry.computeBoundingBox()
+    assert.ok(Math.abs(geometry.boundingBox.min.z) < .01)
+    return geometry.boundingBox.max.z
+  }
+  const standing = height(0)
+  assert.ok(standing > 3 && standing < 3.1)
+  const start = position.array.slice()
+  assert.ok(height(69 / 24) > standing + .2)
+  assert.ok(height(252 / 24) < 1.8)
+  height(14)
+  assert.deepEqual(position.array, start)
+  for (const pose of poses) {
+    const resting = height(0, pose)
+    // Raised fingertips can stay still while the chest expands.
+    const exhale = position.array.slice()
+    height(2, pose)
+    assert.ok(position.array.some((v, i) => i % 3 === 2 && v > exhale[i] + .01))
+    const open = position.array.slice()
+    height(33 / 24, pose)
+    assert.ok(position.array.some((v, i) => Math.abs(v - open[i]) > .03))
+    assert.ok(normal.array.every(Number.isFinite))
+    assert.ok(minimumAltitude(grid, origin.x, origin.y) > resting + origin.z)
   }
 })
 

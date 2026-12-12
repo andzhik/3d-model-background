@@ -27,6 +27,10 @@ arrows to fly.
 | R | Return to Juniper Crossing |
 | H / F | Show controls / toggle fullscreen |
 
+Press **M** and choose **Lotus Point** to see the lemur. Use the **Lemur**
+menu there to watch the 14-second yoga flow or hold Mountain, Upward salute,
+either side bend or Lotus. The lemur breathes and blinks in every pose.
+
 The dotted ellipse on the map extends 190 m east and west and 205 m north
 and south of the bridge. Flight tops out at 85 m above water. A clearance
 grid lifts the camera over the terrain, tree crowns and structures. The
@@ -39,7 +43,7 @@ tree detail and reflections when sustained flight drops below 45 FPS.
 lake keeps rippling while you hover. The renderer reuses the reflection
 and limits drawing to 30 FPS while the camera is still.
 
-Run `npm test` to check the asset, water mesh, movement, clearance, flight limits and
+Run `npm test` to check the asset, lemur animation, water mesh, movement, clearance, flight limits and
 rendering budgets. Run `npm run build` and `npm run preview` to test the
 production build. To check performance locally, enable the frame rate in
 Settings, press **R** and hold **Shift + W** through the woods to the boundary.
@@ -64,5 +68,5 @@ The [scene guide](landscape/README.md) covers the cameras, lemur rig and how to 
 
 - [Valley map](landscape/flyover-map.png)
 - [Opening frame](landscape/flyover.png)
-- [Rest and seated poses](landscape/lemur-poses.png)
+- [Five yoga poses](landscape/lemur-poses.png)
 - [Original reference](images/yoga-lemur.png)

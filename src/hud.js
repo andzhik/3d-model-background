@@ -33,6 +33,8 @@ const percent = fraction => fraction * 100 + '%'
 export function createHud(visit) {
   const turn = compass()
   const place = find('#place')
+  const yoga = find('#yoga')
+  const hints = find('.hints')
   const height = find('#height')
   const speed = find('#speed-value')
   const miniature = find('.minimap img')
@@ -88,6 +90,9 @@ export function createHud(visit) {
     setText(limit, flight.limit)
     setText(height, Math.round(z).toString())
     setText(speed, Math.round(flight.speed * 3.6).toString())
-    setText(place, locationName(flight.position))
+    const location = locationName(flight.position)
+    setText(place, location)
+    yoga.hidden = location !== 'Lotus Point'
+    hints.hidden = !yoga.hidden
   }
 }
