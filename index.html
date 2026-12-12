@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#17282c">
+    <title>Alpenglow — Valley Flight</title>
+    <link rel="icon" type="image/svg+xml" href="/mark.svg">
+    <link rel="stylesheet" href="/src/style.css">
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <symbol id="keyboard" viewBox="0 0 24 24">
+        <rect x="1.5" y="5" width="21" height="14" rx="3"/>
+        <path d="M5.5 9h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1m-13 3.3h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1M8 15.7h8"/>
+      </symbol>
+      <symbol id="settings" viewBox="0 0 24 24">
+        <path d="M9.7 3a1.7 1.7 0 0 1 1.65-1.35h1.3A1.7 1.7 0 0 1 14.3 3l.25 1.17 2.9 1.68 1.15-.38a1.7 1.7 0 0 1 1.98.76l.66 1.14a1.7 1.7 0 0 1-.33 2.1l-.91.84v3.38l.91.84a1.7 1.7 0 0 1 .33 2.1l-.66 1.14a1.7 1.7 0 0 1-1.98.76l-1.15-.38-2.9 1.68L14.3 21a1.7 1.7 0 0 1-1.65 1.35h-1.3A1.7 1.7 0 0 1 9.7 21l-.25-1.17-2.9-1.68-1.15.38a1.7 1.7 0 0 1-1.98-.76l-.66-1.14a1.7 1.7 0 0 1 .33-2.1l.91-.84v-3.38l-.91-.84a1.7 1.7 0 0 1-.33-2.1l.66-1.14a1.7 1.7 0 0 1 1.98-.76l1.15.38 2.9-1.68Z"/>
+        <circle cx="12" cy="12" r="3.5"/>
+      </symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+      <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+      <symbol id="mouse" viewBox="0 0 24 24">
+        <rect x="5.5" y="2" width="13" height="20" rx="6.5"/><path d="M12 6.5v3.25"/>
+      </symbol>
+      <symbol id="altitude" viewBox="0 0 24 24"><path d="m2 18 7-12 4 7 3-5 6 10H2Zm7-12 3 5"/></symbol>
+      <symbol id="speed" viewBox="0 0 24 24">
+        <path d="M3.9 19a10 10 0 1 1 16.2 0M12 14l5-6"/><circle cx="12" cy="14" r="1.4"/>
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7m-7-7v14"/></symbol>
+      <symbol id="pointer" viewBox="0 0 24 24"><path d="m12 1 9 21-9-4-9 4Z"/></symbol>
+    </svg>
+
+    <canvas id="world" aria-label="Three-dimensional Alpenglow valley. Click to fly, use WASD to move and the mouse to look."></canvas>
+    <div id="shade"></div>
+    <header>
+      <div class="brand"><img src="/mark.svg" alt="">Alpenglow</div>
+      <div class="compass hud" aria-hidden="true"><div id="dial"></div></div>
+      <nav class="hud" aria-label="Flight tools">
+        <button class="round" data-dialog="guide" aria-label="Flight controls" title="Flight controls (H)"><svg><use href="#keyboard"/></svg></button>
+        <button class="round" data-dialog="preferences" aria-label="Settings" title="Settings"><svg><use href="#settings"/></svg></button>
+        <button class="round" id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen (F)"><svg><use href="#expand"/></svg></button>
+      </nav>
+    </header>
+    <div id="status" role="status"><span class="spinner"></span>Loading valley…</div>
+    <main class="hud">
+      <div id="reticle" aria-hidden="true"></div>
+      <div id="limit" role="status" hidden></div>
+      <div id="stats" hidden></div>
+      <button id="location" data-dialog="atlas" title="Open valley map (M)">
+        <span class="minimap" aria-hidden="true">
+          <img src="/landscape/flyover-map.png" alt="" fetchpriority="low" draggable="false">
+          <span class="north">N</span>
+          <svg class="pointer"><use href="#pointer"/></svg>
+        </span>
+        <span class="place">
+          <strong id="place">Juniper Crossing</strong>
+          <span class="map-hint"><kbd>M</kbd>Open map</span>
+        </span>
+      </button>
+      <div class="prompt">
+        <button id="start"><svg><use href="#mouse"/></svg>Click to fly</button>
+        <div class="hints">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+          <span><svg><use href="#mouse"/></svg> Look</span>
+          <span><kbd>Shift</kbd> Boost</span>
+        </div>
+        <div id="release"><kbd>Esc</kbd> Release mouse</div>
+        <div id="drag">Drag to look</div>
+      </div>
+      <div class="instruments">
+        <div>
+          <span><svg><use href="#altitude"/></svg>Altitude</span>
+          <div><strong id="height">11</strong> m</div>
+        </div>
+        <div>
+          <span><svg><use href="#speed"/></svg>Speed</span>
+          <div><strong id="speed-value">0</strong> km/h</div>
+        </div>
+      </div>
+      <div id="touch" hidden>
+        <div id="stick"><span></span></div>
+        <button class="round" data-key="Space" aria-label="Ascend"><svg><use href="#up"/></svg></button>
+        <button class="round" data-key="KeyQ" aria-label="Descend"><svg><use href="#up"/></svg></button>
+      </div>
+    </main>
+
+    <dialog id="guide" aria-labelledby="guide-title">
+      <form method="dialog"><h2 id="guide-title">Flight controls</h2><button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></form>
+      <div class="shortcuts">
+        <div>Fly forward / backward<span><kbd>W</kbd><kbd>S</kbd></span></div>
+        <div>Strafe left / right<span><kbd>A</kbd><kbd>D</kbd></span></div>
+        <div>Look around<span><svg><use href="#mouse"/></svg> Mouse</span></div>
+        <div>Ascend / descend<span><kbd>E</kbd><kbd>Q</kbd></span></div>
+        <div>Boost<span><kbd>Shift</kbd></span></div>
+        <div>Release mouse<span><kbd>Esc</kbd></span></div>
+        <div>Valley map<span><kbd>M</kbd></span></div>
+        <div>Return to start<span><kbd>R</kbd></span></div>
+        <div>Toggle fullscreen<span><kbd>F</kbd></span></div>
+        <div>Flight controls<span><kbd>H</kbd></span></div>
+      </div>
+      <p>Point the camera up or down to climb or dive as you fly. The camera automatically clears the ground and treetops.</p>
+    </dialog>
+
+    <dialog id="preferences" aria-labelledby="prefs-title">
+      <form method="dialog"><h2 id="prefs-title">Settings</h2><button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></form>
+      <label>Graphics
+        <select id="quality">
+          <option value="auto">Auto</option>
+          <option value="high">High</option>
+          <option value="performance">Performance</option>
+        </select>
+      </label>
+      <label>Look sensitivity <input type="range" id="sensitivity" min=".3" max="2.5" step=".1" value="1"></label>
+      <label>Invert vertical look <input type="checkbox" id="invert"></label>
+      <label>Show frame rate <input type="checkbox" id="show-fps"></label>
+      <button id="reset">Return to Juniper Crossing</button>
+    </dialog>
+
+    <dialog id="atlas" aria-labelledby="map-title">
+      <form method="dialog"><h2 id="map-title">Valley map</h2><button class="close" aria-label="Close"><svg><use href="#close"/></svg></button></form>
+      <div id="map">
+        <img src="/landscape/flyover-map.png" alt="Overhead view of the mountain valley" draggable="false">
+        <span id="perimeter"></span>
+        <svg class="pointer"><use href="#pointer"/></svg>
+      </div>
+      <p>Choose a landmark to start flying there. The dotted line marks the flight boundary.</p>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

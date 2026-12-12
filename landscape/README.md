@@ -72,3 +72,22 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 Edit the river sections and lanes in `model/valley/terrain.py`, the buildings
 in `homestead.py`, the linked models and placement in `nature.py`, and the
 camera waypoints in `flight.py`.
+
+### Export for Three.js
+
+After checking the saved scene, run this from the `landscape` folder with
+the same Blender executable as above.
+
+```powershell
+& $blender --background --factory-startup --python-exit-code 1 flyover.blend --python model/export_web.py
+```
+
+This writes [valley.bin.gz](../public/valley.bin.gz) and leaves the Blender
+file untouched. The exporter samples the seated lemur, groups linked meshes,
+copies per-face colors and transforms, and creates lower-detail trees for
+distance. It also samples camera clearance every half metre. The web camera
+uses the same axes and scale as the Blender scene. The browser approximates
+Cycles lighting with a cached sunlight shadow map and a lower-resolution
+reflection pass. The minimap uses the existing Atlas render.
+
+See the [flight controls and browser checks](../README.md#fly-the-valley-in-threejs).

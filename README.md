@@ -1,5 +1,53 @@
 # Alpenglow
 
+## Fly the valley in Three.js
+
+Run these commands from the project root with Node.js 22 and npm installed.
+The exported valley is included, so you can fly without opening Blender.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open the local URL printed by Vite in a WebGL 2 browser. Click **Click to fly**
+or click the landscape to capture the mouse. If mouse capture is unavailable,
+drag the landscape to look around. On a touch screen, drag to look and use
+the joystick and altitude arrows to fly.
+
+| Input | Action |
+| --- | --- |
+| Mouse | Look around |
+| W / S | Fly forward / backward in the direction you look |
+| A / D | Strafe left / right |
+| E / Q | Ascend / descend |
+| Shift | Boost from 11 to 32 m/s |
+| Esc | Release the mouse |
+| M | Open the map and jump to a landmark, including Lotus Point |
+| R | Return to Juniper Crossing |
+| H / F | Show controls / toggle fullscreen |
+
+The dotted ellipse on the map extends 190 m east and west and 205 m north
+and south of the bridge. Flight tops out at 85 m above water. A clearance
+grid lifts the camera over the terrain, tree crowns and structures. The
+camera stays above obstacles even when you point straight down.
+
+**Settings** lets you change look sensitivity, invert vertical look, display
+the frame rate and choose a graphics preset. **Auto** reduces resolution,
+tree detail and reflections when sustained flight drops below 45 FPS.
+**Performance** keeps those costs low. **High** prioritizes detail. The
+renderer stops drawing when the camera is still.
+
+Run `npm test` to check the asset, movement, clearance, flight limits and
+rendering budgets. Run `npm run build` and `npm run preview` to test the
+production build. To check performance locally, enable the frame rate in
+Settings, press **R** and hold **Shift + W** through the woods to the boundary.
+
+The [scene guide](landscape/README.md#export-for-threejs) covers regenerating
+the web asset after Blender changes.
+
+## Watch the Blender flyover
+
 Open [the flyover](landscape/flyover.blend) in Blender 5.2 and press **Shift + Left Arrow**, then **Space** to play the 70-second flight through the valley. Jump to **frame 1261** to see the rigged lemur at Lotus Point.
 
 ![Sunset at Lotus Point](landscape/lotus-point.png)

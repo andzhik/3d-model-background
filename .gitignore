@@ -5,6 +5,11 @@
 __pycache__/
 *.pyc
 
+# Three.js flyover
+node_modules/
+/dist/
+/.npm-cache/
+
 # Local environment, editors and operating system
 .env
 .env.*
