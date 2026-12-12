@@ -1,0 +1,71 @@
+import { Flight } from './flight.js'
+import { loadValley } from './valley.js'
+import { createRenderer } from './renderer.js'
+import { createHud } from './hud.js'
+import { bindControls } from './controls.js'
+
+const status = document.querySelector('#status')
+const stats = document.querySelector('#stats')
+const canvas = document.querySelector('#world')
+
+async function start() {
+  const { grid, meshes } = await loadValley()
+  const flight = new Flight(grid)
+  const renderer = createRenderer(canvas, meshes)
+  const hud = createHud(visit)
+  let viewDirty = true
+  let last = 0
+  let frames = 0
+  let seconds = 0
+
+  function visit(place) {
+    flight.visit(place)
+    redraw()
+  }
+  function redraw() {
+    viewDirty = true
+    if (document.hidden) last = frames = seconds = 0
+  }
+  function frame(now) {
+    requestAnimationFrame(frame)
+    if (document.hidden) return
+    // While hovering, reuse the mirror pass and animate the lake at up to 30 FPS.
+    const moving = viewDirty || flight.keys.size || flight.stick.x || flight.stick.y || flight.velocity.lengthSq()
+    if (!moving && now - last < 1000 / 30 - 1) return
+    const dt = last ? (now - last) / 1000 : 0
+    last = now
+    renderer.measure(moving ? dt : 0)
+    if (moving) {
+      flight.advance(Math.min(dt, .08))
+      renderer.updateView(flight)
+      hud(flight)
+      viewDirty = false
+    }
+    renderer.draw(now / 1000)
+    if (!stats.hidden) {
+      if (dt) {
+        seconds += dt
+        frames++
+      }
+      if (seconds >= .5) {
+        stats.textContent = Math.round(frames / seconds) + ' FPS'
+        frames = seconds = 0
+      }
+    }
+  }
+  bindControls(flight, renderer, redraw, visit)
+  window.addEventListener('resize', () => {
+    renderer.resize()
+    redraw()
+  })
+  canvas.addEventListener('webglcontextrestored', () => location.reload())
+  frame(performance.now())
+  status.hidden = true
+  document.body.classList.add('ready')
+}
+
+start().catch(error => {
+  console.error(error)
+  status.textContent = 'Unable to start the flight. Check that WebGL 2 is enabled and reload the page.'
+  canvas.style.background = 'center / cover url(' + new URL('../images/yoga-lemur.png', import.meta.url) + ')'
+})

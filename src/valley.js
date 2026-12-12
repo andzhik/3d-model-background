@@ -1,0 +1,137 @@
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+
+// See landscape/model/export_web.py. Keep Blender axes throughout, including
+// the camera and map. +X is east, +Y north, +Z up. One unit is one metre.
+export function unpack(buffer) {
+  const length = new DataView(buffer).getUint32(0, true)
+  const { grid, meshes } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)))
+  let offset = 4 + length
+  function read(Type, count) {
+    const values = new Type(buffer, offset, count)
+    offset += values.byteLength
+    return values
+  }
+  function geometry(count, waterVertices) {
+    const result = new THREE.BufferGeometry()
+    const vertices = waterVertices || 3 * count
+    if (waterVertices) result.setIndex(new THREE.BufferAttribute(read(Uint32Array, 3 * count), 1))
+    result.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, 3 * vertices), 3))
+    const colors = new Uint32Array(vertices)
+    if (waterVertices) {
+      colors.fill(read(Uint32Array, 1)[0])
+      for (const name of ['waveSin', 'waveCos']) {
+        result.setAttribute(name, new THREE.BufferAttribute(read(Int8Array, 4 * vertices), 4, true))
+      }
+    } else {
+      const faces = read(Uint32Array, count)
+      for (let i = 0; i < count; i++) colors.fill(faces[i], 3 * i, 3 * i + 3)
+      result.computeVertexNormals()
+    }
+    result.setAttribute('pigment', new THREE.BufferAttribute(new Uint8Array(colors.buffer), 4, true))
+    result.computeBoundingSphere()
+    return result
+  }
+  grid.heights = read(Uint16Array, grid.size ** 2)
+  for (const mesh of meshes) {
+    mesh.geometry = geometry(mesh.count, mesh.waterVertices)
+    if (mesh.distant) mesh.low = geometry(mesh.distant)
+    mesh.matrices = read(Float32Array, mesh.instances * 16)
+  }
+  if (offset !== buffer.byteLength) throw new Error('Unexpected valley data size')
+  return { grid, meshes }
+}
+
+export async function decodeValley(response) {
+  if (!response.ok) throw new Error(`Landscape download failed (${response.status})`)
+  const bytes = await response.arrayBuffer()
+  // Some servers set Content-Encoding on .gz files, so fetch has already
+  // decompressed them. Other static hosts deliver the gzip file verbatim.
+  if (new DataView(bytes).getUint16(0) !== 0x1f8b) return unpack(bytes)
+  const stream = new Response(bytes).body.pipeThrough(new DecompressionStream('gzip'))
+  return unpack(await new Response(stream).arrayBuffer())
+}
+
+export async function loadValley() {
+  return decodeValley(await fetch(import.meta.env.BASE_URL + 'valley.bin.gz'))
+}
+
+function batch(scene, geometry, material, size) {
+  const mesh = new THREE.InstancedMesh(geometry, material, size)
+  mesh.frustumCulled = false // Per-instance culling below
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  scene.add(mesh)
+  return mesh
+}
+
+// Pack only visible copies into each draw call. Reuse the arrays every frame.
+function family(scene, source, material) {
+  const { name, geometry, low, instances, matrices } = source
+  const near = batch(scene, geometry, material, instances)
+  const far = low && batch(scene, low, material, instances)
+  const copies = []
+  for (let i = 0; i < instances; i++) {
+    const matrix = new THREE.Matrix4().fromArray(matrices, 16 * i)
+    const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix)
+    copies.push({ matrix, sphere })
+  }
+  const range = name.startsWith('Meadow ') ? 90 : 145
+  return (eye, frustum, detail) => {
+    near.count = 0
+    if (far) far.count = 0
+    for (const { sphere, matrix } of copies) {
+      let target = near
+      if (frustum) {
+        if (!frustum.intersectsSphere(sphere)) continue
+        const d2 = eye.distanceToSquared(sphere.center)
+        const size = sphere.radius * detail
+        if (d2 > (size * range) ** 2) continue
+        if (far && d2 > (size * 21) ** 2) target = far
+      }
+      target.setMatrixAt(target.count++, matrix)
+    }
+    near.instanceMatrix.needsUpdate = true
+    if (far) far.instanceMatrix.needsUpdate = true
+  }
+}
+
+export function populate(scene, meshes, land, water) {
+  const families = []
+  const fixed = new Map()
+  const frustum = new THREE.Frustum()
+  const matrix = new THREE.Matrix4()
+  const lake = new THREE.Group()
+  const clouds = new THREE.Group()
+  scene.add(lake, clouds)
+  for (const source of meshes) {
+    const { name, geometry, instances, matrices } = source
+    if (instances > 1) {
+      const parent = name.startsWith('Cumulus ') ? clouds : scene
+      families.push(family(parent, source, land))
+      continue
+    }
+    // Co-located static parts (e.g. the chalet) can share a draw call,
+    // leaving room for the instanced pondweed and driftwood families.
+    const surface = Boolean(source.waterVertices)
+    const key = surface ? 'water' : matrices.join(',')
+    if (!fixed.has(key)) fixed.set(key, { name, matrices, surface, parts: [] })
+    fixed.get(key).parts.push(geometry)
+  }
+  for (const { name, matrices, surface, parts } of fixed.values()) {
+    const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts)
+    const mesh = new THREE.Mesh(merged, surface ? water : land)
+    mesh.name = name
+    mesh.matrixAutoUpdate = false
+    mesh.matrix.fromArray(matrices)
+    const parent = surface ? lake : scene
+    parent.add(mesh)
+  }
+  function update(camera, detail) {
+    if (camera) {
+      camera.updateMatrixWorld()
+      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    }
+    for (const cull of families) cull(camera?.position, camera && frustum, detail)
+  }
+  return { lake, clouds, update }
+}

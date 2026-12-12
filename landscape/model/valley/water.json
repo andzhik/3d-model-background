@@ -1,0 +1,10 @@
+{
+  "opacity": 0.39,
+  "fadeDepth": 4.6,
+  "waves": [
+    { "kx": 0.48, "ky": 0.81, "amplitude": 0.014, "period": 17.5 },
+    { "kx": 1.52, "ky": -0.63, "amplitude": 0.011, "period": 14 },
+    { "kx": -0.92, "ky": 2.55, "amplitude": 0.008, "period": 10 },
+    { "kx": -1.84, "ky": -1.06, "amplitude": 0.006, "period": 7 }
+  ]
+}

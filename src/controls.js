@@ -1,0 +1,156 @@
+import { landmarks } from './flight.js'
+
+const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyC',
+  'Space', 'ShiftLeft', 'ShiftRight'])
+const find = selector => document.querySelector(selector)
+
+export function bindControls(flight, renderer, redraw, visit) {
+  const canvas = find('#world')
+  const body = document.body.classList
+  const fullscreen = find('#fullscreen')
+  const mobile = matchMedia('(pointer: coarse)').matches
+  let drag = null
+
+  function stop() {
+    drag = null
+    flight.stop()
+    body.remove('flying')
+    find('#stick span').style.transform = ''
+    redraw()
+  }
+  function releaseKey(code) {
+    flight.keys.delete(code)
+    if (!flight.keys.size && !drag) body.remove('flying')
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return
+    canvas.setPointerCapture(event.pointerId)
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+    body.add('flying')
+  })
+  canvas.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return
+    const dx = event.clientX - drag.x
+    const dy = event.clientY - drag.y
+    drag.x = event.clientX
+    drag.y = event.clientY
+    const scale = event.pointerType === 'touch' ? 2 : 1
+    flight.look(dx * scale, dy * scale)
+    redraw()
+  })
+  canvas.addEventListener('lostpointercapture', event => {
+    if (drag?.id !== event.pointerId) return
+    drag = null
+    if (!flight.keys.size) body.remove('flying')
+  })
+  window.addEventListener('blur', stop)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stop()
+    else redraw()
+  })
+
+  function openPanel(id) {
+    stop()
+    find('#' + id).showModal()
+  }
+  for (const button of document.querySelectorAll('[data-dialog]')) {
+    button.addEventListener('click', () => openPanel(button.dataset.dialog))
+  }
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return
+      const rect = dialog.getBoundingClientRect()
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) dialog.close()
+    })
+    dialog.addEventListener('close', () => document.activeElement.blur())
+  }
+  find('#reset').addEventListener('click', () => {
+    find('#preferences').close()
+    visit(landmarks[0])
+  })
+  find('#quality').addEventListener('change', event => {
+    renderer.quality(event.target.value)
+    redraw()
+  })
+  find('#sensitivity').addEventListener('input', event => { flight.sensitivity = event.target.valueAsNumber })
+  find('#invert').addEventListener('change', event => { flight.invert = event.target.checked })
+  find('#show-fps').addEventListener('change', event => {
+    find('#stats').hidden = !event.target.checked
+    redraw()
+  })
+
+  fullscreen.hidden = !document.fullscreenEnabled
+  fullscreen.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      fullscreen.hidden = true
+    }
+    fullscreen.blur()
+  })
+  document.addEventListener('fullscreenchange', () => {
+    const full = !!document.fullscreenElement
+    fullscreen.querySelector('use').setAttribute('href', full ? '#shrink' : '#expand')
+    fullscreen.title = full ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'
+    fullscreen.setAttribute('aria-label', fullscreen.title)
+  })
+
+  document.addEventListener('keydown', event => {
+    const code = event.code
+    if (event.altKey || event.metaKey || event.ctrlKey) return
+    const dialog = find('dialog[open]')
+    if (dialog) {
+      if (!event.repeat && (code === 'KeyM' && dialog.id === 'atlas' ||
+          code === 'KeyH' && dialog.id === 'guide')) dialog.close()
+      return
+    }
+    if (code === 'Space' && event.target instanceof HTMLButtonElement) return
+    if (movement.has(code)) {
+      event.preventDefault()
+      if (event.repeat) return
+      flight.keys.add(code)
+      body.add('flying')
+      redraw()
+    } else if (!event.repeat) {
+      if (code === 'Escape') stop()
+      if (code === 'KeyH') openPanel('guide')
+      if (code === 'KeyM') openPanel('atlas')
+      if (code === 'KeyR') visit(landmarks[0])
+      if (code === 'KeyF' && !fullscreen.hidden) fullscreen.click()
+    }
+  })
+  document.addEventListener('keyup', event => releaseKey(event.code))
+
+  if (mobile) {
+    body.add('mobile')
+    find('#touch').hidden = false
+    const stick = find('#stick')
+    const steer = event => {
+      const rect = stick.getBoundingClientRect()
+      const dx = event.clientX - rect.left - rect.width / 2
+      const dy = event.clientY - rect.top - rect.height / 2
+      const length = Math.max(34, Math.hypot(dx, dy))
+      flight.stick.x = dx / length
+      flight.stick.y = -dy / length
+      stick.firstElementChild.style.transform = `translate(${34 * dx / length}px,${34 * dy / length}px)`
+      redraw()
+    }
+    stick.addEventListener('pointerdown', event => { stick.setPointerCapture(event.pointerId); steer(event) })
+    stick.addEventListener('pointermove', event => { if (stick.hasPointerCapture(event.pointerId)) steer(event) })
+    stick.addEventListener('lostpointercapture', () => {
+      flight.stick.x = flight.stick.y = 0
+      stick.firstElementChild.style.transform = ''
+    })
+    for (const button of document.querySelectorAll('[data-key]')) {
+      button.addEventListener('pointerdown', event => {
+        button.setPointerCapture(event.pointerId)
+        flight.keys.add(button.dataset.key)
+        redraw()
+      })
+      button.addEventListener('lostpointercapture', () => releaseKey(button.dataset.key))
+    }
+  }
+}
