@@ -47,6 +47,13 @@ Settings, press **R** and hold **Shift + W** through the woods to the boundary.
 The [scene guide](landscape/README.md#export-for-threejs) covers regenerating
 the web asset after Blender changes.
 
+### Publishing
+
+Each push to `master` tests, builds and publishes the app to GitHub Pages
+with [the deploy workflow](.github/workflows/deploy.yml). Before the first
+run, set **Settings → Pages → Source** to **GitHub Actions** in the GitHub
+repository.
+
 ## Watch the Blender flyover
 
 Open [the flyover](landscape/flyover.blend) in Blender 5.2 and press **Shift + Left Arrow**, then **Space** to play the 70-second flight through the valley. Jump to **frame 1261** to see the rigged lemur at Lotus Point.
