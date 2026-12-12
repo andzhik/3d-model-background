@@ -163,14 +163,35 @@ def legs(m,s,side):
     thigh = m.bone('Thigh'+side,'Pelvis',hip,knee,-UP)
     shin = m.bone('Shin'+side,thigh,knee,ankle,-UP)
     foot = m.bone('Foot'+side,shin,ankle,toe,FORWARD)
-    m.limb(thigh,hip,knee,[
-        (-.33,0,0,SLATE),(-.14,39,44,SLATE),(.26,53,56,'696165'),
-        (.68,52,58,'736868'),(.92,46,48,'817575'),(1.11,33,34,'817575'),
-        (1.24,0,0,SLATE)],9)
-    m.limb(shin,knee,ankle,[
-        (-.24,0,0,SLATE),(-.12,33,32,'766b70'),(.06,45,47,'7c7377'),
-        (.31,40,36,'706971'),(.63,26,23,'837a79'),(.99,19,17,'807776'),
-        (1.045,0,0,SLATE)],8)
+    # A continuous hip-to-ankle profile in the upright rest pose. Spread the
+    # bend over five rings, with the kneecap forward and the calf behind it.
+    prev = None
+    for j,(joint,t,w,d,y,color,shin_weight) in enumerate([
+            (thigh,-.14,39,44,0,SLATE,0),(thigh,.26,52,55,0,'696165',0),
+            (thigh,.57,50,52,0,'736868',.04),(thigh,.84,42,46,-3,'786e70',.26),
+            (thigh,1,38,41,-6,'7c7275',.5),(shin,.13,36,38,0,'796f73',.74),
+            (shin,.31,37,38,5,'746c72',.96),(shin,.63,26,23,2,'837a79',1),
+            (shin,.99,19,17,0,'807776',1)]):
+        _,a,b = m.rest[joint]
+        row = []
+        for i in range(8):
+            angle = tau*(i+.12*(j%2))/8
+            z = m.rand.uniform(-4,4) if shin_weight==.5 else 0
+            row.append(m.point(a.lerp(b,t)+Vector((s*w*cos(angle),y+d*sin(angle),z))))
+            if 0<shin_weight<1:
+                # The inner thigh and calf turn towards one another in Lotus.
+                # Blend farther along those faces so they fold without crossing.
+                inside = max(0,-cos(angle+(-.5 if joint==thigh else .5)))
+                weight = shin_weight + .34*(.5-shin_weight)*inside
+                m.weights.append({thigh:1-weight,shin:weight})
+            else:
+                m.weights.append({joint:1})
+        if prev:
+            m.strip(prev,row,color)
+        else:
+            m.cap(row,m.vertex(Vector(hip).lerp(Vector(knee),-.33),thigh),SLATE)
+        prev = row
+    m.cap(prev,m.vertex(Vector(knee).lerp(Vector(ankle),1.045),shin),SLATE)
     m.limb(foot,ankle,toe,[(-.24,0,0,SLATE),(0,19,16,SLATE),
            (.41,23,16,'464147'),(.66,22,13,'363139'),(.91,0,0,INK)],7)
     for j in range(-1,2):

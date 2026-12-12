@@ -30,6 +30,7 @@ def check_lemur(scene):
         assert all((v-b.tail).length<.0001 for v,b in zip(expected,rig.pose.bones)), label
         rig.animation_data.action = flow
     scene.frame_set(scene.timeline_markers['Lotus Point'].frame)
+    leg_faces = {}
     for side in ('.L','.R'):
         arm = rig.data.bones['Arm'+side]
         direction = (arm.tail_local-arm.head_local).normalized()
@@ -41,6 +42,12 @@ def check_lemur(scene):
         for pair in [('Arm','Forearm'),('Forearm','Hand')]:
             groups = {skin.vertex_groups[n+side].index for n in pair}
             assert sum({g.group for g in v.groups}==groups for v in skin.data.vertices)==8
+        leg = {skin.vertex_groups[n+side].index for n in ('Thigh','Shin')}
+        shared = [v for v in skin.data.vertices if {g.group for g in v.groups}==leg]
+        assert sum(all(g.weight==.5 for g in v.groups) for v in shared)==8, side
+        indices = {v.index for v in skin.data.vertices if all(g.group in leg for g in v.groups)}
+        leg_faces[side] = [tuple(p.vertices) for p in skin.data.polygons
+                           if indices.issuperset(p.vertices)]
     length = sum(b.length for b in rig.data.bones if b.name.startswith('Tail.'))
     assert 3<length<3.2 and -1.15<rig.pose.bones['Tail.21'].tail.y<-1
     deps = bpy.context.evaluated_depsgraph_get()
@@ -50,7 +57,7 @@ def check_lemur(scene):
         assert abs(min(v.co.z for v in mesh.vertices))<.002
         assert all(p.area>1e-10 for p in mesh.polygons)
     print(f'Rest and {len(POSES)} holds checked, {len(rig.data.bones)} bones, '
-          f'{len(skin.data.polygons)} triangles, normalized weights and shared wrist/elbow rings.')
+          f'{len(skin.data.polygons)} triangles, normalized weights and shared wrist/elbow/knee rings.')
     keys = skin.data.shape_keys.key_blocks
     radius = 0
     for f in range(1,PERIOD+2):
@@ -70,6 +77,11 @@ def check_lemur(scene):
         if f==POSES['Bend right']:
             assert bones['Head'].head.x<-.2
         verts = [v.co.copy() for v in skin.evaluated_get(deps).data.vertices]
+        # Check each bent leg separately. The two legs cross in Lotus.
+        for side,faces in leg_faces.items():
+            tree = BVHTree.FromPolygons(verts,faces,all_triangles=True)
+            for i,j in tree.overlap(tree):
+                assert set(faces[i]).intersection(faces[j]), ('Leg folds through itself',side,f,i,j)
         assert -.002<min(v.z for v in verts)<.01, f
         radius = max(radius,max(v.length for v in verts))
         if f==1:
@@ -78,7 +90,8 @@ def check_lemur(scene):
             assert max((p-q).length for p,q in zip(previous,verts))<.4, f
         previous = verts
     assert max((p-q).length for p,q in zip(first,verts))<.0001
-    print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing.')
+    print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing. '
+          'No leg self-intersections.')
     return skin,radius
 
 

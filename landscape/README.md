@@ -70,7 +70,9 @@ In **Armature Data Properties → Skeleton**, **Rest Position** shows the
 T-pose with an extended tail. Switch back to **Pose Position** for animation.
 Turn on **Show Overlays** and enter Pose Mode to inspect the 51 bones.
 Each arm runs continuously through the elbow and wrist into the palm.
-The fingers retain their meditation gesture. The tail has 21 segments.
+The fingers retain their meditation gesture. Each leg has a continuous
+surface from hip to ankle. Five rings of vertices share the bend at the
+knee as the legs fold into Lotus. The tail has 21 segments.
 See [the overhead view](lemur-overhead.png), [the hand](lemur-hand.png)
 and [the eyelids](lemur-blink.png).
 
@@ -84,7 +86,8 @@ From this folder, the first command below the variable assignment overwrites
 only `flyover.blend`. Save any hand edits under a different filename first.
 The second command checks the saved meshes, linked model reuse, tree grounding,
 rest pose, five holds, skin weights, ground contact and motion over a full
-cycle. It checks framing against the animated mesh for all five seconds
+cycle. It tests each leg for self-intersections at every frame of the cycle.
+It checks framing against the animated mesh for all five seconds
 at Lotus Point and camera clearance at every frame using an enclosing
 sphere for the moving lemur. It also checks
 the water tint, facet sizes, transparency and looping vertical motion. It

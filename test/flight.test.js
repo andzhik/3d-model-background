@@ -22,7 +22,7 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 test('the export includes the posed lemur and reuses the original mesh library', () => {
   assert.equal(meshes.length, 54)
   assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13297)
-  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2438)
+  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2386)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
@@ -61,6 +61,31 @@ test('the yoga loop and held poses keep breathing, blinking and ground clearance
     assert.ok(normal.array.every(Number.isFinite))
     assert.ok(minimumAltitude(grid, origin.x, origin.y) > resting + origin.z)
   }
+})
+
+test('flying away keeps the lemur moving while in view and skips distant off-screen updates', () => {
+  const { lemur, update } = populate(new Scene(), meshes.filter(m => m.yoga))
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  camera.up.set(0, 0, 1)
+  const origin = lemur.mesh.position
+  const { position } = lemur.mesh.geometry.attributes
+  camera.position.copy(origin).add(new Vector3(0, -8, 2))
+  camera.lookAt(origin)
+  update(camera, 1)
+  lemur.animate(0)
+  const standing = position.array.slice()
+
+  camera.position.copy(origin).add(new Vector3(0, -180, 45))
+  update(camera, 1)
+  lemur.animate(252 / 24)
+  assert.ok(position.array.some((v, i) => Math.abs(v - standing[i]) > 1), 'settled into Lotus')
+  assert.ok(lemur.animate(14))
+  assert.deepEqual(position.array, standing)
+
+  camera.rotateY(Math.PI)
+  update(camera, 1)
+  assert.equal(lemur.animate(252 / 24), false)
+  assert.deepEqual(position.array, standing)
 })
 
 test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {

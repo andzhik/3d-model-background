@@ -172,10 +172,7 @@ export function createRenderer(canvas, meshes) {
     pose = name
   }
   function draw(time) {
-    if (camera.position.distanceToSquared(lemur.mesh.position) < 55 ** 2) {
-      lemur.animate(time, pose)
-      shadow()
-    }
+    if (lemur.animate(time, pose)) shadow()
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
       const phase = time * 2 * Math.PI / period

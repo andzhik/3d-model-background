@@ -60,11 +60,19 @@ function character({ name, geometry, matrices, yoga }, material) {
   normal.setUsage(THREE.DynamicDrawUsage)
   const width = vertices * 3
   const points = new Float32Array(width)
+  // Cover every pose, even when the last frame drawn was seated.
+  const reach = new THREE.Sphere(mesh.position, 4)
+  let active = true
+  function cull(eye, frustum) {
+    // Keep nearby shadows and reflections moving even just outside the view.
+    active = !frustum || eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsSphere(reach)
+  }
   function weight(values, frame) {
     const i = Math.floor(frame)
     return THREE.MathUtils.lerp(values[i], values[(i + 1) % period], frame - i)
   }
   function animate(seconds, pose) {
+    if (!active) return false
     const time = seconds * fps % period
     const inhale = weight(yoga.inhale, time)
     const blink = weight(yoga.blink, time)
@@ -85,8 +93,9 @@ function character({ name, geometry, matrices, yoga }, material) {
     position.needsUpdate = true
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
+    return true
   }
-  return { mesh, animate, poses: Object.keys(poses) }
+  return { mesh, cull, animate, poses: Object.keys(poses) }
 }
 
 export async function decodeValley(response) {
@@ -144,7 +153,7 @@ function family(scene, source, material) {
 
 export function populate(scene, meshes, land, water) {
   let lemur
-  const families = []
+  const cullers = []
   const fixed = new Map()
   const frustum = new THREE.Frustum()
   const matrix = new THREE.Matrix4()
@@ -156,11 +165,12 @@ export function populate(scene, meshes, land, water) {
     if (source.yoga) {
       lemur = character(source, land)
       scene.add(lemur.mesh)
+      cullers.push(lemur.cull)
       continue
     }
     if (instances > 1) {
       const parent = name.startsWith('Cumulus ') ? clouds : scene
-      families.push(family(parent, source, land))
+      cullers.push(family(parent, source, land))
       continue
     }
     // Co-located static parts (e.g. the chalet) can share a draw call,
@@ -184,7 +194,7 @@ export function populate(scene, meshes, land, water) {
       camera.updateMatrixWorld()
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     }
-    for (const cull of families) cull(camera?.position, camera && frustum, detail)
+    for (const cull of cullers) cull(camera?.position, camera && frustum, detail)
   }
   return { lake, clouds, lemur, update }
 }
