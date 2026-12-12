@@ -1,24 +1,15 @@
-# Dependencies
-node_modules/
+# Blender backups, local renders and Python caches
+*.blend[0-9]*
+/landscape/frames/
+/landscape/reviews/
+__pycache__/
+*.pyc
 
-# Production output
-dist/
-coverage/
-
-# Local environment files
+# Local environment, editors and operating system
 .env
 .env.*
 !.env.example
-
-# Tool caches and logs
 *.log
-.eslintcache
-*.tsbuildinfo
-
-# Rebuildable Blender source output (GLBs remain versioned runtime assets)
-blender/generated/*.blend
-
-# Editor and operating-system files
 .idea/
 .vscode/
 .DS_Store
