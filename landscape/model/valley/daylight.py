@@ -47,7 +47,7 @@ def pigment(name,kind='land'):
         links.new(position.outputs['Position'],axes.inputs[0])
         depth = node(tree,'MapRange',-835,-205)
         links.new(axes.outputs['Z'],depth.inputs['Value'])
-        depth.inputs['From Max'].default_value = -3
+        depth.inputs['From Max'].default_value = -WATER['fadeDepth']
         bed = node(tree,'MixRGB',-595,-205)
         links.new(depth.outputs[0],bed.inputs[0])
         links.new(base,bed.inputs[1])
@@ -110,6 +110,18 @@ def pigment(name,kind='land'):
     links.new(factor,mix.inputs[0])
     links.new(shader.outputs[0],mix.inputs[1])
     links.new(mist.outputs[0],mix.inputs[2])
+    if kind=='water':
+        # Sunlight reaching the bed loses more red than blue. Keep this
+        # independent of the Fresnel opacity seen by the camera.
+        rays = node(tree,'LightPath',310,-235)
+        filtered = node(tree,'BsdfTransparent',525,-400)
+        filtered.inputs[0].default_value = (.08,.46,.68,1)
+        shadow = node(tree,'MixShader',750,45)
+        links.new(rays.outputs['Is Shadow Ray'],shadow.inputs[0])
+        links.new(mix.outputs[0],shadow.inputs[1])
+        links.new(filtered.outputs[0],shadow.inputs[2])
+        mix = shadow
+        out.location = (990,10)
     links.new(mix.outputs[0],out.inputs[0])
     return mat
 

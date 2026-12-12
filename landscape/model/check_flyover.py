@@ -81,11 +81,30 @@ def check_water(scene):
     print(f'{len(mesh.polygons)} consistent, translucent water facets. Slow vertical waves loop.')
 
 
+def check_shallows(scene,terrain):
+    group = scene.collection.children['12  |  Riverbed & lake shallows']
+    counts = Counter()
+    for obj in group.objects:
+        x,y,z = obj.location
+        hit,p,*_ = terrain.ray_cast((x,y,350),(0,0,-1))
+        assert hit and abs(p.z-z)<.002, (obj.name,p.z,z)
+        points = [obj.matrix_world @ v.co for v in obj.data.vertices]
+        assert max(v.z for v in points)<-.04, obj.name
+        region = 'tarn' if y<-110 else 'river' if y<55 else 'lake'
+        counts[region,obj.data.name.split()[0]] += 1
+    for region in ('river','lake','tarn'):
+        for kind in ('Granite','Driftwood','Pondweed'):
+            assert counts[region,kind]>0, (region,kind)
+        print(region, {k:n for (area,k),n in counts.items() if area==region})
+    print(f'{len(group.objects)} riverbed objects grounded and below the lowest trough.')
+
+
 def check(scene):
     check_water(scene)
     skin,posed = check_lemur(scene)
     objects = [o for o in scene.objects if o.type=='MESH']
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
+    check_shallows(scene,terrain)
     uses = Counter(o.data for o in objects)
     for mesh in uses:
         bm = bmesh.new()
@@ -104,7 +123,7 @@ def check(scene):
         bm.free()
     print(f'{len(objects)} meshes from {len(uses)} unique data blocks')
     tree_names = ('Fir ','Aspen ','Maple ')
-    for prefix in [tree_names,('Granite ',),('Cumulus ',)]:
+    for prefix in [tree_names,('Granite ',),('Cumulus ',),('Driftwood ',),('Pondweed ',)]:
         counts = [n for mesh,n in uses.items() if mesh.name.startswith(prefix)]
         assert len(counts)>1 and min(counts)>1
         print(f'{prefix}: {sum(counts)} instances, {len(counts)} variants')

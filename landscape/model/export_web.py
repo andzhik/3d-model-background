@@ -11,19 +11,37 @@ from mathutils.bvhtree import BVHTree
 
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
+WAVES = json.loads((Path(__file__).parent / 'valley' / 'water.json').read_text())['waves']
 TREES = ('Fir ', 'Aspen ', 'Maple ')
 EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88}
 
 
-def triangles(mesh, output):
+def triangles(mesh, output, water=False):
     # Positions in Blender metres, followed by a single sRGB tint and emission
     # per triangle. Repeated coordinates compress well and keep flat edges.
     count = len(mesh.loop_triangles)
     positions = np.empty((len(mesh.vertices), 3), '<f4')
     indices = np.empty((count, 3), np.int32)
-    loops = np.empty_like(indices)
     mesh.vertices.foreach_get('co', positions.ravel())
     mesh.loop_triangles.foreach_get('vertices', indices.ravel())
+    if water:
+        # One tint, indexed vertices and two signed bytes per wave per vertex.
+        # Adjacent triangles share exactly the same motion at their common edge.
+        if len(WAVES) != 4:
+            raise ValueError('The two vec4 water attributes in Three.js require four waves.')
+        output.extend(indices.tobytes())
+        output.extend(positions.tobytes())
+        output.extend(bytes(round(c * 255) for c in mesh.color_attributes['Tint'].data[0].color_srgb[:3]))
+        output.append(0)
+        for fn in ('sin', 'cos'):
+            fields = []
+            for i, wave in enumerate(WAVES, 1):
+                key = mesh.shape_keys.key_blocks[f'Wave {i} | {fn}']
+                key.data.foreach_get('co', positions.ravel())
+                fields.append(positions[:, 2] / wave['amplitude'])
+            output.extend(np.rint(np.column_stack(fields) * 127).astype(np.int8).tobytes())
+        return count
+    loops = np.empty_like(indices)
     mesh.loop_triangles.foreach_get('loops', loops.ravel())
     output.extend(positions[indices].tobytes())
     colors = np.empty((len(mesh.loops), 4), np.float32)
@@ -102,11 +120,14 @@ def export():
     data, meshes = bytearray(), []
     grid = clearance(groups, data)
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
-        count = triangles(mesh, data)
+        water = mesh.name.startswith('Mirror Lake')
+        count = triangles(mesh, data, water)
         distant = distant_tree(objects[0], data) if mesh.name.startswith(TREES) else 0
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
+        if water:
+            meshes[-1]['waterVertices'] = len(mesh.vertices)
     header = json.dumps(dict(grid=grid, meshes=meshes), separators=(',', ':')).encode()
     # Align the float arrays following the uint16 height grid.
     header += b' ' * (-(len(header) + grid['size']**2 * 2) % 4)

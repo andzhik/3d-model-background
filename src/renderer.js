@@ -37,21 +37,20 @@ export function createRenderer(canvas, meshes) {
   const mirror = new THREE.PerspectiveCamera()
   const reflection = new THREE.WebGLRenderTarget(1, 1)
   const key = new THREE.Vector3(1, -.28, .54).normalize()
-  const waves = waterSettings.waves.map(({ kx, ky, amplitude, period }) =>
-    new THREE.Vector4(kx, ky, amplitude, 2 * Math.PI / period))
   const uniforms = {
     key: { value: key },
     mirrored: { value: false },
     lakeView: { value: reflection.texture },
     reflections: { value: true },
     resolution: { value: new THREE.Vector2() },
-    waves: { value: waves },
-    waveTime: { value: 0 },
+    sinWeights: { value: new THREE.Vector4() },
+    cosWeights: { value: new THREE.Vector4() },
     waterOpacity: { value: waterSettings.opacity },
+    fadeDepth: { value: waterSettings.fadeDepth },
   }
   const land = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms })
   const water = new THREE.ShaderMaterial({
-    vertexShader, fragmentShader, uniforms, defines: { WATER: 1, WAVE_COUNT: waves.length },
+    vertexShader, fragmentShader, uniforms, defines: { WATER: 1 },
     transparent: true, depthWrite: false,
   })
   const valley = populate(scene, meshes, land, water)
@@ -144,7 +143,12 @@ export function createRenderer(canvas, meshes) {
   }
 
   function draw(time) {
-    uniforms.waveTime.value = time
+    // Drive the same sine/cosine shape key pairs as the Blender timeline.
+    for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
+      const phase = time * 2 * Math.PI / period
+      uniforms.sinWeights.value.setComponent(i, amplitude * Math.cos(phase))
+      uniforms.cosWeights.value.setComponent(i, -amplitude * Math.sin(phase))
+    }
     renderer.render(scene, camera)
   }
   resize()

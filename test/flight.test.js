@@ -4,7 +4,8 @@ import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { bounds, Flight, landmarks, minimumAltitude } from '../src/flight.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
-import { PerspectiveCamera, Scene } from 'three'
+import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
+import water from '../landscape/model/valley/water.json' with { type: 'json' }
 
 const compressed = readFileSync(new URL('../public/valley.bin.gz', import.meta.url))
 const bytes = gunzipSync(compressed)
@@ -19,8 +20,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 48)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 8786)
+  assert.equal(meshes.length, 52)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13294)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2374)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
@@ -29,19 +30,63 @@ test('the export includes the posed lemur and reuses the original mesh library',
   }
 })
 
-test('the whole channel uses one evenly tessellated, single-tint water surface', () => {
+test('pondweed and driftwood are instanced and stay below the lowest trough', () => {
+  const transform = new Matrix4()
+  const point = new Vector3()
+  for (const family of ['Pondweed', 'Driftwood']) {
+    const variants = meshes.filter(m => m.name.startsWith(family))
+    assert.ok(variants.length >= 2)
+    for (const { geometry, instances, matrices } of variants) {
+      assert.ok(instances > 1)
+      const { position } = geometry.attributes
+      for (let i = 0; i < instances; i++) {
+        transform.fromArray(matrices, i * 16)
+        for (let j = 0; j < position.count; j++) {
+          point.fromBufferAttribute(position, j).applyMatrix4(transform)
+          assert.ok(point.z < -.04)
+        }
+      }
+    }
+  }
+})
+
+test('the whole channel uses one continuous, single-tint water surface', () => {
   const { lake } = populate(new Scene(), meshes)
   assert.equal(lake.children.length, 1)
-  const { position, pigment } = lake.children[0].geometry.attributes
+  const { attributes: { position, pigment }, index } = lake.children[0].geometry
   const colors = new Uint32Array(pigment.array.buffer)
   assert.equal(new Set(colors).size, 1)
-  for (let i = 0; i < position.count; i++) {
-    // The vertex shader animates a flat basis. A second patch at Lotus Point
-    // would introduce much shorter edges than elsewhere along the river.
+  assert.equal(new Set(index.array).size, position.count)
+  for (let k = 0; k < index.count; k++) {
+    const i = index.getX(k)
+    const j = index.getX(k % 3 === 2 ? k - 2 : k + 1)
     assert.equal(position.getZ(i), 0)
-    const j = i % 3 === 2 ? i - 2 : i + 1
     const length = Math.hypot(position.getX(i) - position.getX(j), position.getY(i) - position.getY(j))
     assert.ok(length > .4 && length < 1.45)
+  }
+})
+
+test('wave keys vary in phase and strength across the lake and loop in 70 seconds', () => {
+  const { position, waveSin, waveCos } = meshes.find(m => m.waterVertices).geometry.attributes
+  assert.equal(water.waves.length, 4)
+  assert.ok(water.waves.reduce((h, w) => h + w.amplitude, 0) < .04)
+  for (const [i, { period, kx, ky }] of water.waves.entries()) {
+    assert.ok(Number.isInteger(70 / period))
+    let quiet = 0
+    let strong = 0
+    let aligned = 0
+    for (let j = 0; j < position.count; j++) {
+      const s = waveSin.getComponent(j, i)
+      const c = waveCos.getComponent(j, i)
+      const strength = Math.hypot(s, c)
+      assert.ok(strength <= 1.006)
+      if (strength < .6) quiet++
+      if (strength > .9) strong++
+      const phase = kx * position.getX(j) + ky * position.getY(j)
+      if (s * Math.sin(phase) + c * Math.cos(phase) > 0) aligned++
+    }
+    assert.ok(quiet > position.count * .05 && strong > position.count * .05)
+    assert.ok(aligned > position.count * .25 && aligned < position.count * .75)
   }
 })
 
@@ -137,7 +182,7 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
     scene.traverse(obj => {
       if (!obj.isMesh || obj.count === 0) return
       draws++
-      triangles += obj.geometry.attributes.position.count / 3 * (obj.count ?? 1)
+      triangles += (obj.geometry.index ?? obj.geometry.attributes.position).count / 3 * (obj.count ?? 1)
     })
     t.diagnostic(`${place.name} ≤ ${draws} draws, ${triangles} triangles`)
     assert.ok(draws <= 61 && triangles < 450000)

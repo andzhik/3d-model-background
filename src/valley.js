@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
 // the camera and map. +X is east, +Y north, +Z up. One unit is one metre.
@@ -11,21 +12,29 @@ export function unpack(buffer) {
     offset += values.byteLength
     return values
   }
-  function geometry(count) {
+  function geometry(count, waterVertices) {
     const result = new THREE.BufferGeometry()
-    const xyz = read(Float32Array, 9 * count)
-    const faces = read(Uint32Array, count)
-    const colors = new Uint32Array(3 * count)
-    for (let i = 0; i < count; i++) colors.fill(faces[i], 3 * i, 3 * i + 3)
-    result.setAttribute('position', new THREE.BufferAttribute(xyz, 3))
+    const vertices = waterVertices || 3 * count
+    if (waterVertices) result.setIndex(new THREE.BufferAttribute(read(Uint32Array, 3 * count), 1))
+    result.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, 3 * vertices), 3))
+    const colors = new Uint32Array(vertices)
+    if (waterVertices) {
+      colors.fill(read(Uint32Array, 1)[0])
+      for (const name of ['waveSin', 'waveCos']) {
+        result.setAttribute(name, new THREE.BufferAttribute(read(Int8Array, 4 * vertices), 4, true))
+      }
+    } else {
+      const faces = read(Uint32Array, count)
+      for (let i = 0; i < count; i++) colors.fill(faces[i], 3 * i, 3 * i + 3)
+      result.computeVertexNormals()
+    }
     result.setAttribute('pigment', new THREE.BufferAttribute(new Uint8Array(colors.buffer), 4, true))
-    result.computeVertexNormals()
     result.computeBoundingSphere()
     return result
   }
   grid.heights = read(Uint16Array, grid.size ** 2)
   for (const mesh of meshes) {
-    mesh.geometry = geometry(mesh.count)
+    mesh.geometry = geometry(mesh.count, mesh.waterVertices)
     if (mesh.distant) mesh.low = geometry(mesh.distant)
     mesh.matrices = read(Float32Array, mesh.instances * 16)
   }
@@ -88,6 +97,7 @@ function family(scene, source, material) {
 
 export function populate(scene, meshes, land, water) {
   const families = []
+  const fixed = new Map()
   const frustum = new THREE.Frustum()
   const matrix = new THREE.Matrix4()
   const lake = new THREE.Group()
@@ -100,8 +110,16 @@ export function populate(scene, meshes, land, water) {
       families.push(family(parent, source, land))
       continue
     }
-    const surface = name.startsWith('Mirror Lake')
-    const mesh = new THREE.Mesh(geometry, surface ? water : land)
+    // Co-located static parts (e.g. the chalet) can share a draw call,
+    // leaving room for the instanced pondweed and driftwood families.
+    const surface = Boolean(source.waterVertices)
+    const key = surface ? 'water' : matrices.join(',')
+    if (!fixed.has(key)) fixed.set(key, { name, matrices, surface, parts: [] })
+    fixed.get(key).parts.push(geometry)
+  }
+  for (const { name, matrices, surface, parts } of fixed.values()) {
+    const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts)
+    const mesh = new THREE.Mesh(merged, surface ? water : land)
     mesh.name = name
     mesh.matrixAutoUpdate = false
     mesh.matrix.fromArray(matrices)

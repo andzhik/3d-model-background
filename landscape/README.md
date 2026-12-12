@@ -17,6 +17,12 @@ with opaque mesh colors for faster playback.
 
 ![The cottage and timber crossing at frame 1](flyover.png)
 
+At **frame 901**, press **F12** to look into the shallows by the jetty on
+Mirror Island. The **12 | Riverbed & lake shallows** collection contains
+submerged granite, forked branches and clumps of pondweed.
+
+![Closer view of the stones, driftwood and pondweed beside the boat](shallows.png)
+
 The bridge is at the origin. North is +Y, up is +Z and water level is zero.
 The main flying area is approximately 380 × 330 m, about four times the
 footprint of the original pair of banks. The lakes and surrounding mountain
@@ -60,7 +66,9 @@ only `flyover.blend`. Save any hand edits under a different filename first.
 The second command checks the saved meshes, linked model reuse, tree grounding,
 rest and seated poses, skin weights, framing during the five-second hold and
 camera clearance at every frame using the posed geometry. It also checks
-the water tint, facet sizes, transparency and looping vertical motion.
+the water tint, facet sizes, transparency and looping vertical motion. It
+checks that the underwater objects sit on the bed below the lowest wave
+and that the river, lake and tarn each contain all three kinds of detail.
 The last command renders `lemur-poses.png` without changing the saved file.
 
 ```powershell
@@ -74,11 +82,15 @@ Edit the river sections and lanes in `model/valley/terrain.py`, the buildings
 in `homestead.py`, the linked models and placement in `nature.py`, and the
 camera waypoints in `flight.py`.
 
-The river and both lakes share one staggered mesh. The waves in
-[`water.json`](model/valley/water.json) drive pairs of Blender shape keys
-and the Three.js vertex shader. Each wave has a horizontal phase gradient
-(`kx`, `ky` in radians per metre), an amplitude in metres and a period in
-seconds. The periods divide the 70-second flight so the surface loops.
+The river and both lakes share one irregular triangulated surface.
+[`terrain.py`](model/valley/terrain.py) scatters the vertices with a fixed
+seed and varies the direction and strength of each wave with Perlin noise.
+[`water.json`](model/valley/water.json) sets the base phase gradients
+(`kx`, `ky` in radians per metre), amplitudes in metres and periods in
+seconds. The four periods divide the 70-second flight so the surface loops.
+The web exporter packs the four pairs of Blender shape keys into two
+four-component attributes per vertex. Rebuild and export after changing
+the waves or the placement in [`shallows.py`](model/valley/shallows.py).
 
 ### Export for Three.js
 

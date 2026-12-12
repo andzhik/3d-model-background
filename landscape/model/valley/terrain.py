@@ -1,13 +1,14 @@
 """A continuous, triangulated watershed. Metres, +Z up, water level 0."""
 import json
 from functools import cache
-from math import cos, sin, atan2, ceil, floor, hypot, sqrt, tau
+from math import cos, sin, atan2, ceil, floor, hypot, tau
 from pathlib import Path
 from random import Random
 
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
+from mathutils.noise import noise
 
 from .geometry import Mesh, blend, clamp, smooth
 
@@ -281,36 +282,56 @@ class Basin:
 
     def water(self,group,water):
         r = Random(334)
+        # Scatter a point per cell, then relax short and long edges. Retriangulate
+        # each pass so the facets can change neighbours without forming rows.
+        step = .84
+        points = []
+        for j in range(floor(CHANNEL[0][0]/step)-8,ceil(CHANNEL[-1][0]/step)+8):
+            y = j*step
+            center,width = river(y)
+            width = max(width,0)
+            for i in range(floor((center-width)/step)-13,ceil((center+width)/step)+13):
+                points.append(Vector(((i+r.random())*step,y+r.random()*step)))
+        for _ in range(3):
+            verts,edges,*_ = delaunay_2d_cdt(points,[],[],0,.00001)
+            offsets = [Vector((0,0)) for p in verts]
+            for a,b in edges:
+                d = verts[a]-verts[b]
+                if d.length<2:  # Ignore long chords across bends outside the channel.
+                    push = d.normalized() * (1-d.length) * .21
+                    offsets[a] += push
+                    offsets[b] -= push
+            points = [p+v for p,v in zip(verts,offsets)]
+        verts,_,faces,*_ = delaunay_2d_cdt(points,[],[],0,.00001)
+        wet = [shore(*p)<1.4 for p in verts]
         m = Mesh()
-        # Stagger a single world-space grid all the way along the channel.
-        # The extra columns disappear under the banks, even on tight bends.
-        step = .9
-        spacing = step*sqrt(3)/2
-        @cache
-        def vertex(i,j):
-            x = (i+.5*(j%2))*step
-            return m.point((x+r.uniform(-.18,.18),j*spacing+r.uniform(-.16,.16),0))
 
-        for j in range(floor(CHANNEL[0][0]/spacing)-3,ceil(CHANNEL[-1][0]/spacing)+3):
-            center,width = river((j+.5)*spacing)
-            width = max(0,width)
-            for i in range(floor((center-width)/step)-6,ceil((center+width)/step)+6):
-                a,b = vertex(i,j),vertex(i+1,j)
-                c,d = vertex(i+1,j+1),vertex(i,j+1)
-                for tri in ([(a,b,c),(a,c,d)] if j%2 else [(a,b,d),(b,c,d)]):
-                    m.face(tri,'117fa5')
+        @cache
+        def vertex(i):
+            return m.point((*verts[i],0))
+
+        for f in faces:
+            if any(wet[i] for i in f):
+                m.face(tuple(vertex(i) for i in f),'117fa5')
         lake = m.emit(group,'Mirror Lake | river & southern tarn',water)
         lake.shape_key_add(name='Basis')
         # sin(phase - time) = sin(phase) cos(time) - cos(phase) sin(time).
-        # Two shape keys per wave keep playback native and the web export flat.
+        # Bake spatial variation once. Both renderers animate the same key pairs.
         fps = lake.users_scene[0].render.fps
         for i,wave in enumerate(WATER['waves'],1):
             period = fps*wave['period']
-            for spatial,weight in [(sin,'cos'),(cos,'-sin')]:
-                key = lake.shape_key_add(name=f'Wave {i} | {spatial.__name__}',from_mix=False)
+            sine,cosine = [lake.shape_key_add(name=f'Wave {i} | {fn}',from_mix=False)
+                           for fn in ('sin','cos')]
+            for a,b in zip(sine.data,cosine.data):
+                x,y,_ = a.co
+                # Wide, winding crests with shorter ripples and sheltered patches.
+                bend = noise((x*.16,y*.16,i*7.1),noise_basis='PERLIN_NEW')
+                chop = noise((x*.51,y*.51,i*4.3),noise_basis='PERLIN_NEW')
+                wind = noise((x*.11,y*.11,i*9.7),noise_basis='PERLIN_NEW')
+                phase = wave['kx']*x + wave['ky']*y + 7*bend + 2.4*chop
+                height = wave['amplitude']*clamp(.79+.68*wind)
+                a.co.z,b.co.z = height*sin(phase),height*cos(phase)
+            for key,weight in [(sine,'cos'),(cosine,'-sin')]:
                 key.slider_min = -1
-                for v in key.data:
-                    phase = wave['kx']*v.co.x + wave['ky']*v.co.y
-                    v.co.z = wave['amplitude']*spatial(phase)
                 driver = key.driver_add('value').driver
                 driver.expression = f'{weight}({tau} * (frame - 1) / {period})'

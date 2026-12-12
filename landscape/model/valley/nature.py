@@ -317,6 +317,7 @@ def populate(scene,basin,mats):
             plant(pick([0,1,2,3]),x+rand(-.93,.93)*w,y+rand(-.87,.87)*h,rand(4,10))
     lotus_point(scene,basin,mats['land'],rocks,herbs)
     sky(scene,mats['cloud'])
+    return rocks
 
 
 def lotus_point(scene, basin, mat, rocks, herbs):

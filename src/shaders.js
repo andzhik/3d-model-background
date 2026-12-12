@@ -33,8 +33,10 @@ export const sky = {
 export const vertexShader = /* glsl */ `
   uniform mat4 lightMatrix;
   #ifdef WATER
-    uniform float waveTime;
-    uniform vec4 waves[WAVE_COUNT];
+    attribute vec4 waveSin;
+    attribute vec4 waveCos;
+    uniform vec4 sinWeights;
+    uniform vec4 cosWeights;
   #endif
   attribute vec4 pigment;
   varying vec4 tint;
@@ -48,11 +50,7 @@ export const vertexShader = /* glsl */ `
     #endif
     point = (transform * vec4(position, 1.)).xyz;
     #ifdef WATER
-      // World coordinates keep shared edges together across unindexed triangles.
-      for (int i = 0; i < WAVE_COUNT; i++) {
-        vec4 wave = waves[i];
-        point.z += wave.z * sin(dot(point.xy, wave.xy) - wave.w * waveTime);
-      }
+      point.z += dot(waveSin, sinWeights) + dot(waveCos, cosWeights);
     #else
       // Instanced boulders and clouds can have non-uniform scales.
       mat3 axes = mat3(transform);
@@ -70,6 +68,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
   uniform vec2 texel;
   uniform vec3 key;
   uniform bool mirrored;
+  uniform float fadeDepth;
   varying vec4 tint;
   varying vec3 point;
   varying vec3 landNormal;
@@ -100,7 +99,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
     #else
       vec3 faceNormal = landNormal;
       // Match the submerged material in daylight.py, here in display RGB.
-      pigmentColor = mix(pigmentColor, vec3(.05, .32, .45), clamp(-point.z / 3., 0., 1.));
+      pigmentColor = mix(pigmentColor, vec3(.05, .32, .45), clamp(-point.z / fadeDepth, 0., 1.));
     #endif
     vec3 delta = point - cameraPosition;
     vec3 ray = normalize(delta);
@@ -108,7 +107,12 @@ export const fragmentShader = atmosphere + /* glsl */ `
     float light = max(dot(faceNormal, key), 0.);
     if (light > 0.) light *= visibility();
     vec3 ambient = mix(vec3(.21, .17, .21), vec3(.37, .46, .67), faceNormal.z * .5 + .5);
-    vec3 rgb = pigmentColor * sqrt(ambient + vec3(2., 1.38, .94) * light + tint.a * 3.1875);
+    vec3 direct = vec3(2., 1.38, .94) * light;
+    #ifndef WATER
+      // The shadow map omits water. Filter sunlight reaching the bed here.
+      if (point.z < 0.) direct *= vec3(.22, .68, .84);
+    #endif
+    vec3 rgb = pigmentColor * sqrt(ambient + direct + tint.a * 3.1875);
     // Compress highlights on the snowy faces, the clouds and the lit windows.
     vec3 bright = max(rgb - .81, 0.);
     rgb = min(rgb, .81) + bright / (1. + bright * 5.);
@@ -127,7 +131,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
       alpha = mix(waterOpacity, 1., fresnel);
       // Catch the key light on upturned facets, even when looking straight down.
       float glint = smoothstep(.0, .05, dot(faceNormal.xy, key.xy));
-      rgb += vec3(.13, .18, .2) * glint * light;
+      rgb += vec3(.21, .29, .32) * glint * light;
       rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, .115 + .81 * fresnel);
       rgb += vec3(.85, .57, .29) * exp(-47. * distance(reflected, sun));
     #endif
