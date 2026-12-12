@@ -10,8 +10,8 @@ descends to the seated lemur at Lotus Point, then climbs toward the north pass.
 Jump to **frame 1261** for the composition based on
 [the yoga reference](../images/yoga-lemur.png). The camera stays with the
 lemur through frame 1381. Press **F12** to see the sunset sky, reflected
-clouds and faceted water in Cycles. Solid shading uses the mesh colors for
-faster playback.
+clouds and translucent water in Cycles. Solid shading shows the moving facets
+with opaque mesh colors for faster playback.
 
 ![Ring-tailed lemur at Lotus Point, frame 1261](lotus-point.png)
 
@@ -59,7 +59,8 @@ From this folder, the first command below the variable assignment overwrites
 only `flyover.blend`. Save any hand edits under a different filename first.
 The second command checks the saved meshes, linked model reuse, tree grounding,
 rest and seated poses, skin weights, framing during the five-second hold and
-camera clearance at every frame using the posed geometry.
+camera clearance at every frame using the posed geometry. It also checks
+the water tint, facet sizes, transparency and looping vertical motion.
 The last command renders `lemur-poses.png` without changing the saved file.
 
 ```powershell
@@ -72,6 +73,12 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 Edit the river sections and lanes in `model/valley/terrain.py`, the buildings
 in `homestead.py`, the linked models and placement in `nature.py`, and the
 camera waypoints in `flight.py`.
+
+The river and both lakes share one staggered mesh. The waves in
+[`water.json`](model/valley/water.json) drive pairs of Blender shape keys
+and the Three.js vertex shader. Each wave has a horizontal phase gradient
+(`kx`, `ky` in radians per metre), an amplitude in metres and a period in
+seconds. The periods divide the 70-second flight so the surface loops.
 
 ### Export for Three.js
 

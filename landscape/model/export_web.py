@@ -12,8 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
 TREES = ('Fir ', 'Aspen ', 'Maple ')
-EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6,
-            'Sunlit mist': .88, 'Ripple light': .45}
+EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88}
 
 
 def triangles(mesh, output):
@@ -56,7 +55,7 @@ def clearance(groups, output):
     size = int(2 * radius / step) + 1
     points, faces, canopy = [], [], []
     for mesh, objects in groups.items():
-        if mesh.name.startswith(('Cumulus ', 'Meadow ', 'Mirror Lake', 'Sun flecks')):
+        if mesh.name.startswith(('Cumulus ', 'Meadow ', 'Mirror Lake')):
             continue
         if len(objects) == 1:
             matrix = objects[0].matrix_world

@@ -32,21 +32,33 @@ export const sky = {
 
 export const vertexShader = /* glsl */ `
   uniform mat4 lightMatrix;
+  #ifdef WATER
+    uniform float waveTime;
+    uniform vec4 waves[WAVE_COUNT];
+  #endif
   attribute vec4 pigment;
   varying vec4 tint;
   varying vec3 point;
-  varying vec3 faceNormal;
+  varying vec3 landNormal;
   varying vec3 shadowCoord;
   void main() {
     mat4 transform = modelMatrix;
     #ifdef USE_INSTANCING
       transform *= instanceMatrix;
     #endif
-    // Instanced boulders and clouds can have non-uniform scales.
-    mat3 axes = mat3(transform);
-    vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
-    faceNormal = normalize(axes * (normal / scale2));
     point = (transform * vec4(position, 1.)).xyz;
+    #ifdef WATER
+      // World coordinates keep shared edges together across unindexed triangles.
+      for (int i = 0; i < WAVE_COUNT; i++) {
+        vec4 wave = waves[i];
+        point.z += wave.z * sin(dot(point.xy, wave.xy) - wave.w * waveTime);
+      }
+    #else
+      // Instanced boulders and clouds can have non-uniform scales.
+      mat3 axes = mat3(transform);
+      vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
+      landNormal = normalize(axes * (normal / scale2));
+    #endif
     tint = pigment;
     shadowCoord = (lightMatrix * vec4(point, 1.)).xyz * .5 + .5;
     gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.);
@@ -60,9 +72,10 @@ export const fragmentShader = atmosphere + /* glsl */ `
   uniform bool mirrored;
   varying vec4 tint;
   varying vec3 point;
-  varying vec3 faceNormal;
+  varying vec3 landNormal;
   varying vec3 shadowCoord;
   #ifdef WATER
+    uniform float waterOpacity;
     uniform vec2 resolution;
     uniform sampler2D lakeView;
     uniform bool reflections;
@@ -79,13 +92,23 @@ export const fragmentShader = atmosphere + /* glsl */ `
 
   void main() {
     if (mirrored && point.z < 0.) discard;
+    float alpha = 1.;
+    vec3 pigmentColor = tint.rgb;
+    #ifdef WATER
+      // Use the displaced triangle for both lighting and reflection.
+      vec3 faceNormal = normalize(cross(dFdx(point), dFdy(point)));
+    #else
+      vec3 faceNormal = landNormal;
+      // Match the submerged material in daylight.py, here in display RGB.
+      pigmentColor = mix(pigmentColor, vec3(.05, .32, .45), clamp(-point.z / 3., 0., 1.));
+    #endif
     vec3 delta = point - cameraPosition;
     vec3 ray = normalize(delta);
     float range = length(delta) * (1. - .84 * ray.z * ray.z);
     float light = max(dot(faceNormal, key), 0.);
     if (light > 0.) light *= visibility();
     vec3 ambient = mix(vec3(.21, .17, .21), vec3(.37, .46, .67), faceNormal.z * .5 + .5);
-    vec3 rgb = tint.rgb * sqrt(ambient + vec3(2., 1.38, .94) * light + tint.a * 3.1875);
+    vec3 rgb = pigmentColor * sqrt(ambient + vec3(2., 1.38, .94) * light + tint.a * 3.1875);
     // Compress highlights on the snowy faces, the clouds and the lit windows.
     vec3 bright = max(rgb - .81, 0.);
     rgb = min(rgb, .81) + bright / (1. + bright * 5.);
@@ -95,14 +118,21 @@ export const fragmentShader = atmosphere + /* glsl */ `
       if (reflections) {
         vec2 uv = gl_FragCoord.xy / resolution;
         uv.y = 1. - uv.y;
-        environment = texture2D(lakeView, uv + faceNormal.xy * vec2(.6, .93)).rgb;
+        vec2 right = vec2(viewMatrix[0].x, viewMatrix[1].x);
+        vec2 forward = vec2(-right.y, right.x);
+        vec2 tilt = vec2(dot(faceNormal.xy, right), dot(faceNormal.xy, forward));
+        environment = texture2D(lakeView, uv + tilt * vec2(.6, -.93)).rgb;
       }
-      float fresnel = pow(clamp(1. + ray.z, 0., 1.), 4.);
+      float fresnel = pow(clamp(1. + dot(ray, faceNormal), 0., 1.), 4.);
+      alpha = mix(waterOpacity, 1., fresnel);
+      // Catch the key light on upturned facets, even when looking straight down.
+      float glint = smoothstep(.0, .05, dot(faceNormal.xy, key.xy));
+      rgb += vec3(.13, .18, .2) * glint * light;
       rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, .115 + .81 * fresnel);
       rgb += vec3(.85, .57, .29) * exp(-47. * distance(reflected, sun));
     #endif
     vec3 haze = mix(vec3(.46, .55, .78), vec3(1., .81, .68), smoothstep(180., 520., range));
     float fog = min(1., .00049 * range + .77 * smoothstep(155., 570., range));
-    gl_FragColor = vec4(mix(rgb, haze, fog), 1.);
+    gl_FragColor = vec4(mix(rgb, haze, fog), alpha);
   }
 `

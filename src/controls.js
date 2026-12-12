@@ -7,7 +7,6 @@ const find = selector => document.querySelector(selector)
 export function bindControls(flight, renderer, redraw, visit) {
   const canvas = find('#world')
   const body = document.body.classList
-  const start = find('#start')
   const fullscreen = find('#fullscreen')
   const mobile = matchMedia('(pointer: coarse)').matches
   let drag = null
@@ -15,74 +14,44 @@ export function bindControls(flight, renderer, redraw, visit) {
   function stop() {
     drag = null
     flight.stop()
-    body.remove('flying', 'dragging')
+    body.remove('flying')
     find('#stick span').style.transform = ''
     redraw()
   }
-  function unlock() {
-    if (document.pointerLockElement) document.exitPointerLock()
-    stop()
+  function releaseKey(code) {
+    flight.keys.delete(code)
+    if (!flight.keys.size && !drag) body.remove('flying')
   }
-  function useDrag() {
-    body.add('dragging')
-    start.blur()
-  }
-  async function capture() {
-    if (mobile || document.pointerLockElement) return
-    start.blur()
-    try {
-      await canvas.requestPointerLock()
-    } catch {
-      useDrag()
-    }
-  }
-  start.addEventListener('click', capture)
-  document.addEventListener('pointerlockerror', useDrag)
-  document.addEventListener('pointerlockchange', () => {
-    const locked = document.pointerLockElement === canvas
-    body.toggle('locked', locked)
-    if (locked) {
-      body.remove('dragging')
-      body.add('flying')
-    } else stop()
-  })
-  document.addEventListener('mousemove', event => {
-    if (document.pointerLockElement === canvas) {
-      flight.look(event.movementX, event.movementY)
-      redraw()
-    }
-  })
+
   canvas.addEventListener('pointerdown', event => {
-    if (document.pointerLockElement || event.button !== 0 || drag) return
+    if (event.button !== 0 || drag) return
     canvas.setPointerCapture(event.pointerId)
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+    body.add('flying')
   })
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
     const dx = event.clientX - drag.x
     const dy = event.clientY - drag.y
-    if (!drag.moved && Math.hypot(dx, dy) < 3) return
-    drag.moved = true
     drag.x = event.clientX
     drag.y = event.clientY
     const scale = event.pointerType === 'touch' ? 2 : 1
     flight.look(dx * scale, dy * scale)
     redraw()
   })
-  canvas.addEventListener('pointerup', event => {
+  canvas.addEventListener('lostpointercapture', event => {
     if (drag?.id !== event.pointerId) return
-    if (!drag.moved && event.pointerType === 'mouse') capture()
     drag = null
+    if (!flight.keys.size) body.remove('flying')
   })
-  canvas.addEventListener('pointercancel', () => { drag = null })
-  window.addEventListener('blur', unlock)
+  window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) unlock()
+    if (document.hidden) stop()
     else redraw()
   })
 
   function openPanel(id) {
-    unlock()
+    stop()
     find('#' + id).showModal()
   }
   for (const button of document.querySelectorAll('[data-dialog]')) {
@@ -141,21 +110,19 @@ export function bindControls(flight, renderer, redraw, visit) {
     if (code === 'Space' && event.target instanceof HTMLButtonElement) return
     if (movement.has(code)) {
       event.preventDefault()
+      if (event.repeat) return
       flight.keys.add(code)
       body.add('flying')
       redraw()
     } else if (!event.repeat) {
-      if (code === 'Escape') unlock()
+      if (code === 'Escape') stop()
       if (code === 'KeyH') openPanel('guide')
       if (code === 'KeyM') openPanel('atlas')
       if (code === 'KeyR') visit(landmarks[0])
       if (code === 'KeyF' && !fullscreen.hidden) fullscreen.click()
     }
   })
-  document.addEventListener('keyup', event => {
-    flight.keys.delete(event.code)
-    if (!flight.keys.size && !document.pointerLockElement) body.remove('flying')
-  })
+  document.addEventListener('keyup', event => releaseKey(event.code))
 
   if (mobile) {
     body.add('mobile')
@@ -183,7 +150,7 @@ export function bindControls(flight, renderer, redraw, visit) {
         flight.keys.add(button.dataset.key)
         redraw()
       })
-      button.addEventListener('lostpointercapture', () => flight.keys.delete(button.dataset.key))
+      button.addEventListener('lostpointercapture', () => releaseKey(button.dataset.key))
     }
   }
 }

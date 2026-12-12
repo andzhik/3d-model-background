@@ -105,7 +105,7 @@ export function populate(scene, meshes, land, water) {
     mesh.name = name
     mesh.matrixAutoUpdate = false
     mesh.matrix.fromArray(matrices)
-    const parent = surface || name === 'Sun flecks' ? lake : scene
+    const parent = surface ? lake : scene
     parent.add(mesh)
   }
   function update(camera, detail) {

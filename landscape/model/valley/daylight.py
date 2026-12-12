@@ -4,6 +4,7 @@ from math import radians
 from mathutils import Vector
 
 from .geometry import collection, place
+from .terrain import WATER
 
 SUN = Vector((.072,1,.045)).normalized()
 # Lift the key above the valley walls to rake across the facets.
@@ -37,21 +38,43 @@ def pigment(name,kind='land'):
     shader.location = (-170,0)
     color = node(tree,'VertexColor',-440,0)
     color.layer_name='Tint'
-    links.new(color.outputs[0],shader.inputs['Base Color'])
+    base = color.outputs[0]
+    if kind=='land':
+        # Fade submerged surfaces by depth within each triangle. The lake
+        # bed has much larger faces than the moving surface above it.
+        position = node(tree,'NewGeometry',-1260,-205)
+        axes = node(tree,'SeparateXYZ',-1040,-205)
+        links.new(position.outputs['Position'],axes.inputs[0])
+        depth = node(tree,'MapRange',-835,-205)
+        links.new(axes.outputs['Z'],depth.inputs['Value'])
+        depth.inputs['From Max'].default_value = -3
+        bed = node(tree,'MixRGB',-595,-205)
+        links.new(depth.outputs[0],bed.inputs[0])
+        links.new(base,bed.inputs[1])
+        bed.inputs[2].default_value = (.004,.085,.17,1)
+        base = bed.outputs[0]
+    links.new(base,shader.inputs['Base Color'])
     shader.inputs['Roughness'].default_value = .88
     shader.inputs['Specular IOR Level'].default_value = .15
     if kind=='peaks':
         links.new(color.outputs[0],shader.inputs['Emission Color'])
         shader.inputs['Emission Strength'].default_value = 1.55
     if kind=='water':
+        # Look through the surface from above, see reflections at grazing angles.
+        fresnel = node(tree,'Fresnel',-900,-190)
+        fresnel.inputs['IOR'].default_value = 1.333
+        opacity = node(tree,'MapRange',-670,-190)
+        opacity.inputs['To Min'].default_value = WATER['opacity']
+        links.new(fresnel.outputs[0],opacity.inputs['Value'])
+        links.new(opacity.outputs[0],shader.inputs['Alpha'])
         shader.inputs['Roughness'].default_value = .052
         shader.inputs['Metallic'].default_value = .08
         shader.inputs['IOR'].default_value = 1.333
         shader.inputs['Specular IOR Level'].default_value = .68
-    if kind in ('light','cloud','glitter'):
+    if kind in ('light','cloud'):
         links.new(color.outputs[0],shader.inputs['Emission Color'])
         shader.inputs['Emission Strength'].default_value = {
-            'light':2.6,'cloud':.88,'glitter':.45}[kind]
+            'light':2.6,'cloud':.88}[kind]
     # Favor horizontal distance so an overhead plan stays readable.
     camera = node(tree,'CameraData',-980,560)
     incoming = node(tree,'NewGeometry',-1570,375)
@@ -156,5 +179,5 @@ def daylight(scene):
     scene.render.fps = 24
     scene.render.filepath = '//frames/alpenglow_'
     return {k:pigment(n,k) for k,n in [('land','Alpine pigments'),('water','Glacial water'),
-        ('cloud','Sunlit mist'),('light','Hearth'),('glitter','Ripple light'),
+        ('cloud','Sunlit mist'),('light','Hearth'),
         ('peaks','Rose light | summit faces')]}

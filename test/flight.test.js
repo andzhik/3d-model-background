@@ -19,13 +19,29 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 49)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 8787)
+  assert.equal(meshes.length, 48)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 8786)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2374)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
     assert.ok(m.geometry.boundingSphere.radius > 0)
+  }
+})
+
+test('the whole channel uses one evenly tessellated, single-tint water surface', () => {
+  const { lake } = populate(new Scene(), meshes)
+  assert.equal(lake.children.length, 1)
+  const { position, pigment } = lake.children[0].geometry.attributes
+  const colors = new Uint32Array(pigment.array.buffer)
+  assert.equal(new Set(colors).size, 1)
+  for (let i = 0; i < position.count; i++) {
+    // The vertex shader animates a flat basis. A second patch at Lotus Point
+    // would introduce much shorter edges than elsewhere along the river.
+    assert.equal(position.getZ(i), 0)
+    const j = i % 3 === 2 ? i - 2 : i + 1
+    const length = Math.hypot(position.getX(i) - position.getX(j), position.getY(i) - position.getY(j))
+    assert.ok(length > .4 && length < 1.45)
   }
 })
 

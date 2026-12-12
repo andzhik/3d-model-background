@@ -1,12 +1,17 @@
 """A continuous, triangulated watershed. Metres, +Z up, water level 0."""
-from math import cos, sin, atan2, hypot, tau
+import json
+from functools import cache
+from math import cos, sin, atan2, ceil, floor, hypot, sqrt, tau
+from pathlib import Path
 from random import Random
 
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
-from .geometry import Mesh, col, blend, clamp, smooth
+from .geometry import Mesh, blend, clamp, smooth
+
+WATER = json.loads(Path(__file__).with_name('water.json').read_text())
 
 # South tarn, narrows, footbridge, delta, north lake. Each section is
 # (northing, easting of channel, half width), all in world space.
@@ -258,7 +263,7 @@ class Basin:
         land.data.materials.append(mats['peaks'])
         for i in glow:
             land.data.polygons[i].material_index = 1
-        self.water(group,mats['water'],mats['glitter'])
+        self.water(group,mats['water'])
 
     def ground(self,x,y):
         p,n,_,_ = self.surface.ray_cast((x,y,350),(0,0,-1))
@@ -274,41 +279,38 @@ class Basin:
             best = min(best,(q-a-d*clamp((q-a).dot(d)/d.length_squared)).length)
         return best
 
-    def water(self,group,water,foam):
+    def water(self,group,water):
         r = Random(334)
         m = Mesh()
-        pts = []
-        for j in range(-171,176):
-            y = j*1.22
-            center,width = river(y)
-            span = int(max(0,width)/1.65)+6
-            for i in range(-span,span+1):
-                pts.append(Vector((center+(i+r.uniform(-.4,.4))*1.65,y+r.uniform(-.48,.48))))
-        for j in range(90):
-            for i in range(-26,27):
-                pts.append(Vector((POINT.x+(i+r.uniform(-.43,.43))*.57,
-                                   109+(j+r.uniform(-.42,.42))*.26)))
-        verts,_,faces,*_ = delaunay_2d_cdt(pts,[],[],0,.001,False)
-        for x,y in verts:
-            ripple = smooth(14,37,hypot(x-POINT.x,y-POINT.y))
-            m.point((x,y,r.uniform(-1,1)*(.004+.013*ripple)))
-        for f in faces:
-            x,y,_ = sum((m.v[i] for i in f),Vector())/3
-            deep = smooth(0,12,-shore(x,y))
-            m.face(f,blend('149ebb','093a69',deep)*r.uniform(.75,1.18))
-        m.emit(group,'Mirror Lake | river & southern tarn',water)
+        # Stagger a single world-space grid all the way along the channel.
+        # The extra columns disappear under the banks, even on tight bends.
+        step = .9
+        spacing = step*sqrt(3)/2
+        @cache
+        def vertex(i,j):
+            x = (i+.5*(j%2))*step
+            return m.point((x+r.uniform(-.18,.18),j*spacing+r.uniform(-.16,.16),0))
 
-        m = Mesh()
-        for _ in range(1250):
-            y = r.uniform(-199,196)
-            x,w = river(y)
-            x += r.uniform(-w,w)
-            if shore(x,y)>-1.25 or y>103:
-                continue
-            for j in range(r.randint(1,3)):
-                a,b = x+r.uniform(-.42,.42),y+r.uniform(-.34,.34)
-                dx = r.uniform(.08,.63)
-                dy = r.uniform(.014,.049)
-                m.face([m.point((a+u,b+v,.022)) for u,v in
-                        [(-dx,0),(0,-dy),(dx,.035),(.1*dx,dy)]],r.choice(['a4f3e2','77dccf','ffedc7']))
-        m.emit(group,'Sun flecks',foam)
+        for j in range(floor(CHANNEL[0][0]/spacing)-3,ceil(CHANNEL[-1][0]/spacing)+3):
+            center,width = river((j+.5)*spacing)
+            width = max(0,width)
+            for i in range(floor((center-width)/step)-6,ceil((center+width)/step)+6):
+                a,b = vertex(i,j),vertex(i+1,j)
+                c,d = vertex(i+1,j+1),vertex(i,j+1)
+                for tri in ([(a,b,c),(a,c,d)] if j%2 else [(a,b,d),(b,c,d)]):
+                    m.face(tri,'117fa5')
+        lake = m.emit(group,'Mirror Lake | river & southern tarn',water)
+        lake.shape_key_add(name='Basis')
+        # sin(phase - time) = sin(phase) cos(time) - cos(phase) sin(time).
+        # Two shape keys per wave keep playback native and the web export flat.
+        fps = lake.users_scene[0].render.fps
+        for i,wave in enumerate(WATER['waves'],1):
+            period = fps*wave['period']
+            for spatial,weight in [(sin,'cos'),(cos,'-sin')]:
+                key = lake.shape_key_add(name=f'Wave {i} | {spatial.__name__}',from_mix=False)
+                key.slider_min = -1
+                for v in key.data:
+                    phase = wave['kx']*v.co.x + wave['ky']*v.co.y
+                    v.co.z = wave['amplitude']*spatial(phase)
+                driver = key.driver_add('value').driver
+                driver.expression = f'{weight}({tau} * (frame - 1) / {period})'

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { populate } from './valley.js'
 import { fragmentShader, sky, vertexShader } from './shaders.js'
+import waterSettings from '../landscape/model/valley/water.json'
 
 // The scenery and lighting are fixed. Cache a single orthographic depth pass
 // for the whole playable valley, including trees outside the current view.
@@ -36,15 +37,23 @@ export function createRenderer(canvas, meshes) {
   const mirror = new THREE.PerspectiveCamera()
   const reflection = new THREE.WebGLRenderTarget(1, 1)
   const key = new THREE.Vector3(1, -.28, .54).normalize()
+  const waves = waterSettings.waves.map(({ kx, ky, amplitude, period }) =>
+    new THREE.Vector4(kx, ky, amplitude, 2 * Math.PI / period))
   const uniforms = {
     key: { value: key },
     mirrored: { value: false },
     lakeView: { value: reflection.texture },
     reflections: { value: true },
     resolution: { value: new THREE.Vector2() },
+    waves: { value: waves },
+    waveTime: { value: 0 },
+    waterOpacity: { value: waterSettings.opacity },
   }
   const land = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms })
-  const water = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, defines: { WATER: 1 } })
+  const water = new THREE.ShaderMaterial({
+    vertexShader, fragmentShader, uniforms, defines: { WATER: 1, WAVE_COUNT: waves.length },
+    transparent: true, depthWrite: false,
+  })
   const valley = populate(scene, meshes, land, water)
   valley.clouds.visible = valley.lake.visible = false
   valley.update()
@@ -115,7 +124,7 @@ export function createRenderer(canvas, meshes) {
     elapsed = frames = 0
   }
 
-  function draw(flight) {
+  function updateView(flight) {
     camera.position.copy(flight.position)
     camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
     valley.update(camera, levels[level].detail)
@@ -132,8 +141,12 @@ export function createRenderer(canvas, meshes) {
       valley.lake.visible = true
       uniforms.mirrored.value = false
     }
+  }
+
+  function draw(time) {
+    uniforms.waveTime.value = time
     renderer.render(scene, camera)
   }
   resize()
-  return { resize, draw, measure, quality }
+  return { resize, updateView, draw, measure, quality }
 }

@@ -32,7 +32,7 @@
       <symbol id="pointer" viewBox="0 0 24 24"><path d="m12 1 9 21-9-4-9 4Z"/></symbol>
     </svg>
 
-    <canvas id="world" aria-label="Three-dimensional Alpenglow valley. Click to fly, use WASD to move and the mouse to look."></canvas>
+    <canvas id="world" aria-label="Three-dimensional Alpenglow valley. Use WASD to fly and drag to look around."></canvas>
     <div id="shade"></div>
     <header>
       <div class="brand"><img src="/mark.svg" alt="">Alpenglow</div>
@@ -59,15 +59,10 @@
           <span class="map-hint"><kbd>M</kbd>Open map</span>
         </span>
       </button>
-      <div class="prompt">
-        <button id="start"><svg><use href="#mouse"/></svg>Click to fly</button>
-        <div class="hints">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
-          <span><svg><use href="#mouse"/></svg> Look</span>
-          <span><kbd>Shift</kbd> Boost</span>
-        </div>
-        <div id="release"><kbd>Esc</kbd> Release mouse</div>
-        <div id="drag">Drag to look</div>
+      <div class="hints">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Fly</span>
+        <span><svg><use href="#mouse"/></svg> Drag to look</span>
+        <span><kbd>Shift</kbd> Boost</span>
       </div>
       <div class="instruments">
         <div>
@@ -91,10 +86,10 @@
       <div class="shortcuts">
         <div>Fly forward / backward<span><kbd>W</kbd><kbd>S</kbd></span></div>
         <div>Strafe left / right<span><kbd>A</kbd><kbd>D</kbd></span></div>
-        <div>Look around<span><svg><use href="#mouse"/></svg> Mouse</span></div>
+        <div>Look around<span><svg><use href="#mouse"/></svg> Drag</span></div>
         <div>Ascend / descend<span><kbd>E</kbd><kbd>Q</kbd></span></div>
         <div>Boost<span><kbd>Shift</kbd></span></div>
-        <div>Release mouse<span><kbd>Esc</kbd></span></div>
+        <div>Stop moving<span><kbd>Esc</kbd></span></div>
         <div>Valley map<span><kbd>M</kbd></span></div>
         <div>Return to start<span><kbd>R</kbd></span></div>
         <div>Toggle fullscreen<span><kbd>F</kbd></span></div>

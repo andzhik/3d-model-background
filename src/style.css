@@ -51,7 +51,7 @@ nav { display: flex; gap: 10px }
   transition: background .15s, transform .15s;
 }
 .round:hover, .close:hover { background: #142029cf; transform: translateY(-2px) }
-.round:active, #start:active { transform: scale(.96) }
+.round:active { transform: scale(.96) }
 
 .compass {
   position: absolute;
@@ -96,7 +96,7 @@ nav { display: flex; gap: 10px }
 @keyframes spin { to { transform: rotate(1turn) } }
 #limit { top: 23%; font-size: 14px }
 #stats { inset: 87px var(--pad) auto auto; transform: none; font: 13px monospace }
-body:not(.flying, .dragging) #reticle { display: none }
+body:not(.flying) #reticle { display: none }
 #reticle {
   position: absolute;
   left: 50%;
@@ -140,7 +140,7 @@ body:not(.flying, .dragging) #reticle { display: none }
 .pointer { z-index: 1; fill: var(--gold); stroke: #fff; stroke-width: 1.6; filter: drop-shadow(0 2px 3px #0d1f2ef0); width: 24px; height: 24px }
 .place { display: grid; gap: 8px }
 .place strong { font-size: clamp(17px, 1.42vw, 23px); font-weight: 750; letter-spacing: -.035em }
-.map-hint, .hints, .hints span, #release { display: flex; align-items: center; font-size: 13px; gap: 8px }
+.map-hint, .hints, .hints span { display: flex; align-items: center; font-size: 13px; gap: 8px }
 .map-hint { color: #fffe }
 kbd {
   display: inline-grid;
@@ -156,37 +156,29 @@ kbd {
   box-shadow: 0 1px 3px #0a152233;
 }
 kbd + kbd { margin-left: -5px }
-.prompt {
+.hints {
   position: absolute;
   left: 50%;
   bottom: calc(var(--bottom) + 4px);
   transform: translateX(-50%);
-  display: grid;
-  justify-items: center;
-  gap: 20px;
+  gap: 22px;
   white-space: nowrap;
 }
-#start, #reset {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 11px;
+#reset {
   background: var(--gold);
   border-radius: 40px;
-  padding: 16px 31px;
+  width: 100%;
+  margin-top: 18px;
+  padding: 13px;
   color: #202324;
   font-weight: 800;
-  font-size: 17px;
   letter-spacing: -.02em;
   box-shadow: 0 5px 25px #25190440, inset 0 1px 0 #ffffff70;
   transition: background .15s, transform .15s;
 }
-#start svg { stroke-width: 2 }
-#start:hover, #reset:hover { background: #ffdb90; transform: translateY(-2px) }
-.hints { gap: 22px }
+#reset:hover { background: #ffdb90; transform: translateY(-2px) }
 .hints svg { width: 19px }
-#release, #drag, .flying #start, .flying .hints, .dragging #start, .mobile .prompt { display: none }
-.locked #release, .dragging #drag { display: flex; font-size: 14px }
+.flying .hints, .mobile .hints { display: none }
 .flying #shade { opacity: .72 }
 .instruments {
   position: absolute;
@@ -229,7 +221,6 @@ dialog label { min-height: 60px; font-size: 14px; gap: 10px }
 select { background: #22333b; border: var(--line); padding: 7px; border-radius: 8px; font-size: 14px }
 input[type=checkbox] { width: 18px; height: 18px }
 input[type=range] { width: 42% }
-#reset { width: 100%; margin-top: 18px; padding: 13px; font-size: 15px }
 #atlas { width: min(760px, 94vw, 100dvh); padding: 22px }
 #map { position: relative; overflow: hidden; border-radius: 14px; aspect-ratio: 4 / 3 }
 #map img { width: 100%; height: 100%; filter: brightness(.85) }
@@ -274,8 +265,7 @@ input[type=range] { width: 42% }
   .compass { top: 50px; width: 65vw }
   .instruments { font-size: 12px }
   .instruments strong { font-size: 23px }
-  .prompt { bottom: calc(var(--bottom) + 104px); gap: 12px }
-  #start { font-size: 15px; padding: 13px 25px }
+  .hints { bottom: calc(var(--bottom) + 104px); gap: 12px }
   #atlas { padding: 15px }
   #map { aspect-ratio: 1; background: #17282c }
   #map img { width: 133.333%; margin-left: -16.6667% }
@@ -301,8 +291,7 @@ input[type=range] { width: 42% }
 @media (max-height: 520px) {
   :root { --map-size: 64px; --bottom: 14px }
   header { top: 12px }
-  .prompt { gap: 9px }
-  #start { padding: 10px 20px; font-size: 15px }
+  .hints { gap: 9px }
   .place { display: none }
   .mobile #location { bottom: calc(var(--bottom) + 112px) }
 }

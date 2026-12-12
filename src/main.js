@@ -13,8 +13,7 @@ async function start() {
   const flight = new Flight(grid)
   const renderer = createRenderer(canvas, meshes)
   const hud = createHud(visit)
-  let queued = false
-  let lastInput = 0
+  let viewDirty = true
   let last = 0
   let frames = 0
   let seconds = 0
@@ -24,20 +23,25 @@ async function start() {
     redraw()
   }
   function redraw() {
-    lastInput = performance.now()
-    schedule()
-  }
-  function schedule() {
-    if (!queued) requestAnimationFrame(frame)
-    queued = true
+    viewDirty = true
+    if (document.hidden) last = frames = seconds = 0
   }
   function frame(now) {
-    queued = false
+    requestAnimationFrame(frame)
+    if (document.hidden) return
+    // While hovering, reuse the mirror pass and animate the lake at up to 30 FPS.
+    const moving = viewDirty || flight.keys.size || flight.stick.x || flight.stick.y || flight.velocity.lengthSq()
+    if (!moving && now - last < 1000 / 30 - 1) return
     const dt = last ? (now - last) / 1000 : 0
-    flight.advance(Math.min(dt, .08))
-    renderer.measure(dt)
-    renderer.draw(flight)
-    hud(flight)
+    last = now
+    renderer.measure(moving ? dt : 0)
+    if (moving) {
+      flight.advance(Math.min(dt, .08))
+      renderer.updateView(flight)
+      hud(flight)
+      viewDirty = false
+    }
+    renderer.draw(now / 1000)
     if (!stats.hidden) {
       if (dt) {
         seconds += dt
@@ -47,14 +51,6 @@ async function start() {
         stats.textContent = Math.round(frames / seconds) + ' FPS'
         frames = seconds = 0
       }
-    }
-    // The entire scene is static at rest. Wake up on input or resize.
-    if (flight.keys.size || flight.stick.x || flight.stick.y || flight.velocity.lengthSq() || now - lastInput < 100) {
-      last = now
-      schedule()
-    } else {
-      last = frames = seconds = 0
-      if (!stats.hidden) stats.textContent = 'Idle'
     }
   }
   bindControls(flight, renderer, redraw, visit)

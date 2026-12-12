@@ -10,19 +10,19 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite in a WebGL 2 browser. Click **Click to fly**
-or click the landscape to capture the mouse. If mouse capture is unavailable,
-drag the landscape to look around. On a touch screen, drag to look and use
-the joystick and altitude arrows to fly.
+Open the local URL printed by Vite in a WebGL 2 browser. You can fly as soon
+as the valley loads. Use **WASD** to move and drag the landscape to look
+around. On a touch screen, drag to look and use the joystick and altitude
+arrows to fly.
 
 | Input | Action |
 | --- | --- |
-| Mouse | Look around |
+| Drag | Look around |
 | W / S | Fly forward / backward in the direction you look |
 | A / D | Strafe left / right |
 | E / Q | Ascend / descend |
 | Shift | Boost from 11 to 32 m/s |
-| Esc | Release the mouse |
+| Esc | Stop moving or close an open panel |
 | M | Open the map and jump to a landmark, including Lotus Point |
 | R | Return to Juniper Crossing |
 | H / F | Show controls / toggle fullscreen |
@@ -36,9 +36,10 @@ camera stays above obstacles even when you point straight down.
 the frame rate and choose a graphics preset. **Auto** reduces resolution,
 tree detail and reflections when sustained flight drops below 45 FPS.
 **Performance** keeps those costs low. **High** prioritizes detail. The
-renderer stops drawing when the camera is still.
+lake keeps rippling while you hover. The renderer reuses the reflection
+and limits drawing to 30 FPS while the camera is still.
 
-Run `npm test` to check the asset, movement, clearance, flight limits and
+Run `npm test` to check the asset, water mesh, movement, clearance, flight limits and
 rendering budgets. Run `npm run build` and `npm run preview` to test the
 production build. To check performance locally, enable the frame rate in
 Settings, press **R** and hold **Shift + W** through the woods to the boundary.

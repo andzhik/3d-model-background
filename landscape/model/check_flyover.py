@@ -52,14 +52,53 @@ def check_framing(scene,posed,eyes,channels):
     print(f'Entire lemur inside the flight camera for five seconds from {first}.')
 
 
+def check_water(scene):
+    lake, = (o for o in scene.objects if o.name.startswith('Mirror Lake'))
+    mesh = lake.data
+    assert all(p.normal.z>0 and .05<p.area<.8 for p in mesh.polygons)
+    assert len({tuple(c.color_srgb) for c in mesh.color_attributes['Tint'].data})==1
+    shader = next(n for n in lake.active_material.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+    opacity = shader.inputs['Alpha'].links[0].from_node
+    assert 0<opacity.inputs['To Min'].default_value<1
+    assert opacity.inputs['Value'].links[0].from_node.type=='FRESNEL'
+    def heights(frame):
+        scene.frame_set(frame)
+        obj = lake.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        result = []
+        for base,v in zip(mesh.vertices,obj.data.vertices,strict=True):
+            assert base.co.z==0 and base.co.xy==v.co.xy and abs(v.co.z)<.04
+            result.append(v.co.z)
+        return result
+    original = scene.frame_current
+    start = heights(scene.frame_start)
+    next_frame = heights(scene.frame_start+1)
+    later = heights(scene.frame_start+2*scene.render.fps)
+    end = heights(scene.frame_end)
+    scene.frame_set(original)
+    assert max(abs(a-b) for a,b in zip(start,next_frame))<.002
+    assert max(abs(a-b) for a,b in zip(start,later))>.01
+    assert max(abs(a-b) for a,b in zip(start,end))<1e-5
+    print(f'{len(mesh.polygons)} consistent, translucent water facets. Slow vertical waves loop.')
+
+
 def check(scene):
+    check_water(scene)
     skin,posed = check_lemur(scene)
     objects = [o for o in scene.objects if o.type=='MESH']
+    terrain = next(o for o in objects if o.name.startswith('Watershed'))
     uses = Counter(o.data for o in objects)
     for mesh in uses:
         bm = bmesh.new()
         bm.from_mesh(mesh)
-        if not mesh.name.startswith(('Mirror Lake','Sun flecks')):
+        if mesh.name.startswith('Mirror Lake'):
+            # The surface is open only where its perimeter runs under dry land.
+            assert all(v.link_faces for v in bm.verts)
+            assert all(e.is_contiguous or e.is_boundary for e in bm.edges)
+            for v in bm.verts:
+                if v.is_boundary:
+                    hit,p,*_ = terrain.ray_cast((*v.co.xy,350),(0,0,-1))
+                    assert hit and p.z>.04, v.co
+        else:
             assert all(edge.is_contiguous for edge in bm.edges), mesh.name
         assert all(face.calc_area()>1e-10 for face in bm.faces), mesh.name
         bm.free()
@@ -70,14 +109,13 @@ def check(scene):
         assert len(counts)>1 and min(counts)>1
         print(f'{prefix}: {sum(counts)} instances, {len(counts)} variants')
 
-    terrain = next(o for o in objects if o.name.startswith('Watershed'))
     for o in objects:
         if o.data.name.startswith(tree_names):
             x,y,z = o.location
             hit,p,*_ = terrain.ray_cast((x,y,350),(0,0,-1))
             assert hit and abs(p.z-z)<.002, (o.name,p.z,z)
 
-    # Static landscape, unparented camera. Evaluate the actual Blender curves
+    # Unparented camera. Evaluate the actual Blender curves
     # without changing frames or recomputing the full dependency graph.
     cam = scene.camera
     assert not cam.parent and not cam.constraints
@@ -106,7 +144,8 @@ def check(scene):
     closest,frame = min((world.find_nearest(p)[3],f) for p,f in zip(eyes,frames))
     print(f'{len(eyes)} frames. Minimum clearance {closest:.2f} m at {frame}.')
     step = max((b-a).length for a,b in zip(eyes,eyes[1:]))
-    assert closest>step+cam.data.clip_start, (closest,step)
+    # The BVH includes the flat water basis. Allow for the highest crest.
+    assert closest>step+cam.data.clip_start+.04, (closest,step)
     print('All tree roots grounded. Camera path clear.')
 
 
