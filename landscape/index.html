@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#9eb5d5" />
+    <link rel="icon" href="data:," />
+    <title>Alpenglow · Alpine lake</title>
+    <style>
+      body {
+        margin: 0;
+        background: #9eb5d5;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+        cursor: grab;
+        touch-action: none;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      output {
+        position: fixed;
+        inset: 45% 10% auto;
+        color: #243657;
+        text-align: center;
+        font: 1rem system-ui;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas
+      aria-label="Alpine lake at sunset. Drag to explore, scroll or pinch to zoom, double-click to reset."
+    ></canvas>
+    <output>Loading the valley…</output>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
