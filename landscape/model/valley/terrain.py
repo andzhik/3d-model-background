@@ -16,9 +16,11 @@ CHANNEL = [
     (-35,-12,5), (-21,-4,5.8), (-14,2,4.8), (-7,1,4.1), (0,0,4.1),
     (6,.4,4.4), (16,-4,5), (25,-13,6.3), (34,-16,7.2), (46,-7,9),
     (55,6,14), (68,9,27), (82,13,35), (97,2,42), (113,-9,51),
-    (132,-12,46), (145,-7,34), (156,1,32), (170,6,25), (191,9,12), (199,10,0)
+    (132,-12,46), (145,-7,34), (156,1,32), (170,6,25), (191,9,12), (211,17,0)
 ]
-ISLANDS = [(16,97,11,15),(-27,130,9,6),(-41,-163,7,11)]
+ISLANDS = [(16,97,11,15),(-27,130,9,6),(-41,-163,7,11),
+           (-17,147,14,8),(30,149,9,12)]
+POINT = Vector((10,110.5,.32))
 WEST = [(-195,-104),(-155,-96),(-127,-68),(-116,-44),(-89,-40),(-73,-25),
         (-59,-27),(-43,-19),(-36,-9),(-24,-5),(-16,-.4),(-10,0),(-5.7,0)]
 EAST = [(5.7,0),(8,0),(11,.9),(14,2.1),(16.9,4.6),(17.5,7.6)]
@@ -60,6 +62,8 @@ def shore(x,y):
     dist = abs(x-center)-width
     for a,b,w,h in ISLANDS:
         dist = max(dist, (1-hypot((x-a)/w,(y-b)/h))*min(w,h))
+    # Low shingle spit at the north end of Mirror Island.
+    dist = max(dist, 3.4-hypot(x-POINT.x,(y-109)*.86))
     return dist
 
 
@@ -92,6 +96,29 @@ def mountain_chain():
 
 PEAKS = tuple(mountain_chain())
 
+# The north fork opens into a V-shaped pass. Stagger the spurs in depth
+# so that the silhouettes separate when flying over the island.
+SPURS = [
+    (-61,248,30,42),(-30,240,23,29),(-24,292,26,35),(-3,345,23,28),
+    (-74,384,59,52),(-42,377,39,49),(-11,441,26,42),(8,485,21,31),
+    (65,233,21,34),(54,277,21,37),(39,307,15,21),(53,368,33,23),
+    (103,390,60,55),(125,405,55,61),(82,409,41,39),(65,480,39,37),
+    (18,493,24,32),(-16,396,33,40),(7,302,13,18),
+]
+
+
+def pass_height(x,y):
+    d = y-102
+    lateral = abs(x-10-.072*d)
+    z = .011*d + min(.23*d,.29*lateral)*(.67+.18*cos(.09*y+.05*x))
+    for a,b,h,w in SPURS:
+        u,v = x-a,(y-b)*.79
+        t = atan2(v,u)
+        slope = hypot(u,v)*(1+.16*sin(5*t+b)+.1*cos(8*t+a))
+        z = max(z,h*(1-slope/w))
+    return z*(1+.055*sin(x*1.4+y*.29)+.052*sin(y*.48-x*.55))*(
+        .37+.63*smooth(.004,.084,lateral/d))
+
 
 def altitude(x,y,dist):
     r = hypot(x*.91,y)
@@ -106,19 +133,27 @@ def altitude(x,y,dist):
     if r>122:
         peak = ridges(x,y)*smooth(122,205,r)*smooth(2,59,dist)
     z = bank + max(.4, upland)*smooth(2,36,dist) + peak
-    if y>142:
-        # Keep a saddle behind the lake between the two steeper ridgelines.
-        center = 7+14*sin(y*.028)
-        z *= 1-.53*smooth(142,208,y)*smooth(119,16,abs(x-center))*smooth(388,264,y)
+    if y>138:
+        saddle = smooth(138,181,y)*smooth(.88,.46,abs(x-10)/(y-102))
+        z += (bank+pass_height(x,y)*smooth(1,18,dist)-z)*saddle
     z += .22*sin(x*.72+y*.8)*smooth(22,53,r)
     z = z*(1-pad) + 1.32*pad
     z += (1.02-z)*smooth(11,6,abs(x))*smooth(5,1,abs(y))
+    z += (.19-z)*smooth(6,2.8,hypot(x-POINT.x,y-POINT.y))
     if dist < 0:
         return max(-4,.54*dist)
     return z * min(1, .49*dist**.77 + .06*dist)
 
 
 def pasture(x,y,z,n,dist,r):
+    if y>173 and abs(x-10)<.68*(y-102):
+        stone = blend('394775','90869a',.38+.26*sin(x*.17+y*.06+z*.31)+r.uniform(-.2,.2))
+        edge = z+4*sin(x*.41-y*.12)+7*n
+        granite = blend(stone,'ffcfbe',smooth(28,46,edge)*smooth(.19,.64,n))
+        forest = blend('4c6640','384e69',smooth(183,229,y))
+        return blend(forest,granite,max(smooth(3,10,z),smooth(.9,.45,n)))
+    if hypot(x-POINT.x,y-POINT.y)<3.6:
+        return blend('746373','c7997e',r.random())
     if dist<.86:
         return blend('bea683','f1d196',r.random())
     if z>23 or n<.76:
@@ -134,7 +169,7 @@ def pasture(x,y,z,n,dist,r):
 
 
 class Basin:
-    def __init__(self, group, earth, water, foam):
+    def __init__(self, group, mats):
         r = Random(59)
         points, lanes = [], []
 
@@ -171,7 +206,7 @@ class Basin:
         for k in range(201):
             a = k*tau/201
             add((635*cos(a),578*sin(a)))
-        for j in range(-202,199):
+        for j in range(-202,211):
             for side in (-1,1):
                 for dx in (-.48,.27,1.04,2.7):
                     y = j+r.uniform(-.37,.37)
@@ -182,15 +217,35 @@ class Basin:
                 t = j*tau/52
                 for d in (-.55,.35,1.8):
                     add((x+(a-d)*cos(t), y+(b-d)*sin(t)))
+        for j in range(43):
+            t = j*tau/43
+            for d in (.65,1.5,2.25,2.8,3.3,3.6):
+                t += .043
+                add((POINT.x+d*cos(t),109+d*sin(t)/.86))
+        for a,b,h,w in SPURS:
+            add((a,b))
+            for i in range(120):
+                t = r.random()*tau
+                d = r.uniform(.04,.99)*w
+                add((a+cos(t)*d,b+sin(t)*d))
         verts,_,faces,_,_,origins = delaunay_2d_cdt(points,[],lanes,0,.0005)
         m = Mesh()
         for x,y in verts:
             m.point((x,y,altitude(x,y,shore(x,y))))
+        glow = []
         for f,ids in zip(faces,origins):
             x,y,z = sum((m.v[i] for i in f),Vector())/3
-            n = m.normal(f).z
+            normal = m.normal(f)
+            n = normal.z
             color = (blend('dbad6a','f2cc89',r.random()) if ids else
                      pasture(x,y,z,n,shore(x,y),r))
+            # Rose light catches the high east-facing granite above the
+            # cooler valley shadow. Keep the snow line irregular.
+            if y>208 and abs(x-10)<.56*(y-102):
+                rim = z/(y-102) + .012*cos(x*.23+y*.45)
+                if rim>.105 and normal.x+.22*n>.47:
+                    glow.append(len(m.f))
+                    color = blend('bc736e','ffd39f',smooth(.105,.215,rim))
             m.face(f,color*r.uniform(.937,1.055))
         self.surface = BVHTree.FromPolygons(m.v,m.f,all_triangles=True)
         # Close the underside at the outer horizon, outside the flying area.
@@ -199,8 +254,11 @@ class Basin:
         base = [m.point((*verts[i],-9)) for i in rim]
         m.join(base,rim,'545374')
         m.face(base[::-1],'423d56')
-        m.emit(group,'Watershed | meadow, rock, snow & lane',earth)
-        self.water(group,water,foam)
+        land = m.emit(group,'Watershed | meadow, rock, snow & lane',mats['land'])
+        land.data.materials.append(mats['peaks'])
+        for i in glow:
+            land.data.polygons[i].material_index = 1
+        self.water(group,mats['water'],mats['glitter'])
 
     def ground(self,x,y):
         p,n,_,_ = self.surface.ray_cast((x,y,350),(0,0,-1))
@@ -220,19 +278,24 @@ class Basin:
         r = Random(334)
         m = Mesh()
         pts = []
-        for j in range(-171,169):
+        for j in range(-171,176):
             y = j*1.22
             center,width = river(y)
             span = int(max(0,width)/1.65)+6
             for i in range(-span,span+1):
                 pts.append(Vector((center+(i+r.uniform(-.4,.4))*1.65,y+r.uniform(-.48,.48))))
+        for j in range(90):
+            for i in range(-26,27):
+                pts.append(Vector((POINT.x+(i+r.uniform(-.43,.43))*.57,
+                                   109+(j+r.uniform(-.42,.42))*.26)))
         verts,_,faces,*_ = delaunay_2d_cdt(pts,[],[],0,.001,False)
         for x,y in verts:
-            m.point((x,y,r.uniform(-.017,.017)))
+            ripple = smooth(14,37,hypot(x-POINT.x,y-POINT.y))
+            m.point((x,y,r.uniform(-1,1)*(.004+.013*ripple)))
         for f in faces:
             x,y,_ = sum((m.v[i] for i in f),Vector())/3
-            deep = smooth(0,10,-shore(x,y))
-            m.face(f,blend('46c9bf','24759e',deep)*r.uniform(.938,1.043))
+            deep = smooth(0,12,-shore(x,y))
+            m.face(f,blend('149ebb','093a69',deep)*r.uniform(.75,1.18))
         m.emit(group,'Mirror Lake | river & southern tarn',water)
 
         m = Mesh()
@@ -240,7 +303,7 @@ class Basin:
             y = r.uniform(-199,196)
             x,w = river(y)
             x += r.uniform(-w,w)
-            if shore(x,y)>-1.25:
+            if shore(x,y)>-1.25 or y>103:
                 continue
             for j in range(r.randint(1,3)):
                 a,b = x+r.uniform(-.42,.42),y+r.uniform(-.34,.34)

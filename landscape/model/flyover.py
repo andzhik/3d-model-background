@@ -13,6 +13,7 @@ from valley.geometry import collection
 from valley.homestead import hamlet
 from valley.nature import populate
 from valley.flight import cameras
+from valley.lemur import lemur
 
 
 def workspace(scene):
@@ -50,9 +51,10 @@ def build():
     scene.name = 'Alpenglow Flyover'
     mats = daylight(scene)
     group = collection('01  |  Watershed',scene.collection)
-    basin = Basin(group,mats['land'],mats['water'],mats['glitter'])
+    basin = Basin(group,mats)
     hamlet(scene,mats,basin)
     populate(scene,basin,mats)
+    lemur(scene,mats['land'])
     cameras(scene)
     bpy.context.view_layer.update()
     bpy.context.view_layer.objects.active = scene.camera

@@ -5,7 +5,7 @@ from random import Random
 from mathutils import Vector
 
 from .geometry import Mesh, collection, place, blend, col
-from .terrain import river, shore, ISLANDS
+from .terrain import river, shore, ISLANDS, POINT
 
 rng = Random(813)
 rand,pick = rng.uniform,rng.choice
@@ -83,7 +83,7 @@ def cloud(profile):
     m = Mesh()
     for x,y,w,h in profile:
         # Broad bases and offset lobes, with depth as well as height.
-        m.lump((x,y,h*.78),(w,w*rand(.67,1.23),h),'fff1da',9,.12,True)
+        m.lump((x,y,h*.78),(w,w*rand(.67,1.23),h),'ffbaa1',7,.12,True)
     return m
 
 
@@ -149,8 +149,10 @@ def sky(scene,mat):
         obj = place(group,pick(models),(distance*cos(a),distance*sin(a),z),
                     rand(29,75) if i<23 else rand(52,113),rand(-.83,.78))
         obj.visible_shadow = False
-    for i,x,y,z,w in [(1,10,329,85,51),(3,51,373,96,37),(4,-69,319,99,30)]:
-        place(group,models[i],(x,y,z),w,-.18).visible_shadow = False
+    for i,x,y,z,w in [(1,-15,281,29,31),(4,55,298,30,27),(2,23,301,18,17),
+                      (3,4,322,23,13),(1,-63,287,42,14),(0,69,312,40,13),
+                      (1,-32,309,21,19),(3,39,301,22,12)]:
+        place(group,models[i],(x,y,z),(w,.55*w,.68*w),-.08).visible_shadow = False
 
 
 def populate(scene,basin,mats):
@@ -162,6 +164,13 @@ def populate(scene,basin,mats):
     bins = {}
 
     def plant(i,x,y,h):
+        if 5<x<17 and 96<y<115 or 15<x<26 and 103<y<112:
+            return
+        if y>130 and abs(x-10)<.61*(y-102):
+            if y>207 or basin.ground(x,y)[0]>7:
+                return
+            i = i%6
+            h *= .24 if y>175 else .69
         z,n = basin.ground(x,y)
         if z<.42 or z>38 or n<.71:
             return
@@ -175,12 +184,20 @@ def populate(scene,basin,mats):
         place(forest,trees[i],(x,y,z),h,rand(0,tau))
 
     def rock(x,y,s):
+        if y>135 and abs(x-10)<.58*(y-102):
+            s = min(s,1.25)
+        if hypot(x-POINT.x,y-POINT.y)<4.4 or 5<x<15 and 97<y<109:
+            return
         z,n = basin.ground(x,y)
         if z<-.61*s or n<.5:
             return
         place(stone,pick(rocks),(x,y,z-.062*s),(s,s*rand(.62,1.22),s*rand(.45,1.14)),rand(0,tau))
 
     def green(x,y,s,flowers=False):
+        if y>158 and abs(x-10)<.68*(y-102) and not flowers:
+            return
+        if hypot(x-POINT.x,y-POINT.y)<4.4 or 5<x<15 and 97<y<109:
+            return
         z,n = basin.ground(x,y)
         if z<.052 or z>27 or n<.67:
             return
@@ -290,4 +307,50 @@ def populate(scene,basin,mats):
                   (26.34,99.12,.83),(26.51,100.2,.5),(27.23,99.59,.8)]:
         rock(x,y,s)
         green(x-.82,y,.61,True)
+    # Firs growing right down to the water, framing the pass.
+    for i in range(490):
+        y = rand(148,205)
+        x,w = river(y)
+        plant(pick([0,1,3]),x+pick([-1,1])*(w+rand(.9,6)),y,rand(5,12))
+    for x,y,w,h in ISLANDS[-2:]:
+        for i in range(100):
+            plant(pick([0,1,2,3]),x+rand(-.93,.93)*w,y+rand(-.87,.87)*h,rand(4,10))
+    lotus_point(scene,basin,mats['land'],rocks,herbs)
     sky(scene,mats['cloud'])
+
+
+def lotus_point(scene, basin, mat, rocks, herbs):
+    """A broad granite shelf, scree and little clumps of lakeside sedge."""
+    group = collection('10  |  Lotus Point',scene.collection)
+    m = Mesh()
+    # The middle is level under the seat and tail. Break up the perimeter.
+    rings = []
+    for d,z in [(1.04,-.5),(1.13,-.16),(1,-.045),(.8,0),(.45,0)]:
+        row = []
+        for j in range(20):
+            t = (j+rand(-.22,.22))*tau/20
+            w = d*rand(.93,1.07)
+            h = z+rand(-.065,.035) if z else 0
+            row.append(m.point((2.32*w*cos(t),2.18*w*sin(t)-.29,h)))
+        if rings:
+            m.join(rings[-1],row,'a4877b' if z>-.15 else '6d6170',.17,True)
+        else:
+            m.face(row[::-1],'554959')
+        rings.append(row)
+    center = m.point((.09,-.23,0))
+    for i in range(len(row)):
+        m.face((row[i-1],row[i],center),col('a08a80')*rand(.81,1.17))
+    m.emit(group,'Lotus Point | rose granite',mat,POINT)
+    for s in (-1,1):
+        for x,y,w,h in [(2.91,.75,.71,.82),(2.32,1.09,.52,.41),(3.12,-.51,.84,.53),
+                        (2.5,-1.48,.65,.45),(1.95,1.75,.33,.25),(1.78,-1.68,.47,.26)]:
+            p = POINT+Vector((s*x,y+rand(-.22,.22),-.21))
+            place(group,pick(rocks),p,(w,w*rand(.6,1.2),h*rand(.77,1.15)),rand(0,tau))
+        for _ in range(76):
+            x,y = POINT.x+s*rand(1.28,3.52),POINT.y+rand(-2.03,2.38)
+            z,_ = basin.ground(x,y)
+            w = rand(.035,.22)
+            place(group,pick(rocks),(x,y,z),(w,w*.81,w*rand(.5,1.1)),rand(0,tau))
+        for x,y,h in [(2.49,-.1,.61),(1.85,1.34,.52),(2.23,-1.2,.65),
+                      (1.56,-1.42,.33),(2.89,1.49,.57),(2.04,.33,.32)]:
+            place(group,pick(herbs[:2]),POINT+Vector((s*x,y,-.105)),h*1.15,rand(0,tau))

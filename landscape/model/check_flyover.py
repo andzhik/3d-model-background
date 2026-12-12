@@ -1,14 +1,59 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
+from math import isfinite
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 
+def check_lemur(scene):
+    rig, = (o for o in scene.objects if o.type=='ARMATURE')
+    skin, = rig.children
+    assert skin.find_armature()==rig and rig.data.pose_position=='POSE'
+    for v in skin.data.vertices:
+        assert abs(sum(g.weight for g in v.groups)-1)<1e-5, v.index
+    for side in ('.L','.R'):
+        arm = rig.data.bones['Arm'+side]
+        direction = (arm.tail_local-arm.head_local).normalized()
+        shin = rig.data.bones['Shin'+side]
+        assert abs(direction.x)>.9999
+        assert (shin.tail_local-shin.head_local).normalized().z<-.9999
+        assert rig.pose.bones['Hand'+side].head.z < rig.pose.bones['Chest'].head.z
+        assert rig.pose.bones['Foot'+side].head.x*direction.x < 0
+    assert rig.data.bones['Tail.21'].tail_local.y > 3
+    assert rig.pose.bones['Tail.21'].tail.y < -1
+    deps = bpy.context.evaluated_depsgraph_get()
+    posed = skin.evaluated_get(deps)
+    for mesh in (skin.data,posed.data):
+        assert all(isfinite(x) for v in mesh.vertices for x in v.co)
+        assert abs(min(v.co.z for v in mesh.vertices))<.002
+        assert all(p.area>1e-10 for p in mesh.polygons)
+    print(f'T-pose and seated pose checked, {len(rig.data.bones)} bones, '
+          f'{len(skin.data.polygons)} triangles, normalized weights.')
+    return skin,posed
+
+
+def check_framing(scene,posed,eyes,channels):
+    # Test the actual skin against all four image edges for the whole hold.
+    frame = scene.camera.data.view_frame(scene=scene)
+    right,top = max(v.x/-v.z for v in frame),max(v.y/-v.z for v in frame)
+    angles = [channels.find('rotation_euler',index=i) for i in range(3)]
+    vertices = [posed.matrix_world @ v.co for v in posed.data.vertices]
+    first = scene.timeline_markers['Lotus Point'].frame
+    for f in range(first,first+5*scene.render.fps+1):
+        eye = eyes[f-scene.frame_start]
+        view = Euler(tuple(c.evaluate(f) for c in angles)).to_matrix().transposed()
+        for v in vertices:
+            x,y,z = view @ (v-eye)
+            assert abs(x)<-z*right and abs(y)<-z*top, (f,v)
+    print(f'Entire lemur inside the flight camera for five seconds from {first}.')
+
+
 def check(scene):
+    skin,posed = check_lemur(scene)
     objects = [o for o in scene.objects if o.type=='MESH']
     uses = Counter(o.data for o in objects)
     for mesh in uses:
@@ -40,6 +85,7 @@ def check(scene):
     frames = range(scene.frame_start,scene.frame_end+1)
     locations = [channels.find('location',index=i) for i in range(3)]
     eyes = [Vector(tuple(c.evaluate(f) for c in locations)) for f in frames]
+    check_framing(scene,posed,eyes,channels)
     line = KDTree(len(eyes))
     for f,p in zip(frames,eyes):
         line.insert(p,f)
@@ -47,6 +93,8 @@ def check(scene):
     # Only meshes that can get within 10 m of the camera need exact tests.
     vertices,faces = [],[]
     for obj in objects:
+        if obj==skin:
+            obj = posed
         matrix = obj.matrix_world
         radius = max((matrix.to_3x3()@Vector(p)).length for p in obj.bound_box)
         if line.find(matrix.translation)[2] > radius + 10:

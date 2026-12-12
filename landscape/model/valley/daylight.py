@@ -5,7 +5,9 @@ from mathutils import Vector
 
 from .geometry import collection, place
 
-SUN = Vector((-.64,-.55,.66)).normalized()
+SUN = Vector((.072,1,.045)).normalized()
+# Lift the key above the valley walls to rake across the facets.
+KEY = Vector((1,-.28,.54)).normalized()
 
 
 def node(tree, kind, x, y):
@@ -38,15 +40,18 @@ def pigment(name,kind='land'):
     links.new(color.outputs[0],shader.inputs['Base Color'])
     shader.inputs['Roughness'].default_value = .88
     shader.inputs['Specular IOR Level'].default_value = .15
+    if kind=='peaks':
+        links.new(color.outputs[0],shader.inputs['Emission Color'])
+        shader.inputs['Emission Strength'].default_value = 1.55
     if kind=='water':
-        shader.inputs['Roughness'].default_value = .135
-        shader.inputs['Metallic'].default_value = .28
+        shader.inputs['Roughness'].default_value = .052
+        shader.inputs['Metallic'].default_value = .08
         shader.inputs['IOR'].default_value = 1.333
-        shader.inputs['Specular IOR Level'].default_value = .52
+        shader.inputs['Specular IOR Level'].default_value = .68
     if kind in ('light','cloud','glitter'):
         links.new(color.outputs[0],shader.inputs['Emission Color'])
         shader.inputs['Emission Strength'].default_value = {
-            'light':2.6,'cloud':.57,'glitter':.45}[kind]
+            'light':2.6,'cloud':.88,'glitter':.45}[kind]
     # Favor horizontal distance so an overhead plan stays readable.
     camera = node(tree,'CameraData',-980,560)
     incoming = node(tree,'NewGeometry',-1570,375)
@@ -72,10 +77,12 @@ def pigment(name,kind='land'):
     def grey(k):
         return k,k,k
     factor = ramp(tree,scale.outputs[0],
-                  [(d/650,grey(a)) for d,a in [(0,0),(34,.003),(95,.032),(205,.108),
-                   (340,.26),(460,.54),(575,1)]],-315,480)
+                  [(d/650,grey(a)) for d,a in [(0,0),(34,.008),(95,.058),(205,.15),
+                   (340,.36),(460,.62),(575,1)]],-315,480)
     mist = node(tree,'Emission',25,265)
-    mist.inputs[0].default_value = (.47,.54,.82,1)
+    haze = ramp(tree,scale.outputs[0],[(0,(.08,.19,.42)),(.32,(.28,.42,.93)),
+                (.53,(.92,.5,.74)),(.73,(2.6,1.05,.62)),(1,(1.7,1.01,.71))],-275,815)
+    links.new(haze,mist.inputs[0])
     mix = node(tree,'MixShader',315,45)
     links.new(factor,mix.inputs[0])
     links.new(shader.outputs[0],mix.inputs[1])
@@ -99,15 +106,18 @@ def daylight(scene):
     height.operation='ABSOLUTE'
     links.new(split.outputs['Z'],height.inputs[0])
     sky = ramp(tree,height.outputs[0],[
-        (0,(1.38,.91,.64)),(.13,(1.13,.80,.70)),(.32,(.56,.74,1.09)),
-        (.64,(.19,.50,.99)),(1,(.093,.29,.72))],-310,310)
-    dot = node(tree,'VectorMath',-690,-90)
-    dot.operation='DOT_PRODUCT'
-    dot.inputs[1].default_value = -SUN
-    links.new(coord.outputs['Normal'],dot.inputs[0])
-    glow = ramp(tree,dot.outputs['Value'],[
-        (.72,(0,0,0)),(.96,(.52,.20,.045)),(.998,(1.35,.72,.16)),
-        (.9998,(1.8,1,.43)),(.9999,(12,9,5))],-295,-70)
+        (0,(1.52,.84,.64)),(.08,(1.14,.72,.65)),(.222,(.24,.395,.88)),
+        (.54,(.12,.35,.77)),(1,(.07,.24,.64))],-310,310)
+    chord = node(tree,'VectorMath',-690,-90)
+    chord.operation='DISTANCE'
+    chord.inputs[1].default_value = -SUN
+    links.new(coord.outputs['Normal'],chord.inputs[0])
+    # A narrow solar disc with a much wider aureole. Use angular chord
+    # distance to avoid precision loss at the very end of a color ramp.
+    glow = ramp(tree,chord.outputs['Value'],[
+        (0,(65,44,19)),(.006,(65,44,19)),(.0066,(6,3.34,.19)),
+        (.06,(3.25,1.51,.035)),(.145,(.75,.25,.04)),(.29,(.12,.06,.01)),
+        (.42,(0,0,0))],-295,-70)
     total = node(tree,'VectorMath',12,245)
     total.operation='ADD'
     links.new(sky,total.inputs[0])
@@ -116,7 +126,7 @@ def daylight(scene):
     links.new(total.outputs[0],bg.inputs[0])
     ambient = node(tree,'Background',205,-35)
     ambient.inputs[0].default_value = (.53,.69,1.0,1)
-    ambient.inputs[1].default_value = .88
+    ambient.inputs[1].default_value = .65
     rays = node(tree,'LightPath',-50,-275)
     mix = node(tree,'MixShader',465,200)
     links.new(rays.outputs['Is Diffuse Ray'],mix.inputs[0])
@@ -124,11 +134,11 @@ def daylight(scene):
     links.new(ambient.outputs[0],mix.inputs[2])
     links.new(mix.outputs[0],node(tree,'OutputWorld',690,200).inputs[0])
     sun = bpy.data.lights.new('Honey light','SUN')
-    sun.energy = 5.1
-    sun.angle = radians(3.6)
-    sun.color = (1,.77,.53)
-    key = place(group,sun,SUN*141)
-    key.rotation_euler = (-SUN).to_track_quat('-Z','Y').to_euler()
+    sun.energy = 6.3
+    sun.angle = radians(2.5)
+    sun.color = (1,.69,.47)
+    key = place(group,sun,KEY*141)
+    key.rotation_euler = (-KEY).to_track_quat('-Z','Y').to_euler()
     try:
         scene.render.engine = 'CYCLES'
     except TypeError as e:
@@ -146,4 +156,5 @@ def daylight(scene):
     scene.render.fps = 24
     scene.render.filepath = '//frames/alpenglow_'
     return {k:pigment(n,k) for k,n in [('land','Alpine pigments'),('water','Glacial water'),
-        ('cloud','Sunlit mist'),('light','Hearth'),('glitter','Ripple light')]}
+        ('cloud','Sunlit mist'),('light','Hearth'),('glitter','Ripple light'),
+        ('peaks','Rose light | summit faces')]}
