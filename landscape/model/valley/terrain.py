@@ -1,0 +1,251 @@
+"""A continuous, triangulated watershed. Metres, +Z up, water level 0."""
+from math import cos, sin, atan2, hypot, tau
+from random import Random
+
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import delaunay_2d_cdt
+
+from .geometry import Mesh, col, blend, clamp, smooth
+
+# South tarn, narrows, footbridge, delta, north lake. Each section is
+# (northing, easting of channel, half width), all in world space.
+CHANNEL = [
+    (-203,-22,0), (-188,-26,15), (-159,-32,31), (-132,-26,24),
+    (-109,-13,12), (-93,6,8), (-78,20,6), (-63,17,7), (-47,-6,6),
+    (-35,-12,5), (-21,-4,5.8), (-14,2,4.8), (-7,1,4.1), (0,0,4.1),
+    (6,.4,4.4), (16,-4,5), (25,-13,6.3), (34,-16,7.2), (46,-7,9),
+    (55,6,14), (68,9,27), (82,13,35), (97,2,42), (113,-9,51),
+    (132,-12,46), (145,-7,34), (156,1,32), (170,6,25), (191,9,12), (199,10,0)
+]
+ISLANDS = [(16,97,11,15),(-27,130,9,6),(-41,-163,7,11)]
+WEST = [(-195,-104),(-155,-96),(-127,-68),(-116,-44),(-89,-40),(-73,-25),
+        (-59,-27),(-43,-19),(-36,-9),(-24,-5),(-16,-.4),(-10,0),(-5.7,0)]
+EAST = [(5.7,0),(8,0),(11,.9),(14,2.1),(16.9,4.6),(17.5,7.6)]
+WELL = [(14,2.1),(17.6,2.1),(20,2.75),(22.5,3.15)]
+LANES = [(WEST,1.05),(EAST,.96),(WELL,.56)]
+
+
+def cubic(a,b,c,d,t):
+    return b + .5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
+
+
+def samples(points, step):
+    pts = [Vector(p) for p in points]
+    for i,(b,c) in enumerate(zip(pts,pts[1:])):
+        a, d = pts[max(i-1,0)], pts[min(i+2,len(pts)-1)]
+        n = max(2,round((b-c).length/step))
+        for j in range(n):
+            yield cubic(a,b,c,d,j/n)
+    yield pts[-1]
+
+
+def river(y):
+    if y <= CHANNEL[0][0] or y >= CHANNEL[-1][0]:
+        return (CHANNEL[0 if y<0 else -1][1], -abs(y-(CHANNEL[0 if y<0 else -1][0])))
+    for i, (y1,x1,w1) in enumerate(CHANNEL[1:]):
+        if y <= y1:
+            y0,x0,w0 = CHANNEL[i]
+            _,xp,wp = CHANNEL[max(i-1,0)]
+            _,xn,wn = CHANNEL[min(i+2,len(CHANNEL)-1)]
+            t = (y-y0)/(y1-y0)
+            x = cubic(xp,x0,x1,xn,t)
+            w = cubic(wp,w0,w1,wn,t)
+            ripple = (.41*sin(.74*y)+.58*sin(.31*y)+.22*cos(1.3*y))
+            return x, w + ripple*smooth(2,14,abs(y))*clamp(w/5)
+
+
+def shore(x,y):
+    center, width = river(y)
+    dist = abs(x-center)-width
+    for a,b,w,h in ISLANDS:
+        dist = max(dist, (1-hypot((x-a)/w,(y-b)/h))*min(w,h))
+    return dist
+
+
+def ridges(x,y):
+    # Two broken chains. The faces and backs share the same height field.
+    u = x + 9*sin(y*.066) + 4*cos(x*.18+y*.09)
+    v = y + 8*cos(x*.053) + 3*sin(y*.24-x*.12)
+    high = 0
+    for a,b,h,w,angle in PEAKS:
+        dx,dy = (u-a)/w,(v-b)/w
+        if abs(dx)>1.55 or abs(dy)>1.55:
+            continue
+        t = atan2(dy,dx)+angle
+        radius = hypot(dx,dy)*(.99+.14*cos(t*5)+.085*sin(9*t))
+        high = max(high,h*(1-radius))
+    return high
+
+
+def mountain_chain():
+    r = Random(91)
+    for j,(n,radius) in enumerate([(21,296),(29,434)]):
+        for k in range(n):
+            a = (k+r.uniform(-.31,.31))*tau/n
+            d = radius+r.uniform(-32,29)
+            h = r.uniform(42,109) if not j else r.uniform(76,164)
+            # Low passes at the two ends of the watershed.
+            h *= .49+.51*smooth(.035,.41,abs(cos(a)))
+            yield cos(a)*d*1.08, sin(a)*d, h, r.uniform(82,146), a
+
+
+PEAKS = tuple(mountain_chain())
+
+
+def altitude(x,y,dist):
+    r = hypot(x*.91,y)
+    # A graded building site and shallow approaches at both bridgeheads.
+    pad = smooth(27,10,hypot(x-19,y-9))
+    bank = .91 + .11*sin(x*.65+y*.23) + .14*cos(y*.32)
+    waves = (2.8*sin(x*.062+y*.039) + 2*cos(y*.104-.024*x)
+             + 1.12*cos(x*.17-y*.08)+.6*sin(x*.22+y*.2))
+    upland = 3.5 + .047*r + waves + smooth(56,197,r)*(
+        8+6*sin(.05*x-.02*y)+5*cos(.033*y+.03*x)+3*sin(.16*y-.13*x))
+    peak = 0
+    if r>122:
+        peak = ridges(x,y)*smooth(122,205,r)*smooth(2,59,dist)
+    z = bank + max(.4, upland)*smooth(2,36,dist) + peak
+    if y>142:
+        # Keep a saddle behind the lake between the two steeper ridgelines.
+        center = 7+14*sin(y*.028)
+        z *= 1-.53*smooth(142,208,y)*smooth(119,16,abs(x-center))*smooth(388,264,y)
+    z += .22*sin(x*.72+y*.8)*smooth(22,53,r)
+    z = z*(1-pad) + 1.32*pad
+    z += (1.02-z)*smooth(11,6,abs(x))*smooth(5,1,abs(y))
+    if dist < 0:
+        return max(-4,.54*dist)
+    return z * min(1, .49*dist**.77 + .06*dist)
+
+
+def pasture(x,y,z,n,dist,r):
+    if dist<.86:
+        return blend('bea683','f1d196',r.random())
+    if z>23 or n<.76:
+        rock = blend('515674','9991a1',.42+.27*sin(x*.1+y*.1+z*.18)+r.uniform(-.18,.2))
+        snow = z+11*sin(x*.052-y*.043)+14*n + r.uniform(-5,5)
+        if snow>88 and n>.41:
+            return blend('b6c7e0','fff3e5',.32+.7*(snow-88)/19)
+        return blend('627570',rock,max(smooth(21,43,z),smooth(.79,.63,n)))
+    patches = (.45*sin(x*.11+y*.064)+.28*sin(.20*y-.185*x)+.17*sin(y*.51+x*.32))
+    summer = blend('60924a','c3ce54',.42+patches)
+    green = blend(summer,'467858',.8*smooth(4,23,z))
+    return blend(green,'d7c675',.52*smooth(4,1,dist))
+
+
+class Basin:
+    def __init__(self, group, earth, water, foam):
+        r = Random(59)
+        points, lanes = [], []
+
+        def add(p):
+            points.append(Vector(p))
+            return len(points)-1
+
+        # Constraining the path as polygon faces keeps it exactly flush,
+        # including slopes, junctions and the approach to the porch steps.
+        self.paths = []
+        for line, width in LANES:
+            pts = list(samples(line,1.35))
+            left, right = [], []
+            for i,p in enumerate(pts):
+                d = (pts[min(i+1,len(pts)-1)]-pts[max(0,i-1)]).normalized()
+                side = Vector((-d.y,d.x))*width
+                left.append(add(p+side*r.uniform(.86,1.09)))
+                right.append(add(p-side*r.uniform(.87,1.12)))
+            lanes.append(right+left[::-1])
+            self.paths.extend(zip(pts[::2],pts[2::2]))
+            if len(pts)%2==0:
+                self.paths.append((pts[-2],pts[-1]))
+
+        # Jittered samples in successively coarser belts, independent of view.
+        for low,high,step in [(0,34,1.38),(34,99,3.3),(99,222,5.3),
+                              (222,372,7.3),(372,560,11)]:
+            count = int(high*1.13/step)+2
+            for i in range(-count,count+1):
+                for j in range(-count,count+1):
+                    x = step*(i+r.uniform(-.43,.43))
+                    y = step*(j+r.uniform(-.43,.43))
+                    if low <= hypot(.91*x,y) < high:
+                        add((x,y))
+        for k in range(201):
+            a = k*tau/201
+            add((635*cos(a),578*sin(a)))
+        for j in range(-202,199):
+            for side in (-1,1):
+                for dx in (-.48,.27,1.04,2.7):
+                    y = j+r.uniform(-.37,.37)
+                    center,width = river(y)
+                    add((center+side*(width+dx+r.uniform(-.14,.14)), y))
+        for x,y,a,b in ISLANDS:
+            for j in range(52):
+                t = j*tau/52
+                for d in (-.55,.35,1.8):
+                    add((x+(a-d)*cos(t), y+(b-d)*sin(t)))
+        verts,_,faces,_,_,origins = delaunay_2d_cdt(points,[],lanes,0,.0005)
+        m = Mesh()
+        for x,y in verts:
+            m.point((x,y,altitude(x,y,shore(x,y))))
+        for f,ids in zip(faces,origins):
+            x,y,z = sum((m.v[i] for i in f),Vector())/3
+            n = m.normal(f).z
+            color = (blend('dbad6a','f2cc89',r.random()) if ids else
+                     pasture(x,y,z,n,shore(x,y),r))
+            m.face(f,color*r.uniform(.937,1.055))
+        self.surface = BVHTree.FromPolygons(m.v,m.f,all_triangles=True)
+        # Close the underside at the outer horizon, outside the flying area.
+        rim = sorted((i for i,(x,y) in enumerate(verts) if hypot(.91*x,y)>571),
+                     key=lambda i: atan2(verts[i].y,verts[i].x))
+        base = [m.point((*verts[i],-9)) for i in rim]
+        m.join(base,rim,'545374')
+        m.face(base[::-1],'423d56')
+        m.emit(group,'Watershed | meadow, rock, snow & lane',earth)
+        self.water(group,water,foam)
+
+    def ground(self,x,y):
+        p,n,_,_ = self.surface.ray_cast((x,y,350),(0,0,-1))
+        return p.z, n.z
+
+    def path_dist(self,x,y):
+        q = Vector((x,y))
+        best = 100
+        for a,b in self.paths:
+            if abs(a.x-x)>best+4 or abs(a.y-y)>best+4:
+                continue
+            d = b-a
+            best = min(best,(q-a-d*clamp((q-a).dot(d)/d.length_squared)).length)
+        return best
+
+    def water(self,group,water,foam):
+        r = Random(334)
+        m = Mesh()
+        pts = []
+        for j in range(-171,169):
+            y = j*1.22
+            center,width = river(y)
+            span = int(max(0,width)/1.65)+6
+            for i in range(-span,span+1):
+                pts.append(Vector((center+(i+r.uniform(-.4,.4))*1.65,y+r.uniform(-.48,.48))))
+        verts,_,faces,*_ = delaunay_2d_cdt(pts,[],[],0,.001,False)
+        for x,y in verts:
+            m.point((x,y,r.uniform(-.017,.017)))
+        for f in faces:
+            x,y,_ = sum((m.v[i] for i in f),Vector())/3
+            deep = smooth(0,10,-shore(x,y))
+            m.face(f,blend('46c9bf','24759e',deep)*r.uniform(.938,1.043))
+        m.emit(group,'Mirror Lake | river & southern tarn',water)
+
+        m = Mesh()
+        for _ in range(1250):
+            y = r.uniform(-199,196)
+            x,w = river(y)
+            x += r.uniform(-w,w)
+            if shore(x,y)>-1.25:
+                continue
+            for j in range(r.randint(1,3)):
+                a,b = x+r.uniform(-.42,.42),y+r.uniform(-.34,.34)
+                dx = r.uniform(.08,.63)
+                dy = r.uniform(.014,.049)
+                m.face([m.point((a+u,b+v,.022)) for u,v in
+                        [(-dx,0),(0,-dy),(dx,.035),(.1*dx,dy)]],r.choice(['a4f3e2','77dccf','ffedc7']))
+        m.emit(group,'Sun flecks',foam)

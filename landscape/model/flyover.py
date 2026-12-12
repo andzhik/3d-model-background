@@ -1,0 +1,66 @@
+"""Generate a standalone Alpenglow Flyover workspace with Blender 5.2."""
+import sys
+from pathlib import Path
+
+import bpy
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'model'))
+
+from valley.daylight import daylight
+from valley.terrain import Basin
+from valley.geometry import collection
+from valley.homestead import hamlet
+from valley.nature import populate
+from valley.flight import cameras
+
+
+def workspace(scene):
+    for area in bpy.context.window.screen.areas:
+        if area.type != 'VIEW_3D':
+            continue
+        view = area.spaces.active
+        view.camera = scene.camera
+        view.clip_start,view.clip_end = .05,2500
+        view.lens = 48
+        view.region_3d.view_distance = 41
+        view.region_3d.view_location = (7,5,4)
+        view.region_3d.view_rotation = scene.camera.rotation_euler.to_quaternion()
+        view.region_3d.view_perspective = 'CAMERA'
+        view.region_3d.view_camera_zoom = 12
+        view.overlay.show_overlays = False
+        view.shading.type = 'SOLID'
+        view.shading.light = 'STUDIO'
+        view.shading.studio_light = 'outdoor.sl'
+        view.shading.color_type = 'VERTEX'
+        view.shading.background_type = 'WORLD'
+        view.shading.show_specular_highlight = False
+        view.shading.show_cavity = True
+        view.shading.cavity_type = 'WORLD'
+        view.shading.curvature_ridge_factor = .35
+        view.shading.show_shadows = True
+        view.shading.shadow_intensity = .36
+
+
+def build():
+    if not bpy.app.background:
+        raise RuntimeError('Run in a new background process to preserve open Blender projects.')
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.name = 'Alpenglow Flyover'
+    mats = daylight(scene)
+    group = collection('01  |  Watershed',scene.collection)
+    basin = Basin(group,mats['land'],mats['water'],mats['glitter'])
+    hamlet(scene,mats,basin)
+    populate(scene,basin,mats)
+    cameras(scene)
+    bpy.context.view_layer.update()
+    bpy.context.view_layer.objects.active = scene.camera
+    workspace(scene)
+    print(f'Built {len(scene.objects)} objects',flush=True)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'flyover.blend'),compress=True)
+
+
+if __name__ == '__main__':
+    build()
