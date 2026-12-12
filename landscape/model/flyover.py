@@ -15,6 +15,7 @@ from valley.nature import populate
 from valley.flight import cameras
 from valley.lemur import lemur
 from valley.shallows import shallows
+from valley.mine import mine
 
 
 def workspace(scene):
@@ -57,6 +58,7 @@ def build():
     rocks = populate(scene,basin,mats)
     lemur(scene,mats['land'])
     shallows(scene,basin,mats['land'],rocks)
+    mine(scene,basin,mats,rocks)
     cameras(scene)
     bpy.context.view_layer.update()
     bpy.context.view_layer.objects.active = scene.camera

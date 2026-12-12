@@ -68,7 +68,9 @@ rest and seated poses, skin weights, framing during the five-second hold and
 camera clearance at every frame using the posed geometry. It also checks
 the water tint, facet sizes, transparency and looping vertical motion. It
 checks that the underwater objects sit on the bed below the lowest wave
-and that the river, lake and tarn each contain all three kinds of detail.
+and that the river, lake and tarn each contain all three kinds of detail. It
+casts rays through the mine to check the opening, the floor and the view of
+the lantern from the edge of the flying area.
 The last command renders `lemur-poses.png` without changing the saved file.
 
 ```powershell
@@ -79,8 +81,14 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 ```
 
 Edit the river sections and lanes in `model/valley/terrain.py`, the buildings
-in `homestead.py`, the linked models and placement in `nature.py`, and the
+in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
 camera waypoints in `flight.py`.
+
+The west lane ends at a timbered mine in the **13 | West adit** collection.
+[`mine.py`](model/valley/mine.py) runs last and cuts the tunnel out of the
+finished terrain, which leaves every tree and rock elsewhere in place. The
+lamplight and the darkness further in are baked into the face colors, so
+Cycles and the browser need no extra light.
 
 The river and both lakes share one irregular triangulated surface.
 [`terrain.py`](model/valley/terrain.py) scatters the vertices with a fixed

@@ -20,14 +20,25 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 52)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13294)
+  assert.equal(meshes.length, 54)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13297)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2374)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
     assert.ok(m.geometry.boundingSphere.radius > 0)
   }
+})
+
+test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {
+  const [frame, lantern] = ['timber', 'lantern'].map(part => meshes.find(m => m.name.startsWith('Mine | ' + part)))
+  assert.deepEqual(frame.matrices, lantern.matrices)
+  assert.ok(Math.hypot(frame.matrices[12] + 195, frame.matrices[13] + 104) < .01)
+  const emission = ({ geometry: { attributes: { pigment } } }) =>
+    new Set(Array.from({ length: pigment.count }, (_, i) => pigment.array[4 * i + 3]))
+  assert.deepEqual([...emission(lantern)], [208])
+  assert.deepEqual([...emission(frame)].sort(), [0, 40])
+  assert.ok(emission(meshes.find(m => m.name.startsWith('Watershed'))).has(40))
 })
 
 test('pondweed and driftwood are instanced and stay below the lowest trough', () => {

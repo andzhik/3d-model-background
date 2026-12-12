@@ -99,12 +99,46 @@ def check_shallows(scene,terrain):
     print(f'{len(group.objects)} riverbed objects grounded and below the lowest trough.')
 
 
+def check_mine(scene,terrain,objects):
+    frame = next(o for o in objects if o.name.startswith('Mine | timber'))
+    glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
+    place = frame.matrix_world
+    def cast(a,b):
+        """First surface between two points, in the local axes of the mine."""
+        a,b = place@Vector(a),place@Vector(b)
+        hit,p,_,_,obj,_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(),
+                                         a,(b-a).normalized(),distance=(b-a).length)
+        return (place.inverted()@p,obj) if hit else (None,None)
+    # Walk in from the lane at head height, clear past the second timber set.
+    for y in (-.7,0,.7):
+        p,_ = cast((6,y,1.2),(-9,y,1.2))
+        assert p and p.x<-4, p
+    # The lane meets the floor. Solid rock or timber on every other side.
+    for x in (2.8,1.2,0,-1,-3):
+        p,_ = cast((x,0,1.2),(x,0,-1))
+        assert p and abs(p.z)<.13, (x,p)
+    for x in (1.2,0,-1,-3):
+        for side in ((x,-4,1.2),(x,4,1.2),(x,0,5)):
+            assert cast((x,0,1.2),side)[0], (x,side)
+    lamp = sum((v.co for v in glass.data.vertices),Vector())/len(glass.data.vertices)
+    assert 0<lamp.x<1.5 and abs(lamp.y)<1 and 1.5<lamp.z<2.4, lamp
+    # Seen past the lintel from the edge of the flying area, 190 x 205 m.
+    seen = 0
+    for y in range(-125,-79,5):
+        eye = Vector((-190*(1-(y/205)**2)**.5,y,0))
+        eye.z = terrain.ray_cast((eye.x,y,350),(0,0,-1))[1].z+5
+        seen += cast(place.inverted()@eye,lamp)[1]==glass
+    assert seen>=4, seen
+    print(f'Mine is open past the second timber set. Lantern seen from {seen} of 10 boundary points.')
+
+
 def check(scene):
     check_water(scene)
     skin,posed = check_lemur(scene)
     objects = [o for o in scene.objects if o.type=='MESH']
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
+    check_mine(scene,terrain,objects)
     uses = Counter(o.data for o in objects)
     for mesh in uses:
         bm = bmesh.new()

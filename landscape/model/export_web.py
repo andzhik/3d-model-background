@@ -13,7 +13,7 @@ from mathutils.bvhtree import BVHTree
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
 WAVES = json.loads((Path(__file__).parent / 'valley' / 'water.json').read_text())['waves']
 TREES = ('Fir ', 'Aspen ', 'Maple ')
-EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88}
+EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88, 'Lamplight | mine': .5}
 
 
 def triangles(mesh, output, water=False):

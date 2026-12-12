@@ -71,10 +71,10 @@ def pigment(name,kind='land'):
         shader.inputs['Metallic'].default_value = .08
         shader.inputs['IOR'].default_value = 1.333
         shader.inputs['Specular IOR Level'].default_value = .68
-    if kind in ('light','cloud'):
+    if kind in ('light','cloud','lamplight'):
         links.new(color.outputs[0],shader.inputs['Emission Color'])
         shader.inputs['Emission Strength'].default_value = {
-            'light':2.6,'cloud':.88}[kind]
+            'light':2.6,'cloud':.88,'lamplight':.5}[kind]
     # Favor horizontal distance so an overhead plan stays readable.
     camera = node(tree,'CameraData',-980,560)
     incoming = node(tree,'NewGeometry',-1570,375)
@@ -191,5 +191,5 @@ def daylight(scene):
     scene.render.fps = 24
     scene.render.filepath = '//frames/alpenglow_'
     return {k:pigment(n,k) for k,n in [('land','Alpine pigments'),('water','Glacial water'),
-        ('cloud','Sunlit mist'),('light','Hearth'),
+        ('cloud','Sunlit mist'),('light','Hearth'),('lamplight','Lamplight | mine'),
         ('peaks','Rose light | summit faces')]}
