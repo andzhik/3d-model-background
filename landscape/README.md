@@ -24,6 +24,12 @@ submerged granite, forked branches and clumps of pondweed.
 ![Closer view of the stones, driftwood and pondweed beside the boat](shallows.png)
 
 The bridge is at the origin. North is +Y, up is +Z and water level is zero.
+[`daylight.json`](model/valley/daylight.json) gives the direction toward the
+sun in these coordinates. Blender and Three.js use it for the sky, shadows
+and water reflections. The sun is about 2.6° above the horizon, so a
+sunlit 1 m post casts a 22.3 m shadow on level ground. At Lotus Point,
+watch the shadows from the lemur's feet stretch toward the camera as it stands.
+
 The main flying area is approximately 380 × 330 m, about four times the
 footprint of the original pair of banks. The lakes and surrounding mountain
 ranges continue beyond this area. The outer edge of the terrain is finite.
@@ -99,7 +105,9 @@ both Blender and the web export.
 
 From this folder, the first command below the variable assignment overwrites
 only `flyover.blend`. Save any hand edits under a different filename first.
-The second command checks the saved meshes, linked model reuse, tree grounding,
+The second command compares the sky direction with the Solid viewport shadows
+and the projection of a 1 m post under the saved Cycles sun.
+It also checks the saved meshes, linked model reuse, tree grounding,
 rest pose, five holds, skin weights, ground contact and motion over a full
 cycle. It tests each leg for self-intersections at every frame of the cycle.
 It moves Scout to both sides of each pose to check blink closure, the neck

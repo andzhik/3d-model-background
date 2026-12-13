@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { populate } from './valley.js'
 import { fragmentShader, sky, vertexShader } from './shaders.js'
+import { shadowCameras, sun } from './daylight.js'
 import waterSettings from '../landscape/model/valley/water.json'
 
 function shadowMap(renderer, scene, light, width, height) {
@@ -8,7 +9,6 @@ function shadowMap(renderer, scene, light, width, height) {
   depth.compareFunction = THREE.LessEqualCompare
   depth.minFilter = depth.magFilter = THREE.LinearFilter
   const target = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth })
-  light.updateMatrixWorld()
   const material = new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false })
   function draw() {
     scene.overrideMaterial = material
@@ -23,26 +23,16 @@ function shadowMap(renderer, scene, light, width, height) {
   }
 }
 
-function sunlight(renderer, scene, key, lemur, uniforms) {
+function sunlight(renderer, scene, lemur, uniforms) {
   // Cache fixed scenery once. A separate small map follows the moving figure.
   const width = Math.min(3072, renderer.capabilities.maxTextureSize)
   const height = Math.floor(width * 2 / 3)
-  function light(center, distance, ...bounds) {
-    const camera = new THREE.OrthographicCamera(...bounds)
-    camera.position.copy(center).addScaledVector(key, distance)
-    camera.up.set(0, 0, 1)
-    camera.lookAt(center)
-    return camera
-  }
+  const { world, local } = shadowCameras(lemur.position)
   lemur.visible = false
-  const world = light(new THREE.Vector3(), 570, -239, 239, 174, -138, 1, 1150)
   const fixed = shadowMap(renderer, scene, world, width, height)
   lemur.visible = true
   const casters = new THREE.Scene()
   casters.add(lemur.clone()) // Shares the animated geometry.
-  const center = lemur.position.clone()
-  center.z += 1.5
-  const local = light(center, 8, -2.6, 2.6, 2.6, -2.6, .1, 18)
   const moving = shadowMap(renderer, casters, local, 512, 512)
   Object.assign(uniforms, {
     sunlight: { value: fixed.depth },
@@ -60,9 +50,8 @@ export function createRenderer(canvas, meshes) {
   const camera = new THREE.PerspectiveCamera(49, 1, .08, 1100)
   const mirror = new THREE.PerspectiveCamera()
   const reflection = new THREE.WebGLRenderTarget(1, 1)
-  const key = new THREE.Vector3(1, -.28, .54).normalize()
   const uniforms = {
-    key: { value: key },
+    sun: { value: sun },
     mirrored: { value: false },
     lakeView: { value: reflection.texture },
     reflections: { value: true },
@@ -81,11 +70,11 @@ export function createRenderer(canvas, meshes) {
   const { lemur } = valley
   valley.clouds.visible = valley.lake.visible = false
   valley.update()
-  const shadow = sunlight(renderer, scene, key, lemur.mesh, uniforms)
+  const shadow = sunlight(renderer, scene, lemur.mesh, uniforms)
   valley.clouds.visible = valley.lake.visible = true
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
-    new THREE.ShaderMaterial({ ...sky, side: THREE.BackSide, depthWrite: false }))
+    new THREE.ShaderMaterial({ ...sky, uniforms: { sun: uniforms.sun }, side: THREE.BackSide, depthWrite: false }))
   dome.frustumCulled = false
   dome.renderOrder = 1
   scene.add(dome)

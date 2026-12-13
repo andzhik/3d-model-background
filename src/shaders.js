@@ -1,7 +1,7 @@
-// The key and sunset follow valley/daylight.py. Work in display RGB after
+// The sky, land and water share the shadow cameras' direction. Work in display RGB after
 // shading the exported sRGB pigments so the reflection uses the same palette.
 const atmosphere = /* glsl */ `
-  const vec3 sun = normalize(vec3(.072, 1., .045));
+  uniform vec3 sun;
   vec3 skyColor(vec3 ray) {
     float h = max(0., ray.z);
     vec3 sky = mix(vec3(1., .81, .68), vec3(.53, .69, .92), smoothstep(.02, .28, h));
@@ -68,7 +68,6 @@ export const fragmentShader = atmosphere + /* glsl */ `
   uniform sampler2DShadow lemurShadow;
   uniform mat4 lemurMatrix;
   uniform vec2 texel;
-  uniform vec3 key;
   uniform bool mirrored;
   uniform float fadeDepth;
   varying vec4 tint;
@@ -91,7 +90,8 @@ export const fragmentShader = atmosphere + /* glsl */ `
                 + texture(sunlight, p + vec3(d.x, -d.y, 0.)) + texture(sunlight, p + vec3(-d.x, d.y, 0.)));
     vec3 q = (lemurMatrix * vec4(point, 1.)).xyz * .5 + .5;
     if (all(lessThan(abs(q - .5), vec3(.5)))) {
-      lit *= texture(lemurShadow, q - vec3(0., 0., .0003));
+      // About 5 mm in the shared valley depth range.
+      lit *= texture(lemurShadow, q - vec3(0., 0., .000004));
     }
     return lit;
   }
@@ -111,10 +111,13 @@ export const fragmentShader = atmosphere + /* glsl */ `
     vec3 delta = point - cameraPosition;
     vec3 ray = normalize(delta);
     float range = length(delta) * (1. - .84 * ray.z * ray.z);
-    float light = max(dot(faceNormal, key), 0.);
-    if (light > 0.) light *= visibility();
-    vec3 ambient = mix(vec3(.21, .17, .21), vec3(.37, .46, .67), faceNormal.z * .5 + .5);
-    vec3 direct = vec3(2., 1.38, .94) * light;
+    float incidence = max(dot(faceNormal, sun), 0.);
+    float visible = incidence > 0. ? visibility() : 0.;
+    // Keep grazing light distinct from shade on the level valley floor.
+    float light = mix(incidence, sqrt(incidence), .5) * visible;
+    // Diffuse sky and ground bounce in the shade of the mountains.
+    vec3 ambient = mix(vec3(.17, .14, .18), vec3(.69, .68, .82), faceNormal.z * .5 + .5);
+    vec3 direct = vec3(2.86, 1.97, 1.35) * light;
     #ifndef WATER
       // The shadow map omits water. Filter sunlight reaching the bed here.
       if (point.z < 0.) direct *= vec3(.22, .68, .84);
@@ -136,11 +139,11 @@ export const fragmentShader = atmosphere + /* glsl */ `
       }
       float fresnel = pow(clamp(1. + dot(ray, faceNormal), 0., 1.), 4.);
       alpha = mix(waterOpacity, 1., fresnel);
-      // Catch the key light on upturned facets, even when looking straight down.
-      float glint = smoothstep(.0, .05, dot(faceNormal.xy, key.xy));
+      // Catch sunlight on upturned facets, even when looking straight down.
+      float glint = smoothstep(.0, .05, dot(faceNormal.xy, sun.xy));
       rgb += vec3(.21, .29, .32) * glint * light;
       rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, .115 + .81 * fresnel);
-      rgb += vec3(.85, .57, .29) * exp(-47. * distance(reflected, sun));
+      rgb += vec3(.85, .57, .29) * visible * exp(-47. * distance(reflected, sun));
     #endif
     vec3 haze = mix(vec3(.46, .55, .78), vec3(1., .81, .68), smoothstep(180., 520., range));
     float fog = min(1., .00049 * range + .77 * smoothstep(155., 570., range));

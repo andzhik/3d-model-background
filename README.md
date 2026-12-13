@@ -49,9 +49,11 @@ lake keeps rippling while you hover. The renderer reuses the reflection
 and limits drawing to 30 FPS while the camera is still.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
-movement, clearance, flight limits and rendering budgets. Run `npm run build`
-and `npm run preview` to test the
-production build. To check performance locally, enable the frame rate in
+movement, clearance, flight limits and rendering budgets. The tests also
+check that the landscape and lemur shadows follow the sun down to the
+ground and that a visible shadow keeps moving when the lemur leaves the view.
+Run `npm run build` and `npm run preview` to test the production build.
+To check performance locally, enable the frame rate in
 Settings, press **R** and hold **Shift + W** through the woods to the boundary.
 
 The [scene guide](landscape/README.md#export-for-threejs) covers regenerating

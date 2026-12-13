@@ -1,14 +1,15 @@
 """Warm directional light, cool skylight and distance-dependent aerial perspective."""
+import json
+from pathlib import Path
+
 import bpy
-from math import radians
 from mathutils import Vector
 
 from .geometry import collection, place
 from .terrain import WATER
 
-SUN = Vector((.072,1,.045)).normalized()
-# Lift the key above the valley walls to rake across the facets.
-KEY = Vector((1,-.28,.54)).normalized()
+# World-space direction toward the disc, shared with the web renderer.
+SUN = Vector(json.loads(Path(__file__).with_name('daylight.json').read_text())['sunDirection']).normalized()
 
 
 def node(tree, kind, x, y):
@@ -160,8 +161,9 @@ def daylight(scene):
     bg = node(tree,'Background',212,240)
     links.new(total.outputs[0],bg.inputs[0])
     ambient = node(tree,'Background',205,-35)
-    ambient.inputs[0].default_value = (.53,.69,1.0,1)
-    ambient.inputs[1].default_value = .65
+    # Skylight keeps the valley and the backlit face readable below the ridges.
+    ambient.inputs[0].default_value = (.78,.84,1.0,1)
+    ambient.inputs[1].default_value = .9
     rays = node(tree,'LightPath',-50,-275)
     mix = node(tree,'MixShader',465,200)
     links.new(rays.outputs['Is Diffuse Ray'],mix.inputs[0])
@@ -169,11 +171,16 @@ def daylight(scene):
     links.new(ambient.outputs[0],mix.inputs[2])
     links.new(mix.outputs[0],node(tree,'OutputWorld',690,200).inputs[0])
     sun = bpy.data.lights.new('Honey light','SUN')
-    sun.energy = 6.3
-    sun.angle = radians(2.5)
+    sun.energy = 9
+    sun.angle = .0126  # Diameter of the disc at the midpoint of its soft edge.
     sun.color = (1,.69,.47)
-    key = place(group,sun,KEY*141)
-    key.rotation_euler = (-KEY).to_track_quat('-Z','Y').to_euler()
+    light = place(group,sun,SUN*141)
+    light.rotation_euler = (-SUN).to_track_quat('-Z','Y').to_euler()
+    # Solid viewport shadows use Y up, with north along -Z. Keep the
+    # terminator below the low sun so horizontal faces still receive light.
+    scene.display.light_direction = (SUN.x,SUN.z,-SUN.y)
+    scene.display.shadow_shift = 0
+    scene.display.shadow_focus = .95
     try:
         scene.render.engine = 'CYCLES'
     except TypeError as e:

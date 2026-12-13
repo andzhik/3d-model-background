@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { bounds, Flight, landmarks, minimumAltitude } from '../src/flight.js'
+import { shadowCameras } from '../src/daylight.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
 import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
+import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
 
 const compressed = readFileSync(new URL('../public/valley.bin.gz', import.meta.url))
 const bytes = gunzipSync(compressed)
@@ -27,6 +29,30 @@ test('the export includes the posed lemur and reuses the original mesh library',
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
     assert.ok(m.geometry.boundingSphere.radius > 0)
+  }
+})
+
+test('both shadow maps project along the sky direction all the way to the ground', () => {
+  const { lemur } = populate(new Scene(), meshes)
+  const { world, local } = shadowCameras(lemur.mesh.position)
+  const sun = new Vector3(...daylight.sunDirection)
+  function check(camera, tip, ground) {
+    const foot = tip.clone().addScaledVector(sun, (ground - tip.z) / sun.z)
+    const a = tip.clone().project(camera)
+    const b = foot.project(camera)
+    // The caster and its shadow must land on the same texel, in depth order.
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-6)
+    assert.ok(Math.abs(a.x) < 1 && Math.abs(a.y) < 1)
+    assert.ok(-1 < a.z && a.z < b.z && b.z < 1, 'shadow clipped before reaching the ground')
+  }
+  check(world, new Vector3(0, 1.142, 3), 1.78) // Bridge post and deck
+  for (const pose of lemur.poses) {
+    lemur.animate(0, pose)
+    lemur.mesh.geometry.computeBoundingBox()
+    const tip = lemur.mesh.position.clone()
+    tip.z += lemur.mesh.geometry.boundingBox.max.z
+    check(world, tip, 0)
+    check(local, tip, 0)
   }
 })
 
@@ -179,6 +205,12 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   update(camera, 1)
   assert.equal(lemur.animate(252 / 24), false)
   assert.deepEqual(position.array, standing)
+
+  // From above the lake the figure is behind us, but its shadow is in view.
+  camera.position.copy(origin).add(new Vector3(-4, -56, 12))
+  camera.lookAt(origin.clone().add(new Vector3(-5, -69, 0)))
+  update(camera, 1)
+  assert.ok(lemur.animate(252 / 24), 'visible shadow keeps moving')
 })
 
 test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {

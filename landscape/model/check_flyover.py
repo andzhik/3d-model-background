@@ -11,7 +11,26 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from valley.daylight import SUN
 from valley.yoga import PERIOD, POSES, BLINKS
+
+
+def check_sunlight(scene):
+    light, = (o for o in scene.objects if o.type=='LIGHT' and o.data.type=='SUN')
+    disc, = (n for n in scene.world.node_tree.nodes if getattr(n,'operation',None)=='DISTANCE')
+    # World texture normals point back toward the viewer. Local -Z emits light.
+    sky = -Vector(disc.inputs[1].default_value)
+    source = light.matrix_world.to_quaternion() @ Vector((0,0,1))
+    assert sky.z>0 and (sky-SUN).length<1e-6, sky
+    x,z,negative_y = scene.display.light_direction
+    assert (Vector((x,-negative_y,z))-sky).length<1e-6
+    assert light.data.use_shadow and light.data.energy>0
+    assert source.z>0
+    # Project a metre-high post onto level ground along the actual cast ray.
+    expected = -sky.xy/sky.z
+    shadow = -source.xy/source.z
+    assert (shadow-expected).length<.001, (shadow,expected)
+    print(f'Sun and shadow agree. A 1 m post casts a {shadow.length:.2f} m shadow on level ground.')
 
 
 def check_lemur(scene):
@@ -283,6 +302,7 @@ def check_mine(scene,terrain,objects):
 
 
 def check(scene):
+    check_sunlight(scene)
     check_water(scene)
     skin,reach = check_lemur(scene)
     check_gaze(scene,skin)

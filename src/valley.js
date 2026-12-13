@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { sun } from './daylight.js'
 import { createGaze } from './gaze.js'
 
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
@@ -65,13 +66,16 @@ function character({ name, geometry, matrices, yoga }, material) {
   const local = mesh.matrix.clone().invert()
   const localEye = new THREE.Vector3()
   let viewer
-  // Cover every pose, even when the last frame drawn was seated.
-  const reach = new THREE.Sphere(mesh.position, 4)
+  // Include the longest shadow down to water level, even if the last
+  // frame drawn was seated and the lemur itself is outside the view.
+  const radius = 4
+  const end = mesh.position.clone().addScaledVector(sun, -(mesh.position.z + radius) / sun.z)
+  const reach = new THREE.Box3().setFromPoints([mesh.position, end]).expandByScalar(radius)
   let active = true
   function cull(eye, frustum) {
     viewer = eye && localEye.copy(eye).applyMatrix4(local)
-    // Keep nearby shadows and reflections moving even just outside the view.
-    active = !frustum || eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsSphere(reach)
+    // Keep nearby reflections moving even just outside the view.
+    active = !frustum || eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsBox(reach)
   }
   function weight(values, frame) {
     const i = Math.floor(frame)
