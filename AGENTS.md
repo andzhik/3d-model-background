@@ -29,4 +29,6 @@ If Git is missing or unusable, let the user fix it; do not change global Git
 configuration. GitHub `origin` exists, but only push or open a PR when asked.
 
 # Rules
+- Use the GitHub CLI (`gh`) for all GitHub operations. Use `gh api` when
+  there is no dedicated `gh` command.
 - Generate commit message for meaningful changes
