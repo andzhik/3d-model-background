@@ -6,6 +6,7 @@ import { Sun } from '../src/daylight.js'
 
 test('manual placement holds a compass bearing and resumes from that direction', () => {
   const sun = new Sun()
+  sun.setPath('clockwise')
   const initial = new Vector3(...daylight.sunDirection).normalize()
   assert.ok(sun.direction.distanceTo(initial) < 1e-12)
   sun.advance(1)
@@ -27,8 +28,9 @@ test('manual placement holds a compass bearing and resumes from that direction',
   assert.deepEqual(sun.direction, held)
 })
 
-test('the arc wraps north, sets once and holds at dusk until resumed', () => {
+test('the clockwise arc wraps north, sets once and holds at dusk until resumed', () => {
   const sun = new Sun()
+  sun.setPath('clockwise')
   sun.place(359, 80)
   sun.toggle()
   sun.advance(4)
@@ -49,9 +51,9 @@ test('the arc wraps north, sets once and holds at dusk until resumed', () => {
   assert.ok(sun.elevation > 2 && sun.direction.angleTo(dusk) < .005)
 })
 
-test('the south-to-north path crosses the zenith halfway between the two horizons', () => {
+test('the default path runs south to north and crosses the zenith halfway', () => {
   const sun = new Sun()
-  sun.setPath('south-north')
+  assert.equal(sun.path, 'south-north')
   assert.deepEqual(sun.direction.toArray(), [0, -1, 0])
   assert.equal(sun.azimuth, 180)
   assert.equal(sun.elevation, 0)
@@ -71,7 +73,6 @@ test('the south-to-north path crosses the zenith halfway between the two horizon
 
 test('a full pass in small steps holds at north and replays from south', () => {
   const sun = new Sun()
-  sun.setPath('south-north')
   for (let i = 0; i < 4800; i++) sun.advance(.1)
   assert.ok(sun.paused)
   assert.equal(sun.advance(1), false)
@@ -84,7 +85,6 @@ test('a full pass in small steps holds at north and replays from south', () => {
 
 test('scrubbing holds either side of the zenith and resumes towards north', () => {
   const sun = new Sun()
-  sun.setPath('south-north')
   for (const phase of [45, 90, 135]) {
     sun.seek(phase)
     assert.ok(sun.paused)
@@ -97,11 +97,13 @@ test('scrubbing holds either side of the zenith and resumes towards north', () =
     assert.ok(sun.direction.y > held.y && sun.direction.angleTo(held) < .001)
   }
   sun.setPath('clockwise')
-  assert.deepEqual(sun.direction, new Sun().direction)
+  assert.deepEqual(sun.direction, new Vector3(...daylight.sunDirection).normalize())
   sun.place(270, 10)
   sun.toggle()
   sun.advance(1)
   assert.ok(sun.azimuth > 270 && sun.elevation > 10)
+  sun.setPath('south-north')
+  assert.deepEqual(sun.direction, new Sun().direction)
 })
 
 test('automatic light updates are shared across frames and independent of flight frame rate', () => {

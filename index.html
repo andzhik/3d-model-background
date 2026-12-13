@@ -59,11 +59,11 @@
       </div>
       <label>Path
         <select id="sun-path">
-          <option value="clockwise">Clockwise</option>
           <option value="south-north">South to north</option>
+          <option value="clockwise">Clockwise</option>
         </select>
       </label>
-      <div id="clockwise-controls">
+      <div id="clockwise-controls" hidden>
         <label for="azimuth">Direction <span id="bearing" aria-hidden="true"></span></label>
         <input type="range" id="azimuth" min="0" max="360" step=".1">
         <div class="cardinals" aria-hidden="true"><span>N</span><span>E</span><span>S</span><span>W</span><span>N</span></div>
@@ -71,7 +71,7 @@
         <input type="range" id="elevation" min="2" max="80" step=".1">
         <p>Move either slider to hold the sun in place.</p>
       </div>
-      <div id="northbound-controls" hidden>
+      <div id="northbound-controls">
         <label for="sun-arc">Elevation <span id="arc-angle" aria-hidden="true"></span></label>
         <input type="range" id="sun-arc" min="0" max="180" step=".1">
         <div class="cardinals" aria-hidden="true"><span>South</span><span>Zenith</span><span>North</span></div>

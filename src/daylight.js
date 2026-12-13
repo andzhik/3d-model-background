@@ -20,7 +20,7 @@ export class Sun {
   #remainder
 
   constructor() {
-    this.setPath('clockwise')
+    this.setPath('south-north')
   }
 
   setPath(path) {

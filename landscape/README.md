@@ -27,7 +27,8 @@ The bridge is at the origin. North is +Y, up is +Z and water level is zero.
 [`daylight.json`](model/valley/daylight.json) gives the direction toward the
 sun in these coordinates. Blender uses this fixed direction for the sky,
 shadows and water reflections. The [browser flight](../README.md#fly-the-valley-in-threejs)
-starts at the same angle and then moves the sun. In Blender the sun is
+defaults to **South to north**. Choose **Clockwise** to start at the
+Blender sun angle. In Blender the sun is
 about 2.6° above the horizon, so a sunlit 1 m post casts a 22.3 m shadow
 on level ground. At Lotus Point,
 watch the shadows from the lemur's feet stretch toward the camera as it stands.

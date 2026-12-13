@@ -50,16 +50,17 @@ tree detail and reflections when sustained flight drops below 45 FPS.
 Select the **sun icon** beside Settings and choose a **Path**. Each full
 pass takes eight minutes.
 
-- **Clockwise** is the default. It starts at the Blender scene's low angle
-  and covers half the compass over a full rise and fall. **Direction** runs
-  from north (0°) through east (90°), south (180°) and west (270°).
-  **Elevation** ranges from 2° to 80°. At dusk the sun stops at 2°.
-  Resume to start another rise from the same bearing.
-- **South to north** starts on the southern horizon (0°), passes directly
-  overhead at four minutes (90°) and stops on the northern horizon (0°).
+- **South to north** is the default. The sun starts on the southern horizon
+  (0°), passes directly overhead at four minutes (90°) and stops on the
+  northern horizon (0°).
   Drag the slider to preview any point along the arc. At the end, select
   **Replay** or press **P** to start again in the south. The mountains can
   hide the sun near either horizon.
+- **Clockwise** starts at the Blender scene's low angle and covers half the
+  compass over a full rise and fall. **Direction** runs from north (0°)
+  through east (90°), south (180°) and west (270°).
+  **Elevation** ranges from 2° to 80°. At dusk the sun stops at 2°.
+  Resume to start another rise from the same bearing.
 
 Moving a slider pauses the sun. Select **Resume** or press **P** to
 continue from that position. The pause badge on the sun icon means the
