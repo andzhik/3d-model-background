@@ -13,6 +13,7 @@ from valley.geometry import collection
 from valley.homestead import hamlet
 from valley.nature import populate
 from valley.flight import cameras
+from valley.gaze import tracking
 from valley.lemur import lemur
 from valley.shallows import shallows
 from valley.mine import mine
@@ -56,10 +57,11 @@ def build():
     basin = Basin(group,mats)
     hamlet(scene,mats,basin)
     rocks = populate(scene,basin,mats)
-    lemur(scene,mats['land'])
+    skin = lemur(scene,mats['land'])
     shallows(scene,basin,mats['land'],rocks)
     mine(scene,basin,mats,rocks)
     cameras(scene)
+    tracking(scene,skin)
     bpy.context.view_layer.update()
     bpy.context.view_layer.objects.active = scene.camera
     workspace(scene)

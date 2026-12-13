@@ -2,12 +2,16 @@
 import gzip
 import json
 import struct
+import sys
 from collections import defaultdict
 from pathlib import Path
 
 import bpy
 import numpy as np
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from valley.gaze import GAZE
 
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
@@ -67,6 +71,22 @@ def distant_tree(source, output):
     return count
 
 
+def gaze(skin):
+    """Keep the mobile parts of the face in the same vertex order as the skin."""
+    groups = {skin.vertex_groups[name].index for name in ('Head','Ear.L','Ear.R')}
+    keys = skin.data.shape_keys.key_blocks
+    head, eyes = [], []
+    for v in skin.data.vertices:
+        if not any(g.group in groups for g in v.groups):
+            continue
+        head.append(v.index)
+        dx = keys['Look sideways'].data[v.index].co.x-v.co.x
+        dz = keys['Look up'].data[v.index].co.z-v.co.z
+        if dx or dz:
+            eyes.append([v.index,round(dx,6),round(dz,6)])
+    return dict(**GAZE,head=head,eyes=eyes,frames=[])
+
+
 def yoga(skin):
     """Sample Blender's volume-preserving skin once per rig key. Keep the
     two shape-key offsets separate so they still play during held poses."""
@@ -82,6 +102,9 @@ def yoga(skin):
                 for f in range(1, period+1)] for name in ('Inhale','Blink')]
     keys.animation_data.action = None
     inhale, blink = keys.key_blocks['Inhale'], keys.key_blocks['Blink']
+    # Sample without a nearby viewer. Only the live web camera drives gaze.
+    scene.camera = scene.objects['Atlas | orthographic']
+    tracking = gaze(skin)
     deps = bpy.context.evaluated_depsgraph_get()
     count = len(skin.data.vertices)
     samples = []
@@ -92,6 +115,9 @@ def yoga(skin):
             skin.evaluated_get(deps).data.vertices.foreach_get('co', points.ravel())
             if i == 0:
                 base = points
+                head = skin.parent.pose.bones['Head pose'].matrix
+                q = head.to_quaternion()
+                tracking['frames'].append([round(v,7) for v in (*head.translation,q.x,q.y,q.z,q.w)])
             samples.append(points-base if i else base)
     inhale.value = blink.value = 0
     scene.frame_set(1)
@@ -105,7 +131,7 @@ def yoga(skin):
     bounds = np.vstack([samples[::3], samples[::3]+samples[1::3]]).reshape(-1, 3)
     bounds += np.array(skin.matrix_world.translation)
     info = dict(poses=poses, fps=scene.render.fps, period=period, step=step, scale=scale,
-                vertices=count, inhale=weights[0], blink=weights[1])
+                vertices=count, inhale=weights[0], blink=weights[1], gaze=tracking)
     return info, output, bounds
 
 
@@ -156,7 +182,7 @@ def export():
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:
-        if obj.type == 'MESH':
+        if obj.type == 'MESH' and obj.data.polygons:  # Omit the single-vertex gaze controls.
             if obj.find_armature():
                 obj = obj.evaluated_get(deps)
             groups[obj.data].append(obj)

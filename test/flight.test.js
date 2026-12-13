@@ -63,6 +63,99 @@ test('the yoga loop and held poses keep breathing, blinking and ground clearance
   }
 })
 
+function observeLemur() {
+  // Each observation needs its own dynamic mesh, including the neutral reference.
+  const source = meshes.find(m => m.yoga)
+  const { lemur, update } = populate(new Scene(), [{ ...source, geometry: source.geometry.clone() }])
+  const camera = new PerspectiveCamera()
+  const { position } = lemur.mesh.geometry.attributes
+  lemur.animate(0)
+  // Follow the ear tips and a catchlight on the rendered mesh. Measuring
+  // along the ears isolates eye travel from the turn of the whole head.
+  const point = i => new Vector3().fromBufferAttribute(position, i)
+  const vertices = Array.from({ length: position.count }, (_, i) => i)
+  const face = vertices.filter(i => position.getZ(i) > 2.7)
+  const left = face.reduce((a, b) => position.getX(a) < position.getX(b) ? a : b)
+  const right = face.reduce((a, b) => position.getX(a) > position.getX(b) ? a : b)
+  const glint = face.reduce((a, b) => position.getY(a) < position.getY(b) ? a : b)
+  const offset = position.getX(glint) - position.getX(left)
+  const nose = vertices.filter(i => position.getZ(i) > 2.4)
+    .reduce((a, b) => position.getY(a) < position.getY(b) ? a : b)
+  const foot = vertices.reduce((a, b) => position.getZ(a) < position.getZ(b) ? a : b)
+  function move(x, y, z) {
+    camera.position.copy(lemur.mesh.position).add(new Vector3(x, y, z))
+    update(camera, 1)
+  }
+  function sample(seconds, pose) {
+    lemur.animate(seconds, pose)
+    const across = point(right).sub(point(left)).normalize()
+    return {
+      yaw: Math.atan2(across.y, across.x) * 180 / Math.PI,
+      eye: point(glint).sub(point(left)).dot(across) - offset,
+      nose: point(nose), foot: point(foot),
+    }
+  }
+  return { move, sample }
+}
+
+test('nearby flight leads with the eyes and eases the head through a comfortable arc', () => {
+  const { move, sample } = observeLemur()
+  let frame = 0, yaw = 0
+  function watch(x, y, count) {
+    move(x, y, 2.74)
+    let current
+    for (let i = 0; i < count; i++) {
+      current = sample(++frame / 60, 'Mountain')
+      assert.ok(Math.abs(current.yaw - yaw) <= 55.01 / 60, `turn rate at frame ${frame}`)
+      yaw = current.yaw
+    }
+    return current
+  }
+  // Approach at eye level, off-axis so the turn is measurable at the boundary.
+  const approach = d => watch(.6 * d, -.8 * d - .012, 60)
+  const outside = approach(20.1)
+  assert.ok(Math.abs(outside.yaw) < .01 && Math.abs(outside.eye) < .00001)
+  const entering = approach(19)
+  assert.ok(entering.yaw > .2 && entering.yaw < 1 && entering.eye > .0001, '19 m')
+  const glance = watch(5, -4, 4)
+  assert.ok(glance.eye > .003 && glance.eye < .01)
+  assert.ok(glance.yaw > 0 && glance.yaw < 6)
+  const near = watch(5, -4, 68)
+  assert.ok(near.yaw > 25 && near.yaw <= 30)
+  const opposite = watch(-5, -4, 96)
+  assert.ok(opposite.yaw < -25 && opposite.yaw >= -30)
+  assert.ok(opposite.eye < -.003 && opposite.eye > -.01)
+  const leaving = watch(-16, -13, 1)
+  assert.ok(leaving.yaw < -14)
+  const far = watch(-16, -13, 119)
+  assert.ok(Math.abs(far.yaw) < .01 && Math.abs(far.eye) < .00001)
+  assert.ok(Math.abs(watch(3, 4, 60).yaw) < .01)
+})
+
+test('a slow strafe keeps the eyes and head tracking through every frame of the yoga flow', () => {
+  const neutral = observeLemur(), watching = observeLemur()
+  const { period, fps, blink } = meshes.find(m => m.yoga).yoga
+  let previous
+  for (let i = 0; i <= period; i++) {
+    const t = (period + i) / fps // Resume after a pause and cross the loop boundary.
+    const x = 4 * Math.cos(2 * Math.PI * i / period)
+    watching.move(x, -5, 3.8)
+    const rest = neutral.sample(t), gaze = watching.sample(t)
+    const turn = gaze.nose.sub(rest.nose)
+    const eye = gaze.eye - rest.eye
+    assert.deepEqual(gaze.foot, rest.foot)
+    assert.ok(turn.length() < .17 && Math.abs(eye) < .009, `limits at frame ${i + 1}`)
+    if (previous) assert.ok(turn.distanceTo(previous) < .01, `jump at frame ${i + 1}`)
+    if (Math.abs(x) > 2) {
+      assert.ok(Math.sign(x) * turn.x > .04, `nose at frame ${i + 1}`)
+      if (!blink[i % period]) assert.ok(Math.sign(x) * eye > .002, `eyes at frame ${i + 1}`)
+    }
+    if (blink[i % period] === 1) assert.ok(Math.abs(eye) < .00001, 'eyes close completely')
+    if (i === 252) assert.ok(turn.z > .025, 'looks up from Lotus')
+    previous = turn
+  }
+})
+
 test('flying away keeps the lemur moving while in view and skips distant off-screen updates', () => {
   const { lemur, update } = populate(new Scene(), meshes.filter(m => m.yoga))
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)

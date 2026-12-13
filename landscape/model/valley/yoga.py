@@ -22,6 +22,11 @@ def idle(skin, model, unit):
     blink = skin.shape_key_add(name='Blink',from_mix=False)
     for i,delta in model.blink.items():
         blink.data[i].co += unit*delta
+    for name,delta in [('Look sideways',(2.1,0,0)),('Look up',(0,0,1.15))]:
+        key = skin.shape_key_add(name=name,from_mix=False)
+        key.slider_min = -1
+        for i,travel in model.gaze.items():
+            key.data[i].co += unit*travel*Vector(delta)
     breath = skin.shape_key_add(name='Inhale',from_mix=False)
     for v,weights in zip(breath.data,model.weights,strict=True):
         joint = next(iter(weights)).split('.')[0]
@@ -98,10 +103,10 @@ def motion(model, frame):
     rise = 309*(1-sit)
     rotations = {'Pelvis': Quaternion()}
     fold = 4*sit*(1-sit)
-    for name,angle,lean in [('Spine',12,18),('Chest',23,23),('Neck',26,14),('Head',21,0)]:
+    for name,angle,lean in [('Spine',12,18),('Chest',23,23),('Neck',26,14),('Head pose',21,0)]:
         rotations[name] = (Quaternion((0,1,0),radians(angle*bend)) @
                            Quaternion((1,0,0),radians(lean*fold)))
-    rotations['Head'] @= Quaternion((1,0,0),radians(-9*reach+4*sit*(1-sit)))
+    rotations['Head pose'] @= Quaternion((1,0,0),radians(-9*reach+4*sit*(1-sit)))
     for s,side in [(1,'.L'),(-1,'.R')]:
         # Let the inside hand descend as the opposite side lengthens.
         lower = smooth(0,1,bend) if s>0 else smooth(145,175,frame)*reach

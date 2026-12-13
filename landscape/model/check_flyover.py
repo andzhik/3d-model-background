@@ -1,6 +1,6 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
-from math import isfinite
+from math import cos, isfinite, radians, tau
 from pathlib import Path
 import sys
 
@@ -93,6 +93,94 @@ def check_lemur(scene):
     print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing. '
           'No leg self-intersections.')
     return skin,radius
+
+
+def check_gaze(scene,skin):
+    rig = skin.parent
+    flight = scene.camera
+    scout = scene.objects['Scout | free flight']
+    start = scout.location.copy()
+    scene.camera = scout
+    keys = skin.data.shape_keys.key_blocks
+    eyes = [i for i,p in enumerate(keys['Blink'].data)
+            if p.co.y-keys['Basis'].data[i].co.y > .03]
+    head = rig.pose.bones['Head']
+    def eye_points():
+        verts = skin.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices
+        local = head.matrix.inverted()
+        return [local @ verts[i].co for i in eyes]
+
+    for label,frame in [*POSES.items(),('Blink',BLINKS[0])]:
+        scene.frame_set(frame)
+        base = head.matrix.copy()
+        rest = eye_points()
+        hands = [rig.pose.bones['Hand'+s].tail.copy() for s in ('.L','.R')]
+        for side in (-1,1):
+            scout.location = rig.matrix_world @ base @ Vector((side*5,.16,4))
+            scene.frame_set(frame)
+            turn = base.inverted() @ head.matrix
+            assert .42 < side*turn.col[2].x <= .5, (label,side,turn)
+            assert turn.to_quaternion().angle <= radians(30.01)
+            assert (head.head-base.translation).length < 1e-5
+            shifts = [p-q for p,q in zip(eye_points(),rest)]
+            if label=='Blink':
+                assert max(v.length for v in shifts)<1e-5
+            else:
+                assert all(.001 < side*v.x < .01 for v in shifts), label
+            for s,hand in zip(('.L','.R'),hands):
+                assert (rig.pose.bones['Hand'+s].tail-hand).length < 1e-5
+        scout.location = start
+    # Move Scout during playback. The eyes should acquire a new target
+    # before the head, including when the target crosses to the other side.
+    scene.frame_set(1)
+    base = rig.matrix_world @ rig.pose.bones['Head pose'].matrix
+    for d in (20.1,19):
+        scout.location = base @ Vector((.6*d,.156,.8*d))
+        scene.frame_set(1)
+        if d>20:
+            assert abs(head.rotation_euler.y)<1e-5 and abs(keys['Look sideways'].value)<1e-5
+        else:
+            assert radians(.2)<head.rotation_euler.y<radians(1) and keys['Look sideways'].value>.01
+    previous = head.rotation_euler.y
+    for frame in range(2,31):
+        side = 1 if frame<16 else -1
+        scout.location = base @ Vector((5*side,.156,4))
+        if frame==16:
+            # Mouse moves can update the view layer between playback frames.
+            bpy.context.view_layer.update()
+            assert abs(head.rotation_euler.y-previous)<1e-5, 'Head snapped between frames'
+        scene.frame_set(frame)
+        yaw = head.rotation_euler.y
+        assert abs(yaw-previous)<=radians(55.01)/scene.render.fps, (frame,previous,yaw)
+        if frame in (3,17):
+            assert side*keys['Look sideways'].value>.4 and side*yaw<radians(6)
+        if frame==15:
+            assert yaw>radians(20)
+        previous = yaw
+
+    # Sweep across the entire moving figure, including entry to and exit
+    # from Lotus. Measure the added turn independently of the underlying pose.
+    for i in range(PERIOD+1):
+        x = 4*cos(tau*i/PERIOD)
+        scout.location = rig.location+Vector((x,-5,3.8))
+        scene.frame_set(i+1)
+        angles = Vector((head.rotation_euler.y,-head.rotation_euler.x))
+        assert angles.length<=radians(30.01) and abs(angles.y)<=radians(11.01)
+        if i:
+            assert (angles-last).length<=radians(55.01)/scene.render.fps, i+1
+        if abs(x)>2:
+            side = 1 if x>0 else -1
+            assert side*angles.x>radians(6), i+1
+            if keys['Blink'].value==0:
+                assert side*keys['Look sideways'].value>.25, i+1
+        if i+1==POSES['Lotus']:
+            assert angles.y>radians(8) and keys['Look up'].value>.5
+        last = angles
+    scout.location = start
+    scene.camera = flight
+    scene.frame_set(1)
+    print('Gaze fades in at 20 m. Eyes lead a turn limited to 30 degrees and 55 degrees/s through the flow. '
+          'Hands stay put in all five poses and the eyelids close.')
 
 
 def check_framing(scene,skin,eyes,channels):
@@ -197,7 +285,8 @@ def check_mine(scene,terrain,objects):
 def check(scene):
     check_water(scene)
     skin,reach = check_lemur(scene)
-    objects = [o for o in scene.objects if o.type=='MESH']
+    check_gaze(scene,skin)
+    objects = [o for o in scene.objects if o.type=='MESH' and o.data.polygons]
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
     check_mine(scene,terrain,objects)

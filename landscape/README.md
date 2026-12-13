@@ -66,9 +66,22 @@ and choose the corresponding **Yoga** action. Select **Yoga | Flow** to
 resume the sequence. The **Inhale** and **Blink** shape keys play on the
 coat independently of the selected action.
 
+The lemur follows the active scene camera during the flow and the holds.
+Choose **Scout | free flight** and move it across the front of the lemur
+while playing to see the eyes lead the head. Tracking fades in between
+20 m and 8 m and fades out as the camera passes to the side. The **Head**
+bone adds up to 30° of turn either way or 11° of tilt to the animated
+**Head pose** bone. **Look sideways** and **Look up** move the pupils,
+irises and highlights under the lids.
+
+During forward playback, a Geometry Nodes simulation eases the eyes and
+limits the head turn to 55° per second. Jump to a pose to preview the
+settled gaze. Two single-vertex meshes in the lemur collection carry the
+smoothed values to the drivers. Both work with Python auto-execution disabled.
+
 In **Armature Data Properties → Skeleton**, **Rest Position** shows the
 T-pose with an extended tail. Switch back to **Pose Position** for animation.
-Turn on **Show Overlays** and enter Pose Mode to inspect the 51 bones.
+Turn on **Show Overlays** and enter Pose Mode to inspect the 52 bones.
 Each arm runs continuously through the elbow and wrist into the palm.
 The fingers retain their meditation gesture. Each leg has a continuous
 surface from hip to ankle. Five rings of vertices share the bend at the
@@ -79,6 +92,8 @@ and [the eyelids](lemur-blink.png).
 [`lemur.py`](model/valley/lemur.py) builds the model and rig.
 [`yoga.py`](model/valley/yoga.py) sets the pose timing, solves the knees
 as the legs cross, curls the tail and keys the actions.
+[`gaze.py`](model/valley/gaze.py) sets the tracking range, timing and limits for
+both Blender and the web export.
 
 ### Rebuild and check the flyover
 
@@ -87,6 +102,9 @@ only `flyover.blend`. Save any hand edits under a different filename first.
 The second command checks the saved meshes, linked model reuse, tree grounding,
 rest pose, five holds, skin weights, ground contact and motion over a full
 cycle. It tests each leg for self-intersections at every frame of the cycle.
+It moves Scout to both sides of each pose to check blink closure, the neck
+pivot and hand positions. It checks the 20 m threshold, tests an abrupt
+reversal and follows a slow strafe through all 336 frames of the flow.
 It checks framing against the animated mesh for all five seconds
 at Lotus Point and camera clearance at every frame using an enclosing
 sphere for the moving lemur. It also checks
@@ -136,7 +154,10 @@ the same Blender executable as above.
 
 This writes [valley.bin.gz](../public/valley.bin.gz) and leaves the Blender
 file untouched. The exporter samples the yoga flow every three frames and
-packs the breathing and blinking offsets separately. It groups linked meshes,
+packs the breathing and blinking offsets separately. It also exports the head
+pivot and orientation at each sample and the eye offsets. Three.js applies
+these to the live camera position, easing the eyes toward it faster than the
+head. It groups linked meshes,
 copies per-face colors and transforms, and creates lower-detail trees for
 distance. It also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates

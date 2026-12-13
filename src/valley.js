@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { createGaze } from './gaze.js'
 
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
 // the camera and map. +X is east, +Y north, +Z up. One unit is one metre.
@@ -47,8 +48,8 @@ export function unpack(buffer) {
   return { grid, meshes }
 }
 
-// Sample the Blender rig between keys, then layer the two independent
-// shape keys over that pose. Reuse the same flat-shaded buffers on every draw.
+// Sample the Blender rig between keys, then layer breathing, blinking and
+// gaze over that pose. Reuse the same flat-shaded buffers on every draw.
 function character({ name, geometry, matrices, yoga }, material) {
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = name
@@ -60,10 +61,15 @@ function character({ name, geometry, matrices, yoga }, material) {
   normal.setUsage(THREE.DynamicDrawUsage)
   const width = vertices * 3
   const points = new Float32Array(width)
+  const track = createGaze(yoga.gaze)
+  const local = mesh.matrix.clone().invert()
+  const localEye = new THREE.Vector3()
+  let viewer
   // Cover every pose, even when the last frame drawn was seated.
   const reach = new THREE.Sphere(mesh.position, 4)
   let active = true
   function cull(eye, frustum) {
+    viewer = eye && localEye.copy(eye).applyMatrix4(local)
     // Keep nearby shadows and reflections moving even just outside the view.
     active = !frustum || eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsSphere(reach)
   }
@@ -86,6 +92,7 @@ function character({ name, geometry, matrices, yoga }, material) {
       const to = samples[b] + inhale * samples[b + width] + blink * samples[b + 2 * width]
       points[i] = THREE.MathUtils.lerp(from, to, mix) / scale
     }
+    track(points, viewer, seconds, frame, blink)
     for (let i = 0; i < indices.length; i++) {
       const j = indices[i] * 3
       position.setXYZ(i, points[j], points[j + 1], points[j + 2])

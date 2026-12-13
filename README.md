@@ -31,6 +31,11 @@ Press **M** and choose **Lotus Point** to see the lemur. Use the **Lemur**
 menu there to watch the 14-second yoga flow or hold Mountain, Upward salute,
 either side bend or Lotus. The lemur breathes and blinks in every pose.
 
+Strafe with **A** or **D** in front of the lemur to see its eyes lead a
+gentle head turn. It starts following you as you cross 20 m and reaches full
+attention by 8 m. The head turns up to 30° either way during the flow
+and in held poses. Fly past or away and the lemur relaxes back into the stretch.
+
 The dotted ellipse on the map extends 190 m east and west and 205 m north
 and south of the bridge. Flight tops out at 85 m above water. A clearance
 grid lifts the camera over the terrain, tree crowns and structures. The
@@ -43,8 +48,9 @@ tree detail and reflections when sustained flight drops below 45 FPS.
 lake keeps rippling while you hover. The renderer reuses the reflection
 and limits drawing to 30 FPS while the camera is still.
 
-Run `npm test` to check the asset, lemur animation, water mesh, movement, clearance, flight limits and
-rendering budgets. Run `npm run build` and `npm run preview` to test the
+Run `npm test` to check the asset, yoga and gaze animation, water mesh,
+movement, clearance, flight limits and rendering budgets. Run `npm run build`
+and `npm run preview` to test the
 production build. To check performance locally, enable the frame rate in
 Settings, press **R** and hold **Shift + W** through the woods to the boundary.
 

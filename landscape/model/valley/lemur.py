@@ -29,13 +29,15 @@ class Skin(Mesh):
         self.motion = {}
         self.weights = []
         self.blink = {}
+        self.gaze = {}
         self.rand = Random(499)
         self.bone('Root',None,(0,0,0),(0,0,40))
         self.bone('Pelvis','Root',(0,0,58),(0,0,126),offset=(0,0,311.1))
         self.bone('Spine','Pelvis',(0,0,126),(0,3,215))
         self.bone('Chest','Spine',(0,3,215),(0,1,277))
         self.bone('Neck','Chest',(0,1,277),(0,-3,336))
-        self.bone('Head','Neck',(0,-3,336),(0,-3,424))
+        self.bone('Head pose','Neck',(0,-3,336),(0,-3,424))
+        self.bone('Head','Head pose',(0,-3,336),(0,-3,424))
 
     def bone(self,name,parent,a,b,axis=None,offset=None):
         a,b = Vector(a),Vector(b)
@@ -107,6 +109,7 @@ class Skin(Mesh):
             if parent:
                 bone.parent = data.edit_bones[parent]
                 bone.use_connect = (bone.head-bone.parent.tail).length<.00001
+        data.edit_bones['Head pose'].use_deform = False
         bpy.ops.object.mode_set(mode='OBJECT')
         self.v = [v*MM4 for v in self.v]
         skin = self.emit(group,'Lemur | pied coat',mat)
@@ -126,6 +129,7 @@ class Skin(Mesh):
         mod.use_deform_preserve_volume = True
         animate(scene,rig,skin,self,MM4)
         bpy.context.view_layer.update()
+        return skin
 
 
 def torso(m):
@@ -278,15 +282,21 @@ def head(m):
         # Set the upper edge of the amber iris under the lid.
         amber = ['743706','864308','a5520b','b96510','bc6811','c36d12',
                  'bf690d','b7610a','a5520b','884006','71330a']
-        for r,y,c in [(9.2,-80,'100f15'),(8.1,-81,'492509'),(4.35,-82,amber)]:
+        # The iris rim travels less than the pupil so the lids stay fixed.
+        for r,y,c,travel in [(9.2,-80,'100f15',.5),(8.1,-81,'492509',.65),(4.35,-82,amber,1)]:
             row = arc([(29+r*cos(a),y,375+min(4.9,r*.81*sin(a))) for a in
                        (tau*(.25-i/11) for i in range(11))])
             m.strip(lid,row,c,.12)
+            for i in row:
+                m.gaze[i] = travel
             lid = row
+        pupil = len(m.v)
         m.cap(lid,face((s*29,-83,375)),'100d12')
         glint = (s*29+2.65,-82.7,377.4)
         m.limb('Head',glint,(glint[0],-84,glint[2]),
                [(-.8,0,0,MILK),(0,1.55,1.55,MILK),(1,0,0,'ffffff')],6)
+        for i in range(pupil,len(m.v)):
+            m.gaze[i] = 1
         for i in range(first,len(m.v)):
             x,y,z = m.motion['Head'] @ m.v[i]
             crease = 372 + .022*(abs(x)-28)**2
@@ -373,4 +383,4 @@ def lemur(scene,mat):
         arms(m,s,side)
         legs(m,s,side)
     tail(m)
-    m.finish(scene,mat)
+    return m.finish(scene,mat)
