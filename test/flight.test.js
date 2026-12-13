@@ -32,27 +32,81 @@ test('the export includes the posed lemur and reuses the original mesh library',
   }
 })
 
+test('changing the view keeps off-screen landscape casters available for the next sun angle', () => {
+  const { landscape, update } = populate(new Scene(), meshes)
+  const casters = meshes.filter(m => !m.yoga && !m.waterVertices && !m.name.startsWith('Cumulus '))
+  const expected = casters.reduce((n, m) => n + m.count * m.instances, 0)
+  const camera = new PerspectiveCamera()
+  for (const direction of [1, -1]) {
+    camera.lookAt(direction, 0, 0)
+    update(camera, .5)
+    let triangles = 0
+    landscape.traverse(mesh => {
+      if (mesh.isMesh) triangles += mesh.geometry.attributes.position.count / 3 * (mesh.count ?? 1)
+    })
+    assert.equal(triangles, expected)
+  }
+})
+
+test('moving only the sun reuses the visible instance buffers', () => {
+  const scene = new Scene()
+  const { update } = populate(scene, meshes)
+  const camera = new PerspectiveCamera()
+  const buffers = []
+  scene.traverse(mesh => {
+    if (mesh.isInstancedMesh) buffers.push(mesh.instanceMatrix)
+  })
+  const versions = () => buffers.map(buffer => buffer.version)
+  update(camera, 1)
+  const initial = versions()
+  update(camera, 1, new Vector3(-1, 0, 1).normalize())
+  assert.deepEqual(versions(), initial)
+  update(camera, .5)
+  assert.notDeepEqual(versions(), initial)
+})
+
+function checkProjection(camera, sun, tip, ground) {
+  const foot = tip.clone().addScaledVector(sun, (ground - tip.z) / sun.z)
+  const a = tip.clone().project(camera)
+  const b = foot.project(camera)
+  // The caster and its shadow must land on the same texel, in depth order.
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-6)
+  assert.ok(Math.abs(a.x) < 1 && Math.abs(a.y) < 1)
+  assert.ok(-1 < a.z && a.z < b.z && b.z < 1, 'shadow clipped before reaching the ground')
+}
+
 test('both shadow maps project along the sky direction all the way to the ground', () => {
   const { lemur } = populate(new Scene(), meshes)
   const { world, local } = shadowCameras(lemur.mesh.position)
   const sun = new Vector3(...daylight.sunDirection)
-  function check(camera, tip, ground) {
-    const foot = tip.clone().addScaledVector(sun, (ground - tip.z) / sun.z)
-    const a = tip.clone().project(camera)
-    const b = foot.project(camera)
-    // The caster and its shadow must land on the same texel, in depth order.
-    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-6)
-    assert.ok(Math.abs(a.x) < 1 && Math.abs(a.y) < 1)
-    assert.ok(-1 < a.z && a.z < b.z && b.z < 1, 'shadow clipped before reaching the ground')
-  }
-  check(world, new Vector3(0, 1.142, 3), 1.78) // Bridge post and deck
+  checkProjection(world, sun, new Vector3(0, 1.142, 3), 1.78) // Bridge post and deck
   for (const pose of lemur.poses) {
     lemur.animate(0, pose)
     lemur.mesh.geometry.computeBoundingBox()
     const tip = lemur.mesh.position.clone()
     tip.z += lemur.mesh.geometry.boundingBox.max.z
-    check(world, tip, 0)
-    check(local, tip, 0)
+    checkProjection(world, sun, tip, 0)
+    checkProjection(local, sun, tip, 0)
+  }
+})
+
+test('re-aiming the light keeps both shadow maps aligned across the flying area', () => {
+  const { lemur } = populate(new Scene(), meshes.filter(m => m.yoga))
+  const { world, local, aim } = shadowCameras(lemur.mesh.position)
+  const tip = lemur.mesh.position.clone()
+  tip.z += 3.4
+  for (const sun of [new Vector3(1, 0, .04), new Vector3(-1, -1, 1), new Vector3(0, 1, 5)]) {
+    sun.normalize()
+    aim(sun)
+    checkProjection(world, sun, tip, 0)
+    checkProjection(local, sun, tip, 0)
+    for (let i = 0; i < 360; i += 15) {
+      for (const z of [-4, bounds.ceiling]) {
+        const point = new Vector3(bounds.east * Math.sin(i * Math.PI / 180),
+          bounds.north * Math.cos(i * Math.PI / 180), z).project(world)
+        assert.ok(point.toArray().every(v => Math.abs(v) < 1), 'clipped at bearing ' + i)
+      }
+    }
   }
 })
 
@@ -211,6 +265,13 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   camera.lookAt(origin.clone().add(new Vector3(-5, -69, 0)))
   update(camera, 1)
   assert.ok(lemur.animate(252 / 24), 'visible shadow keeps moving')
+
+  // Stay over the lake and turn the sun. Only the long southerly shadow
+  // reaches this view, even though the figure itself never moves into it.
+  update(camera, 1, new Vector3(0, -1, .045).normalize())
+  assert.equal(lemur.animate(11), false)
+  update(camera, 1, new Vector3(0, 1, .045).normalize())
+  assert.ok(lemur.animate(12))
 })
 
 test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {

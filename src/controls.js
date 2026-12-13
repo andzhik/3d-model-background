@@ -4,6 +4,48 @@ const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyC'
   'Space', 'ShiftLeft', 'ShiftRight'])
 const find = selector => document.querySelector(selector)
 
+export function bindSun(sun) {
+  const tool = find('#sun-tool')
+  const panel = find('#sun-panel')
+  const toggle = find('#sun-toggle')
+  const azimuth = find('#azimuth')
+  const elevation = find('#elevation')
+  const bearing = find('#bearing')
+  const angle = find('#angle')
+  let paused
+  function sync() {
+    if (paused !== sun.paused) {
+      paused = sun.paused
+      tool.classList.toggle('paused', paused)
+      tool.title = paused ? 'Sun paused (P to resume)' : 'Sun controls (P to pause)'
+      toggle.querySelector('span').textContent = paused ? 'Resume' : 'Pause'
+      toggle.querySelector('use').setAttribute('href', paused ? '#play' : '#pause')
+    }
+    if (!panel.matches(':popover-open')) return
+    azimuth.valueAsNumber = sun.azimuth
+    elevation.valueAsNumber = sun.elevation
+    bearing.textContent = azimuth.value + '°'
+    angle.textContent = elevation.value + '°'
+    azimuth.setAttribute('aria-valuetext', bearing.textContent + ' clockwise from north')
+    elevation.setAttribute('aria-valuetext', angle.textContent + ' above the horizon')
+  }
+  panel.addEventListener('toggle', sync)
+  toggle.addEventListener('click', () => {
+    sun.toggle()
+    sync()
+  })
+  azimuth.addEventListener('input', () => {
+    sun.place(azimuth.valueAsNumber, sun.elevation)
+    sync()
+  })
+  elevation.addEventListener('input', () => {
+    sun.place(sun.azimuth, elevation.valueAsNumber)
+    sync()
+  })
+  sync()
+  return sync
+}
+
 export function bindControls(flight, renderer, redraw, visit) {
   const canvas = find('#world')
   const body = document.body.classList
@@ -123,9 +165,10 @@ export function bindControls(flight, renderer, redraw, visit) {
       body.add('flying')
       redraw()
     } else if (!event.repeat) {
-      if (code === 'Escape') stop()
+      if (code === 'Escape' && !find('#sun-panel').matches(':popover-open')) stop()
       if (code === 'KeyH') openPanel('guide')
       if (code === 'KeyM') openPanel('atlas')
+      if (code === 'KeyP') find('#sun-toggle').click()
       if (code === 'KeyR') visit(landmarks[0])
       if (code === 'KeyF' && !fullscreen.hidden) fullscreen.click()
     }

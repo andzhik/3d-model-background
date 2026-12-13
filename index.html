@@ -14,6 +14,12 @@
         <rect x="1.5" y="5" width="21" height="14" rx="3"/>
         <path d="M5.5 9h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1m-13 3.3h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1M8 15.7h8"/>
       </symbol>
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4.5"/>
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z" fill="currentColor"/></symbol>
       <symbol id="settings" viewBox="0 0 24 24">
         <path d="M9.7 3a1.7 1.7 0 0 1 1.65-1.35h1.3A1.7 1.7 0 0 1 14.3 3l.25 1.17 2.9 1.68 1.15-.38a1.7 1.7 0 0 1 1.98.76l.66 1.14a1.7 1.7 0 0 1-.33 2.1l-.91.84v3.38l.91.84a1.7 1.7 0 0 1 .33 2.1l-.66 1.14a1.7 1.7 0 0 1-1.98.76l-1.15-.38-2.9 1.68L14.3 21a1.7 1.7 0 0 1-1.65 1.35h-1.3A1.7 1.7 0 0 1 9.7 21l-.25-1.17-2.9-1.68-1.15.38a1.7 1.7 0 0 1-1.98-.76l-.66-1.14a1.7 1.7 0 0 1 .33-2.1l.91-.84v-3.38l-.91-.84a1.7 1.7 0 0 1-.33-2.1l.66-1.14a1.7 1.7 0 0 1 1.98-.76l1.15.38 2.9-1.68Z"/>
         <circle cx="12" cy="12" r="3.5"/>
@@ -39,10 +45,25 @@
       <div class="compass hud" aria-hidden="true"><div id="dial"></div></div>
       <nav class="hud" aria-label="Flight tools">
         <button class="round" data-dialog="guide" aria-label="Flight controls" title="Flight controls (H)"><svg><use href="#keyboard"/></svg></button>
+        <button class="round" id="sun-tool" popovertarget="sun-panel" aria-label="Sun controls" title="Sun controls"><svg><use href="#sun"/></svg></button>
         <button class="round" data-dialog="preferences" aria-label="Settings" title="Settings"><svg><use href="#settings"/></svg></button>
         <button class="round" id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen (F)"><svg><use href="#expand"/></svg></button>
       </nav>
     </header>
+    <section id="sun-panel" popover aria-labelledby="sun-title">
+      <div>
+        <h2 id="sun-title">Sun</h2>
+        <button id="sun-toggle" title="Pause or resume the sun (P)" aria-keyshortcuts="P">
+          <svg aria-hidden="true"><use href="#pause"/></svg><span>Pause</span>
+        </button>
+      </div>
+      <label for="azimuth">Direction <span id="bearing" aria-hidden="true"></span></label>
+      <input type="range" id="azimuth" min="0" max="360" step=".1">
+      <div class="cardinals" aria-hidden="true"><span>N</span><span>E</span><span>S</span><span>W</span><span>N</span></div>
+      <label for="elevation">Elevation <span id="angle" aria-hidden="true"></span></label>
+      <input type="range" id="elevation" min="2" max="80" step=".1">
+      <p>Move either slider to hold the sun in place.</p>
+    </section>
     <div id="status" role="status"><span class="spinner"></span>Loading valley…</div>
     <main class="hud">
       <div id="reticle" aria-hidden="true"></div>
@@ -94,6 +115,7 @@
         <div>Look around<span><svg><use href="#mouse"/></svg> Drag</span></div>
         <div>Ascend / descend<span><kbd>E</kbd><kbd>Q</kbd></span></div>
         <div>Boost<span><kbd>Shift</kbd></span></div>
+        <div>Pause / resume sun<span><kbd>P</kbd></span></div>
         <div>Stop moving<span><kbd>Esc</kbd></span></div>
         <div>Valley map<span><kbd>M</kbd></span></div>
         <div>Return to start<span><kbd>R</kbd></span></div>

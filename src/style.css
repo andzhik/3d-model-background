@@ -219,7 +219,7 @@ kbd + kbd { margin-left: -5px }
 .instruments svg { width: 20px; height: 20px; color: var(--gold); stroke-width: 2.1 }
 .instruments strong { font-size: 31px; font-weight: 700; line-height: 1.2; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin-right: 2px }
 
-dialog {
+dialog, #sun-panel {
   width: min(410px, 92vw);
   max-height: 90dvh;
   border-radius: 24px;
@@ -236,7 +236,7 @@ dialog form { margin-bottom: 16px }
 h2 { margin: 0; font-size: 23px; letter-spacing: -.04em }
 .close { width: 34px; height: 34px; background: #fff1 }
 .close svg { width: 18px }
-dialog p { font-size: 13px; color: #d3dde1; margin: 20px 0 0; line-height: 1.65 }
+dialog p, #sun-panel p { font-size: 13px; color: #d3dde1; margin: 20px 0 0; line-height: 1.65 }
 .shortcuts div { min-height: 40px; font-size: 14px }
 .shortcuts span { display: flex; align-items: center; gap: 10px; font-size: 13px }
 .shortcuts div + div, dialog label + label { border-top: 1px solid #ffffff1f }
@@ -244,6 +244,50 @@ dialog label { min-height: 60px; font-size: 14px; gap: 10px }
 select { background: #22333b; border: var(--line); padding: 7px; border-radius: 8px; font-size: 14px }
 input[type=checkbox] { width: 18px; height: 18px }
 input[type=range] { width: 42% }
+#sun-tool { position: relative }
+#sun-tool.paused, body:has(#sun-panel:popover-open) #sun-tool { color: var(--gold); background: #142029cf }
+#sun-tool.paused::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #142029 2px, transparent 2px 4px, #142029 4px) center / 6px 8px no-repeat var(--gold);
+}
+#sun-panel {
+  margin: 0;
+  inset: calc(max(24px, env(safe-area-inset-top)) + 56px) var(--pad) auto auto;
+  width: min(310px, 100vw - 2 * var(--pad));
+  max-height: calc(100dvh - 100px);
+  padding: 18px 22px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+#sun-panel div, #sun-panel label { display: flex; align-items: center; justify-content: space-between }
+#sun-panel h2 { font-size: 20px }
+#sun-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 98px;
+  height: 36px;
+  background: var(--gold);
+  color: #16252b;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 800;
+}
+#sun-toggle:hover { background: #ffdb90 }
+#sun-toggle svg { width: 15px; height: 15px }
+#sun-panel label { margin-top: 16px }
+#sun-panel label span { color: var(--gold); font-variant-numeric: tabular-nums }
+#sun-panel input { margin: 0; width: 100%; height: 32px }
+.cardinals { margin: -2px 3px 0; font-size: 11px; color: #d3dde1 }
+#sun-panel p { margin-top: 8px; font-size: 12px }
+body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
 #atlas { width: min(760px, 94vw, 100dvh); padding: 22px }
 #map { position: relative; overflow: hidden; border-radius: 14px; aspect-ratio: 4 / 3 }
 #map img { width: 100%; height: 100%; filter: brightness(.85) }
@@ -286,6 +330,7 @@ input[type=range] { width: 42% }
   :root { --map-size: 76px; --pad: 18px }
   header { top: max(env(safe-area-inset-top), 16px) }
   .compass { top: 50px; width: 65vw }
+  #sun-panel { top: calc(max(16px, env(safe-area-inset-top)) + 106px) }
   .instruments { font-size: 12px }
   .instruments strong { font-size: 23px }
   .hints { bottom: calc(var(--bottom) + 104px); gap: 12px }
@@ -308,6 +353,7 @@ input[type=range] { width: 42% }
   #stick { width: 84px; height: 84px }
 }
 @media (max-width: 355px) {
+  .brand { font-size: 0 }
   .mobile .instruments { right: 50%; bottom: calc(var(--bottom) + 130px) }
   #map button { font-size: 10px }
 }
@@ -317,4 +363,11 @@ input[type=range] { width: 42% }
   .hints { gap: 9px }
   .place { display: none }
   .mobile #location { bottom: calc(var(--bottom) + 112px) }
+  #sun-panel { top: 62px; max-height: calc(100dvh - 76px); padding: 12px 18px }
+  #sun-panel label { margin-top: 6px }
+  #sun-panel p { display: none }
+  .mobile #sun-panel { right: calc(var(--pad) + 60px); width: min(270px, 100vw - 2 * var(--pad) - 60px) }
+}
+@media (max-height: 520px) and (max-width: 690px) {
+  body:has(#sun-panel:popover-open) .compass { visibility: hidden }
 }

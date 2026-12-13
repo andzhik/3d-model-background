@@ -22,6 +22,7 @@ arrows to fly.
 | A / D | Strafe left / right |
 | E / Q | Ascend / descend |
 | Shift | Boost from 11 to 32 m/s |
+| P | Pause or resume the sun |
 | Esc | Stop moving or close an open panel |
 | M | Open the map and jump to a landmark, including Lotus Point |
 | R | Return to Juniper Crossing |
@@ -44,14 +45,28 @@ camera stays above obstacles even when you point straight down.
 **Settings** lets you change look sensitivity, invert vertical look, display
 the frame rate and choose a graphics preset. **Auto** reduces resolution,
 tree detail and reflections when sustained flight drops below 45 FPS.
-**Performance** keeps those costs low. **High** prioritizes detail. The
-lake keeps rippling while you hover. The renderer reuses the reflection
-and limits drawing to 30 FPS while the camera is still.
+**Performance** keeps those costs low. **High** prioritizes detail.
+
+Select the **sun icon** beside Settings to change the light while flying.
+**Direction** runs clockwise from north (0°) through east (90°), south
+(180°) and west (270°). **Elevation** ranges from 2° to 80° above the
+horizon. Moving either slider holds the sun in place. Use **Resume**
+or press **P** to continue from that position. The pause badge on the
+sun icon means the light is held. Flight, waves and yoga continue.
+
+The sun starts at the Blender scene's low angle. A full rise and fall
+takes eight minutes and covers half the compass. At dusk the sun stops
+at 2°. Resume to start another rise from the same bearing.
+
+While hovering, the lake keeps rippling at up to 30 FPS. The sky, shadows
+and water reflections follow the same sun direction. The landscape shadow
+map updates only when that direction changes. With the sun paused, the
+renderer also reuses the reflection until the view changes.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
 movement, clearance, flight limits and rendering budgets. The tests also
-check that the landscape and lemur shadows follow the sun down to the
-ground and that a visible shadow keeps moving when the lemur leaves the view.
+check sun placement, pause and resume, dusk, shadow coverage at different
+angles and a visible shadow that keeps moving when the lemur leaves the view.
 Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
 Settings, press **R** and hold **Shift + W** through the woods to the boundary.

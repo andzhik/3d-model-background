@@ -25,9 +25,11 @@ submerged granite, forked branches and clumps of pondweed.
 
 The bridge is at the origin. North is +Y, up is +Z and water level is zero.
 [`daylight.json`](model/valley/daylight.json) gives the direction toward the
-sun in these coordinates. Blender and Three.js use it for the sky, shadows
-and water reflections. The sun is about 2.6° above the horizon, so a
-sunlit 1 m post casts a 22.3 m shadow on level ground. At Lotus Point,
+sun in these coordinates. Blender uses this fixed direction for the sky,
+shadows and water reflections. The [browser flight](../README.md#fly-the-valley-in-threejs)
+starts at the same angle and then moves the sun. In Blender the sun is
+about 2.6° above the horizon, so a sunlit 1 m post casts a 22.3 m shadow
+on level ground. At Lotus Point,
 watch the shadows from the lemur's feet stretch toward the camera as it stands.
 
 The main flying area is approximately 380 × 330 m, about four times the
@@ -169,8 +171,8 @@ head. It groups linked meshes,
 copies per-face colors and transforms, and creates lower-detail trees for
 distance. It also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates
-Cycles lighting with a cached sunlight shadow map, a small shadow map for the
-moving lemur and a lower-resolution reflection pass. The minimap uses the
-existing Atlas render.
+Cycles lighting with a landscape shadow map cached until the sun moves,
+a small shadow map for the moving lemur and a lower-resolution reflection
+pass. The minimap uses the existing Atlas render.
 
 See the [flight controls and browser checks](../README.md#fly-the-valley-in-threejs).

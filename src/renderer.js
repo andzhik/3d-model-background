@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { populate } from './valley.js'
 import { fragmentShader, sky, vertexShader } from './shaders.js'
-import { shadowCameras, sun } from './daylight.js'
+import { shadowCameras } from './daylight.js'
 import waterSettings from '../landscape/model/valley/water.json'
 
 function shadowMap(renderer, scene, light, width, height) {
@@ -9,28 +9,22 @@ function shadowMap(renderer, scene, light, width, height) {
   depth.compareFunction = THREE.LessEqualCompare
   depth.minFilter = depth.magFilter = THREE.LinearFilter
   const target = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth })
-  const material = new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false })
+  scene.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false })
+  const matrix = new THREE.Matrix4()
   function draw() {
-    scene.overrideMaterial = material
+    matrix.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
     renderer.setRenderTarget(target)
     renderer.render(scene, light)
     renderer.setRenderTarget(null)
-    scene.overrideMaterial = null
   }
-  draw()
-  return {
-    draw, depth, matrix: new THREE.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse),
-  }
+  return { draw, depth, matrix }
 }
 
-function sunlight(renderer, scene, lemur, uniforms) {
-  // Cache fixed scenery once. A separate small map follows the moving figure.
+function sunlight(renderer, landscape, lemur, uniforms) {
   const width = Math.min(3072, renderer.capabilities.maxTextureSize)
   const height = Math.floor(width * 2 / 3)
-  const { world, local } = shadowCameras(lemur.position)
-  lemur.visible = false
-  const fixed = shadowMap(renderer, scene, world, width, height)
-  lemur.visible = true
+  const { world, local, aim } = shadowCameras(lemur.position)
+  const fixed = shadowMap(renderer, landscape, world, width, height)
   const casters = new THREE.Scene()
   casters.add(lemur.clone()) // Shares the animated geometry.
   const moving = shadowMap(renderer, casters, local, 512, 512)
@@ -41,7 +35,13 @@ function sunlight(renderer, scene, lemur, uniforms) {
     lemurShadow: { value: moving.depth },
     lemurMatrix: { value: moving.matrix },
   })
-  return moving.draw
+  return function updateShadows(lightChanged, animated) {
+    if (lightChanged) {
+      aim(uniforms.sun.value)
+      fixed.draw()
+    }
+    if (lightChanged || animated) moving.draw()
+  }
 }
 
 export function createRenderer(canvas, meshes) {
@@ -51,7 +51,7 @@ export function createRenderer(canvas, meshes) {
   const mirror = new THREE.PerspectiveCamera()
   const reflection = new THREE.WebGLRenderTarget(1, 1)
   const uniforms = {
-    sun: { value: sun },
+    sun: { value: new THREE.Vector3() },
     mirrored: { value: false },
     lakeView: { value: reflection.texture },
     reflections: { value: true },
@@ -68,10 +68,7 @@ export function createRenderer(canvas, meshes) {
   })
   const valley = populate(scene, meshes, land, water)
   const { lemur } = valley
-  valley.clouds.visible = valley.lake.visible = false
-  valley.update()
-  const shadow = sunlight(renderer, scene, lemur.mesh, uniforms)
-  valley.clouds.visible = valley.lake.visible = true
+  const updateShadows = sunlight(renderer, valley.landscape, lemur.mesh, uniforms)
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
     new THREE.ShaderMaterial({ ...sky, uniforms: { sun: uniforms.sun }, side: THREE.BackSide, depthWrite: false }))
@@ -137,31 +134,35 @@ export function createRenderer(canvas, meshes) {
     elapsed = frames = 0
   }
 
-  function updateView(flight) {
-    camera.position.copy(flight.position)
-    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
-    valley.update(camera, levels[level].detail)
-    if (uniforms.reflections.value) {
-      // Mirror the camera across z=0. Hide water and clip submerged geometry.
-      mirror.copy(camera)
-      mirror.position.z *= -1
-      mirror.rotation.x = Math.PI / 2 - flight.pitch
-      uniforms.mirrored.value = true
-      valley.lake.visible = false
-      renderer.setRenderTarget(reflection)
-      renderer.render(scene, mirror)
-      renderer.setRenderTarget(null)
-      valley.lake.visible = true
-      uniforms.mirrored.value = false
-    }
+  function reflect() {
+    // Mirror the camera across z=0. Hide water and clip submerged geometry.
+    mirror.copy(camera)
+    mirror.position.z *= -1
+    mirror.rotation.x = Math.PI - camera.rotation.x
+    uniforms.mirrored.value = true
+    valley.lake.visible = false
+    renderer.setRenderTarget(reflection)
+    renderer.render(scene, mirror)
+    renderer.setRenderTarget(null)
+    valley.lake.visible = true
+    uniforms.mirrored.value = false
   }
 
   let pose = ''
   function selectPose(name) {
     pose = name
   }
-  function draw(time) {
-    if (lemur.animate(time, pose)) shadow()
+  function draw(time, direction, flight) {
+    const lightChanged = !uniforms.sun.value.equals(direction)
+    if (lightChanged) uniforms.sun.value.copy(direction)
+    if (flight) {
+      camera.position.copy(flight.position)
+      camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    }
+    if (flight || lightChanged) valley.update(camera, levels[level].detail, direction)
+    // Both passes must see the same light, pose and shadow maps, even in a hover.
+    updateShadows(lightChanged, lemur.animate(time, pose))
+    if ((flight || lightChanged) && uniforms.reflections.value) reflect()
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
       const phase = time * 2 * Math.PI / period
@@ -171,5 +172,5 @@ export function createRenderer(canvas, meshes) {
     renderer.render(scene, camera)
   }
   resize()
-  return { resize, updateView, draw, measure, quality, selectPose, poses: lemur.poses }
+  return { resize, draw, measure, quality, selectPose, poses: lemur.poses }
 }

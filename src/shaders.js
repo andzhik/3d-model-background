@@ -2,12 +2,17 @@
 // shading the exported sRGB pigments so the reflection uses the same palette.
 const atmosphere = /* glsl */ `
   uniform vec3 sun;
+  // Keep the Blender sunset palette near the horizon. Above the ridges
+  // the light gets less amber and the distant haze follows the sky.
+  float daylight() { return smoothstep(.07, .72, sun.z); }
+  vec3 horizon() { return mix(vec3(1., .81, .68), vec3(.82, .89, .97), daylight()); }
   vec3 skyColor(vec3 ray) {
     float h = max(0., ray.z);
-    vec3 sky = mix(vec3(1., .81, .68), vec3(.53, .69, .92), smoothstep(.02, .28, h));
+    vec3 sky = mix(horizon(), vec3(.53, .69, .92), smoothstep(.02, .28, h));
     sky = mix(sky, vec3(.22, .49, .83), smoothstep(.24, .88, h));
     float d = distance(ray, sun);
-    sky = mix(sky, vec3(1., .82, .57), .74 * exp(-6. * d));
+    vec3 glow = mix(vec3(1., .82, .57), vec3(1., .97, .87), daylight());
+    sky = mix(sky, glow, .74 * exp(-6. * d));
     sky += vec3(.17, .12, .08) * exp(-13. * d);
     return mix(vec3(1., 1., .94), sky, smoothstep(.011, .0125, d));
   }
@@ -117,7 +122,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
     float light = mix(incidence, sqrt(incidence), .5) * visible;
     // Diffuse sky and ground bounce in the shade of the mountains.
     vec3 ambient = mix(vec3(.17, .14, .18), vec3(.69, .68, .82), faceNormal.z * .5 + .5);
-    vec3 direct = vec3(2.86, 1.97, 1.35) * light;
+    vec3 direct = mix(vec3(2.86, 1.97, 1.35), vec3(1.55, 1.46, 1.32), daylight()) * light;
     #ifndef WATER
       // The shadow map omits water. Filter sunlight reaching the bed here.
       if (point.z < 0.) direct *= vec3(.22, .68, .84);
@@ -145,7 +150,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
       rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, .115 + .81 * fresnel);
       rgb += vec3(.85, .57, .29) * visible * exp(-47. * distance(reflected, sun));
     #endif
-    vec3 haze = mix(vec3(.46, .55, .78), vec3(1., .81, .68), smoothstep(180., 520., range));
+    vec3 haze = mix(vec3(.46, .55, .78), horizon(), smoothstep(180., 520., range));
     float fog = min(1., .00049 * range + .77 * smoothstep(155., 570., range));
     gl_FragColor = vec4(mix(rgb, haze, fog), alpha);
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { sun } from './daylight.js'
+import { initialSun } from './daylight.js'
 import { createGaze } from './gaze.js'
 
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
@@ -69,13 +69,15 @@ function character({ name, geometry, matrices, yoga }, material) {
   // Include the longest shadow down to water level, even if the last
   // frame drawn was seated and the lemur itself is outside the view.
   const radius = 4
-  const end = mesh.position.clone().addScaledVector(sun, -(mesh.position.z + radius) / sun.z)
-  const reach = new THREE.Box3().setFromPoints([mesh.position, end]).expandByScalar(radius)
+  const end = new THREE.Vector3()
+  const reach = new THREE.Box3()
   let active = true
-  function cull(eye, frustum) {
-    viewer = eye && localEye.copy(eye).applyMatrix4(local)
+  function cull(eye, frustum, sun) {
+    viewer = localEye.copy(eye).applyMatrix4(local)
+    end.copy(mesh.position).addScaledVector(sun, -(mesh.position.z + radius) / sun.z)
+    reach.makeEmpty().expandByPoint(mesh.position).expandByPoint(end).expandByScalar(radius)
     // Keep nearby reflections moving even just outside the view.
-    active = !frustum || eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsBox(reach)
+    active = eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsBox(reach)
   }
   function weight(values, frame) {
     const i = Math.floor(frame)
@@ -147,14 +149,11 @@ function family(scene, source, material) {
     near.count = 0
     if (far) far.count = 0
     for (const { sphere, matrix } of copies) {
-      let target = near
-      if (frustum) {
-        if (!frustum.intersectsSphere(sphere)) continue
-        const d2 = eye.distanceToSquared(sphere.center)
-        const size = sphere.radius * detail
-        if (d2 > (size * range) ** 2) continue
-        if (far && d2 > (size * 21) ** 2) target = far
-      }
+      if (!frustum.intersectsSphere(sphere)) continue
+      const d2 = eye.distanceToSquared(sphere.center)
+      const size = sphere.radius * detail
+      if (d2 > (size * range) ** 2) continue
+      const target = far && d2 > (size * 21) ** 2 ? far : near
       target.setMatrixAt(target.count++, matrix)
     }
     near.instanceMatrix.needsUpdate = true
@@ -168,20 +167,27 @@ export function populate(scene, meshes, land, water) {
   const fixed = new Map()
   const frustum = new THREE.Frustum()
   const matrix = new THREE.Matrix4()
+  const lastView = new THREE.Matrix4()
+  let lastDetail
   const lake = new THREE.Group()
-  const clouds = new THREE.Group()
-  scene.add(lake, clouds)
+  // Keep full instance transforms for the light, independent of view
+  // culling and tree detail. Both scenes share the same geometry buffers.
+  const landscape = new THREE.Scene()
+  scene.add(lake)
   for (const source of meshes) {
     const { name, geometry, instances, matrices } = source
     if (source.yoga) {
       lemur = character(source, land)
       scene.add(lemur.mesh)
-      cullers.push(lemur.cull)
       continue
     }
     if (instances > 1) {
-      const parent = name.startsWith('Cumulus ') ? clouds : scene
-      cullers.push(family(parent, source, land))
+      if (!name.startsWith('Cumulus ')) {
+        const casters = new THREE.InstancedMesh(geometry, land, instances)
+        casters.instanceMatrix.array.set(matrices)
+        landscape.add(casters)
+      }
+      cullers.push(family(scene, source, land))
       continue
     }
     // Co-located static parts (e.g. the chalet) can share a draw call,
@@ -199,13 +205,19 @@ export function populate(scene, meshes, land, water) {
     mesh.matrix.fromArray(matrices)
     const parent = surface ? lake : scene
     parent.add(mesh)
+    if (!surface) landscape.add(mesh.clone())
   }
-  function update(camera, detail) {
-    if (camera) {
-      camera.updateMatrixWorld()
-      frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  function update(camera, detail, sun = initialSun) {
+    camera.updateMatrixWorld()
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    // During a hover only the reach of the lemur's shadow changes.
+    if (detail !== lastDetail || !lastView.equals(matrix)) {
+      lastDetail = detail
+      lastView.copy(matrix)
+      frustum.setFromProjectionMatrix(matrix)
+      for (const cull of cullers) cull(camera.position, frustum, detail)
     }
-    for (const cull of cullers) cull(camera?.position, camera && frustum, detail)
+    lemur.cull(camera.position, frustum, sun)
   }
-  return { lake, clouds, lemur, update }
+  return { lake, landscape, lemur, update }
 }

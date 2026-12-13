@@ -1,8 +1,9 @@
 import { Flight } from './flight.js'
+import { Sun } from './daylight.js'
 import { loadValley } from './valley.js'
 import { createRenderer } from './renderer.js'
 import { createHud } from './hud.js'
-import { bindControls } from './controls.js'
+import { bindControls, bindSun } from './controls.js'
 
 const status = document.querySelector('#status')
 const stats = document.querySelector('#stats')
@@ -11,6 +12,7 @@ const canvas = document.querySelector('#world')
 async function start() {
   const { grid, meshes } = await loadValley()
   const flight = new Flight(grid)
+  const sun = new Sun()
   const renderer = createRenderer(canvas, meshes)
   const hud = createHud(visit)
   let viewDirty = true
@@ -29,19 +31,19 @@ async function start() {
   function frame(now) {
     requestAnimationFrame(frame)
     if (document.hidden) return
-    // While hovering, reuse the mirror pass and animate the lake at up to 30 FPS.
+    // Hover at up to 30 FPS. Lighting changes don't count as camera motion.
     const moving = viewDirty || flight.keys.size || flight.stick.x || flight.stick.y || flight.velocity.lengthSq()
     if (!moving && now - last < 1000 / 30 - 1) return
     const dt = last ? (now - last) / 1000 : 0
     last = now
+    if (sun.advance(dt)) syncSun()
     renderer.measure(moving ? dt : 0)
     if (moving) {
       flight.advance(Math.min(dt, .08))
-      renderer.updateView(flight)
       hud(flight)
       viewDirty = false
     }
-    renderer.draw(now / 1000)
+    renderer.draw(now / 1000, sun.direction, moving ? flight : null)
     if (!stats.hidden) {
       if (dt) {
         seconds += dt
@@ -53,6 +55,7 @@ async function start() {
       }
     }
   }
+  const syncSun = bindSun(sun)
   bindControls(flight, renderer, redraw, visit)
   window.addEventListener('resize', () => {
     renderer.resize()
