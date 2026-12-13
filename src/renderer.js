@@ -67,7 +67,7 @@ export function createRenderer(canvas, meshes) {
     transparent: true, depthWrite: false,
   })
   const valley = populate(scene, meshes, land, water)
-  const { lemur } = valley
+  const { lemur, falls } = valley
   const updateShadows = sunlight(renderer, valley.landscape, lemur.mesh, uniforms)
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
@@ -160,9 +160,10 @@ export function createRenderer(canvas, meshes) {
       camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
     }
     if (flight || lightChanged) valley.update(camera, levels[level].detail, direction)
+    if (falls.mesh.visible) falls.animate(time)
     // Both passes must see the same light, pose and shadow maps, even in a hover.
     updateShadows(lightChanged, lemur.animate(time, pose))
-    if ((flight || lightChanged) && uniforms.reflections.value) reflect()
+    if ((flight || lightChanged || falls.mesh.visible) && uniforms.reflections.value) reflect()
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
       const phase = time * 2 * Math.PI / period

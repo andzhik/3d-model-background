@@ -1,7 +1,7 @@
 """A timbered mine adit where the west lane runs into the mountain.
 
 Local axes: +X out along the lane, +Y north, +Z up from the tunnel floor.
-Build this last. It cuts the finished watershed, so the sites of the trees
+Cut the finished watershed after planting, so the sites of the trees
 and rocks, which depend on the order of random samples, stay the same.
 """
 from math import atan2, cos, sin, tau

@@ -22,8 +22,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 54)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13297)
+  assert.equal(meshes.length, 56)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13315)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2386)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
@@ -34,7 +34,7 @@ test('the export includes the posed lemur and reuses the original mesh library',
 
 test('changing the view keeps off-screen landscape casters available for the next sun angle', () => {
   const { landscape, update } = populate(new Scene(), meshes)
-  const casters = meshes.filter(m => !m.yoga && !m.waterVertices && !m.name.startsWith('Cumulus '))
+  const casters = meshes.filter(m => !m.yoga && !m.cascade && !m.waterVertices && !m.name.startsWith('Cumulus '))
   const expected = casters.reduce((n, m) => n + m.count * m.instances, 0)
   const camera = new PerspectiveCamera()
   for (const direction of [1, -1]) {
@@ -287,6 +287,73 @@ test('the mine at the end of the west lane has a glowing lantern and lamplit wal
   assert.deepEqual([...emission(lantern)], [208])
   assert.deepEqual([...emission(frame)].sort(), [0, 40])
   assert.ok(emission(meshes.find(m => m.name.startsWith('Watershed'))).has(40))
+})
+
+test('the South Tarn view includes the animated falls, with a looping drop and splash', () => {
+  const { falls, update } = populate(new Scene(), meshes)
+  const flight = new Flight(grid)
+  flight.visit(landmarks.find(place => place.name === 'South Tarn'))
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  camera.position.copy(flight.position)
+  camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+  update(camera, 1)
+  assert.ok(falls.mesh.visible)
+  const { position, normal } = falls.mesh.geometry.attributes
+  const { fps, period } = meshes.find(m => m.cascade).cascade
+  falls.animate(0)
+  const start = position.array.slice()
+  const previous = start.slice()
+  const point = new Vector3()
+  for (let frame = 1; frame <= period; frame++) {
+    falls.animate(frame / fps)
+    let drop = false, splash = false
+    for (let i = 0; i < position.count; i++) {
+      assert.ok(point.fromBufferAttribute(normal, i).lengthSq() > .99)
+      point.fromBufferAttribute(position, i).applyMatrix4(falls.mesh.matrix)
+      assert.ok(minimumAltitude(grid, point.x, point.y) > point.z + .5)
+      const z = previous[3 * i + 2]
+      if (z > 2 && z < 8 && point.z < z - .2) drop = true
+      if (z < .8 && point.z > z + .04) splash = true
+    }
+    assert.ok(drop && splash, `waterfall frame ${frame}`)
+    previous.set(position.array)
+  }
+  assert.deepEqual(position.array, start)
+  falls.animate(70)
+  assert.deepEqual(position.array, start)
+})
+
+test('the camera can skim the tarn and clears the lip, banks and rocks above the falls', () => {
+  const ledge = meshes.find(m => m.name.startsWith('South Tarn |'))
+  const site = new Matrix4().fromArray(ledge.matrices)
+  const lip = new Vector3().setFromMatrixPosition(site)
+  const point = new Vector3()
+  const transform = new Matrix4()
+  for (const m of meshes.filter(m => m === ledge || m.name.startsWith('Granite '))) {
+    for (let i = 0; i < m.instances; i++) {
+      transform.fromArray(m.matrices, i * 16)
+      point.setFromMatrixPosition(transform)
+      if (point.distanceTo(lip) > 25) continue
+      const { position } = m.geometry.attributes
+      for (let j = 0; j < position.count; j++) {
+        point.fromBufferAttribute(position, j).applyMatrix4(transform)
+        assert.ok(minimumAltitude(grid, point.x, point.y) > point.z + .5)
+      }
+    }
+  }
+  const flight = new Flight(grid)
+  const eye = new Vector3(0, -22, 0).applyMatrix4(site)
+  flight.visit({ eye: eye.toArray(), aim: lip.toArray() })
+  assert.ok(flight.position.z < 1.5)
+  flight.keys = new Set(['ShiftLeft', 'KeyW'])
+  const local = site.clone().invert()
+  for (let i = 0; i < 30; i++) {
+    flight.advance(.05)
+    point.copy(flight.position).applyMatrix4(local)
+    if (Math.abs(point.y) < 1) assert.ok(point.z > 10)
+    assert.ok(flight.speed <= 32.001)
+  }
+  assert.ok(point.y > 12 && point.z > 11)
 })
 
 test('pondweed and driftwood are instanced and stay below the lowest trough', () => {

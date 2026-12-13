@@ -268,6 +268,58 @@ def check_shallows(scene,terrain):
     print(f'{len(group.objects)} riverbed objects grounded and below the lowest trough.')
 
 
+def check_waterfall(scene,terrain):
+    jet, = (o for o in scene.objects if o.name.startswith('Waterfall |'))
+    lake, = (o for o in scene.objects if o.name.startswith('Mirror Lake'))
+    site = jet.matrix_world
+    assert site.translation.y < -110
+    # Follow mesh edges from the spring. Detached spray cannot bridge a gap.
+    edges = [[] for v in jet.data.vertices]
+    for edge in jet.data.edges:
+        a,b = edge.vertices
+        edges[a].append(b)
+        edges[b].append(a)
+    todo = [max(jet.data.vertices,key=lambda v:v.co.y).index]
+    sheet = set()
+    while todo:
+        i = todo.pop()
+        if i not in sheet:
+            sheet.add(i)
+            todo.extend(edges[i])
+    faces = [tuple(t.vertices) for t in jet.data.loop_triangles if t.vertices[0] in sheet]
+    deps = bpy.context.evaluated_depsgraph_get()
+    original = scene.frame_current
+    period = len(jet.data.shape_keys.key_blocks)-1
+    assert (scene.frame_end-scene.frame_start)%period==0
+    for frame in range(1,period+2):
+        scene.frame_set(frame)
+        points = [v.co.copy() for v in jet.evaluated_get(deps).data.vertices]
+        surface = BVHTree.FromPolygons(points,faces,all_triangles=True)
+        for a,b in surface.overlap(surface):
+            assert set(faces[a]).intersection(faces[b]), ('Folded waterfall',frame,a,b)
+        foot = [site@points[i] for i in sheet if points[i].z<-.04]
+        assert foot and max(points[i].z for i in sheet)>10
+        for p in foot:
+            assert terrain.ray_cast((*p.xy,350),(0,0,-1))[1].z<-.04
+            assert lake.ray_cast((*p.xy,1),(0,0,-1))[0]
+        if frame==1:
+            start = points
+        else:
+            assert any(2<a.z<8 and b.z<a.z-.2 for a,b in zip(previous,points)), frame
+            assert any(a.z<.8 and b.z>a.z+.045 for a,b in zip(previous,points)), frame
+        previous = points
+    assert max((b-a).length for a,b in zip(start,points))<.001
+    # Sightlines from above the pool and from just above the lake.
+    views = [((0,y,24),(0,y,0)) for y in (13,1)]
+    views += [((0,-24,1.3),(0,y,z)) for y,z in ((-4,.2),(-3,5),(-1,9))]
+    for eye,aim in views:
+        a,b = site@Vector(eye),site@Vector(aim)
+        assert scene.ray_cast(deps,a,(b-a).normalized())[4]==jet, aim
+    scene.frame_set(original)
+    print(f'Waterfall visible from above and water level. Continuous sheet, falling streaks '
+          f'and splash checked over {period} frames.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -309,6 +361,7 @@ def check(scene):
     objects = [o for o in scene.objects if o.type=='MESH' and o.data.polygons]
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
+    check_waterfall(scene,terrain)
     check_mine(scene,terrain,objects)
     uses = Counter(o.data for o in objects)
     for mesh in uses:

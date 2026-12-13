@@ -17,6 +17,7 @@ from valley.gaze import tracking
 from valley.lemur import lemur
 from valley.shallows import shallows
 from valley.mine import mine
+from valley.waterfall import waterfall
 
 
 def workspace(scene):
@@ -60,6 +61,7 @@ def build():
     skin = lemur(scene,mats['land'])
     shallows(scene,basin,mats['land'],rocks)
     mine(scene,basin,mats,rocks)
+    waterfall(scene,mats,rocks)
     cameras(scene)
     tracking(scene,skin)
     bpy.context.view_layer.update()

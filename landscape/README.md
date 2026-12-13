@@ -52,6 +52,19 @@ Choose a camera under **Scene Properties → Camera**.
 Trees, rocks and clouds use linked mesh data. Edit a mesh in Edit Mode to
 change its whole family. To change a single copy, make its mesh single-user first.
 
+### South Tarn falls
+
+In **14 | South Tarn falls**, select **Waterfall | spring, cascade & spray**
+and press **Numpad .** in the 3D viewport to frame it. Orbit to the southeast
+and press **Space** to watch the water fall 9.5 m into the tarn. The lip is
+at `(-45, -126, 9.5)`. The Flight camera stays on its route north of here.
+
+[`waterfall.py`](model/valley/waterfall.py) builds the granite shelf and
+stream from the same cross sections. The stream bends over the lip in one
+continuous mesh that reaches below the lowest wave. The sheet, white streaks,
+spray and spreading foam use 42 frames of absolute shape keys. The web
+export stores those frames and includes their motion in the clearance grid.
+
 ### Inspect the lemur
 
 ![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
@@ -122,6 +135,9 @@ sphere for the moving lemur. It also checks
 the water tint, facet sizes, transparency and looping vertical motion. It
 checks that the underwater objects sit on the bed below the lowest wave
 and that the river, lake and tarn each contain all three kinds of detail. It
+checks the waterfall for folds and contact with the tarn throughout the
+loop, measures downward flow and splash, and checks sightlines from
+above and at water level. It
 casts rays through the mine to check the opening, the floor and the view of
 the lantern from the edge of the flying area.
 The last command renders the pose lineup and the three detail views without
@@ -139,7 +155,7 @@ in `homestead.py`, the mine in `mine.py`, the linked models and placement in `na
 camera waypoints in `flight.py`.
 
 The west lane ends at a timbered mine in the **13 | West adit** collection.
-[`mine.py`](model/valley/mine.py) runs last and cuts the tunnel out of the
+[`mine.py`](model/valley/mine.py) cuts the tunnel out of the
 finished terrain, which leaves every tree and rock elsewhere in place. The
 lamplight and the darkness further in are baked into the face colors, so
 Cycles and the browser need no extra light.

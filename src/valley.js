@@ -39,30 +39,63 @@ export function unpack(buffer) {
     mesh.geometry = geometry(mesh.count, mesh.waterVertices)
     if (mesh.distant) mesh.low = geometry(mesh.distant)
     mesh.matrices = read(Float32Array, mesh.instances * 16)
-    if (mesh.yoga) {
-      const { vertices, period, step } = mesh.yoga
-      mesh.yoga.indices = read(Uint32Array, 3 * mesh.count)
-      mesh.yoga.samples = read(Int16Array, 9 * vertices * period / step)
+    const motion = mesh.yoga ?? mesh.cascade
+    if (motion) {
+      const { vertices, period, step } = motion
+      const samples = mesh.yoga ? 3 * period / step : period
+      motion.indices = read(Uint32Array, 3 * mesh.count)
+      motion.samples = read(Int16Array, 3 * vertices * samples)
     }
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected valley data size')
   return { grid, meshes }
 }
 
-// Sample the Blender rig between keys, then layer breathing, blinking and
-// gaze over that pose. Reuse the same flat-shaded buffers on every draw.
-function character({ name, geometry, matrices, yoga }, material) {
+// Expand shared animated points back into flat-shaded triangle buffers.
+function movingMesh({ name, geometry, matrices }, { indices, vertices }, material) {
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = name
   mesh.applyMatrix4(new THREE.Matrix4().fromArray(matrices))
   mesh.matrixAutoUpdate = false
-  const { vertices, period, step, fps, poses, scale, indices, samples } = yoga
   const { position, normal } = geometry.attributes
   position.setUsage(THREE.DynamicDrawUsage)
   normal.setUsage(THREE.DynamicDrawUsage)
-  const width = vertices * 3
-  const points = new Float32Array(width)
-  const track = createGaze(yoga.gaze)
+  const points = new Float32Array(vertices * 3)
+  function apply() {
+    for (let i = 0; i < indices.length; i++) {
+      const j = indices[i] * 3
+      position.setXYZ(i, points[j], points[j + 1], points[j + 2])
+    }
+    position.needsUpdate = true
+    geometry.computeVertexNormals()
+    geometry.computeBoundingSphere()
+  }
+  return { mesh, points, apply }
+}
+
+function waterfall(source, material) {
+  const { mesh, points, apply } = movingMesh(source, source.cascade, material)
+  const { period, fps, scale, samples } = source.cascade
+  function animate(seconds) {
+    const frame = seconds * fps % period
+    const start = Math.floor(frame) * points.length
+    const next = (start + points.length) % samples.length
+    const mix = frame - Math.floor(frame)
+    for (let i = 0; i < points.length; i++) {
+      points[i] = THREE.MathUtils.lerp(samples[start + i], samples[next + i], mix) / scale
+    }
+    apply()
+  }
+  return { mesh, animate }
+}
+
+// Sample the Blender rig between keys, then layer breathing, blinking and
+// gaze over that pose. Reuse the same flat-shaded buffers on every draw.
+function character(source, material) {
+  const { mesh, points, apply } = movingMesh(source, source.yoga, material)
+  const { period, step, fps, poses, scale, samples } = source.yoga
+  const width = points.length
+  const track = createGaze(source.yoga.gaze)
   const local = mesh.matrix.clone().invert()
   const localEye = new THREE.Vector3()
   let viewer
@@ -89,8 +122,8 @@ function character({ name, geometry, matrices, yoga }, material) {
   function animate(seconds, pose) {
     if (!active) return false
     const time = seconds * fps % period
-    const inhale = weight(yoga.inhale, time)
-    const blink = weight(yoga.blink, time)
+    const inhale = weight(source.yoga.inhale, time)
+    const blink = weight(source.yoga.blink, time)
     const frame = (poses[pose] ?? time) / step
     const mix = frame - Math.floor(frame)
     const start = Math.floor(frame) * width * 3
@@ -102,13 +135,7 @@ function character({ name, geometry, matrices, yoga }, material) {
       points[i] = THREE.MathUtils.lerp(from, to, mix) / scale
     }
     track(points, viewer, seconds, frame, blink)
-    for (let i = 0; i < indices.length; i++) {
-      const j = indices[i] * 3
-      position.setXYZ(i, points[j], points[j + 1], points[j + 2])
-    }
-    position.needsUpdate = true
-    geometry.computeVertexNormals()
-    geometry.computeBoundingSphere()
+    apply()
     return true
   }
   return { mesh, cull, animate, poses: Object.keys(poses) }
@@ -165,7 +192,7 @@ function family(scene, source, material) {
 }
 
 export function populate(scene, meshes, land, water) {
-  let lemur
+  let lemur, falls
   const cullers = []
   const fixed = new Map()
   const frustum = new THREE.Frustum()
@@ -182,6 +209,11 @@ export function populate(scene, meshes, land, water) {
     if (source.yoga) {
       lemur = character(source, land)
       scene.add(lemur.mesh)
+      continue
+    }
+    if (source.cascade) {
+      falls = waterfall(source, land)
+      scene.add(falls.mesh)
       continue
     }
     if (instances > 1) {
@@ -221,6 +253,10 @@ export function populate(scene, meshes, land, water) {
       for (const cull of cullers) cull(camera.position, frustum, detail)
     }
     lemur.cull(camera.position, frustum, sun)
+    if (falls) {
+      falls.mesh.updateMatrixWorld()
+      falls.mesh.visible = frustum.intersectsObject(falls.mesh)
+    }
   }
-  return { lake, landscape, lemur, update }
+  return { lake, landscape, lemur, falls, update }
 }

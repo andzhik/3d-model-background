@@ -17,7 +17,8 @@ from valley.gaze import GAZE
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
 WAVES = json.loads((Path(__file__).parent / 'valley' / 'water.json').read_text())['waves']
 TREES = ('Fir ', 'Aspen ', 'Maple ')
-EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88, 'Lamplight | mine': .5}
+EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88,
+            'Lamplight | mine': .5, 'Whitewater': .36}
 
 
 def triangles(mesh, output, water=False):
@@ -87,6 +88,30 @@ def gaze(skin):
     return dict(**GAZE,head=head,eyes=eyes,frames=[])
 
 
+def packed_motion(mesh, samples, scale):
+    """Store each moving vertex once per frame, shared by its flat-shaded faces."""
+    assert np.abs(samples).max()*scale < 32767
+    triangles = np.empty((len(mesh.loop_triangles), 3), np.int32)
+    mesh.loop_triangles.foreach_get('vertices', triangles.ravel())
+    output = triangles.tobytes() + np.rint(samples*scale).astype('<i2').tobytes()
+    assert len(output) % 4 == 0
+    return output
+
+
+def cascade(obj):
+    mesh = obj.data
+    # Absolute keys at the scene frame rate. The final key repeats the basis.
+    keys = mesh.shape_keys.key_blocks
+    period, count, scale = len(keys)-1, len(mesh.vertices), 1024
+    samples = np.empty((period, count, 3), np.float32)
+    for i, points in enumerate(samples):
+        keys[i].data.foreach_get('co', points.ravel())
+    matrix = np.array(obj.matrix_world)
+    bounds = samples.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+    info = dict(fps=bpy.context.scene.render.fps, period=period, vertices=count, scale=scale)
+    return info, packed_motion(mesh, samples, scale), bounds
+
+
 def yoga(skin):
     """Sample Blender's volume-preserving skin once per rig key. Keep the
     two shape-key offsets separate so they still play during held poses."""
@@ -122,11 +147,7 @@ def yoga(skin):
     inhale.value = blink.value = 0
     scene.frame_set(1)
     samples = np.array(samples)
-    assert np.abs(samples).max()*scale < 32767
-    triangles = np.empty((len(skin.data.loop_triangles), 3), np.int32)
-    skin.data.loop_triangles.foreach_get('vertices', triangles.ravel())
-    output = triangles.tobytes() + np.rint(samples*scale).astype('<i2').tobytes()
-    assert len(output) % 4 == 0
+    output = packed_motion(skin.data, samples, scale)
     # Include the full reach of the stretches when building the clearance grid.
     bounds = np.vstack([samples[::3], samples[::3]+samples[1::3]]).reshape(-1, 3)
     bounds += np.array(skin.matrix_world.translation)
@@ -179,6 +200,8 @@ def export():
         raise RuntimeError('Run in a separate background Blender process.')
     skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
     info, samples, bounds = yoga(skin)
+    jet, = (obj for obj in bpy.context.scene.objects if obj.name.startswith('Waterfall |'))
+    flow, falling, spray = cascade(jet)
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:
@@ -188,7 +211,7 @@ def export():
             groups[obj.data].append(obj)
 
     data, meshes = bytearray(), []
-    grid = clearance(groups, data, bounds)
+    grid = clearance(groups, data, np.vstack([bounds, spray]))
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
         count = triangles(mesh, data, water)
@@ -201,6 +224,9 @@ def export():
         if mesh.name == skin.data.name:
             meshes[-1]['yoga'] = info
             data.extend(samples)
+        if mesh == jet.data:
+            meshes[-1]['cascade'] = flow
+            data.extend(falling)
     header = json.dumps(dict(grid=grid, meshes=meshes), separators=(',', ':')).encode()
     # Align the float arrays following the uint16 height grid.
     header += b' ' * (-(len(header) + grid['size']**2 * 2) % 4)
