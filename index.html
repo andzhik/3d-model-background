@@ -38,7 +38,7 @@
       <symbol id="pointer" viewBox="0 0 24 24"><path d="m12 1 9 21-9-4-9 4Z"/></symbol>
     </svg>
 
-    <canvas id="world" aria-label="Three-dimensional Alpenglow valley. Use WASD to fly and drag to look around."></canvas>
+    <canvas id="world" aria-label="Alpenglow valley. Move the mouse to look and use WASD to fly. Press Esc for menus and click the landscape to resume. On touch screens, drag to look."></canvas>
     <div id="shade"></div>
     <header>
       <div class="brand"><img src="/mark.svg" alt="">Alpenglow</div>
@@ -96,10 +96,11 @@
       </button>
       <div class="hints">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Fly</span>
-        <span><svg><use href="#mouse"/></svg> Drag to look</span>
+        <span id="look-hint"><svg><use href="#mouse"/></svg><span>Click to lock</span></span>
+        <span class="menu-hint"><kbd>Esc</kbd> Menus</span>
         <span><kbd>Shift</kbd> Boost</span>
       </div>
-      <label id="yoga" hidden>Lemur
+      <label id="yoga" hidden><kbd aria-hidden="true">Esc</kbd>Lemur
         <select id="pose" aria-label="Lemur pose">
           <option value="">Yoga flow</option>
         </select>
@@ -126,17 +127,19 @@
       <div class="shortcuts">
         <div>Fly forward / backward<span><kbd>W</kbd><kbd>S</kbd></span></div>
         <div>Strafe left / right<span><kbd>A</kbd><kbd>D</kbd></span></div>
-        <div>Look around<span><svg><use href="#mouse"/></svg> Drag</span></div>
-        <div>Ascend / descend<span><kbd>E</kbd><kbd>Q</kbd></span></div>
+        <div>Look around<span><svg><use href="#mouse"/></svg> Move mouse</span></div>
+        <div>Stop and use menus<span><kbd>Esc</kbd></span></div>
+        <div>Resume flight<span><svg><use href="#mouse"/></svg> Click landscape</span></div>
+        <div>Ascend / descend<span><kbd>Space</kbd> or <kbd>E</kbd> / <kbd>Q</kbd></span></div>
         <div>Boost<span><kbd>Shift</kbd></span></div>
         <div>Pause / resume sun<span><kbd>P</kbd></span></div>
-        <div>Stop moving<span><kbd>Esc</kbd></span></div>
         <div>Valley map<span><kbd>M</kbd></span></div>
         <div>Return to start<span><kbd>R</kbd></span></div>
         <div>Toggle fullscreen<span><kbd>F</kbd></span></div>
         <div>Flight controls<span><kbd>H</kbd></span></div>
       </div>
-      <p>Point the camera up or down to climb or dive as you fly. The camera automatically clears the ground and treetops.</p>
+      <p>Click the landscape to turn past the edges of the window. On touch screens, drag to look around.</p>
+      <p>Point up or down to climb or dive. The camera automatically clears the ground and treetops.</p>
     </dialog>
 
     <dialog id="preferences" aria-labelledby="prefs-title">

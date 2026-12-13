@@ -27,8 +27,8 @@ button { border: 0; background: none; padding: 0; -webkit-tap-highlight-color: t
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px }
 svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 #world, #shade { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none }
-#world { cursor: grab }
-#world:active { cursor: grabbing }
+.looking #world { cursor: none }
+.looking nav button, .looking #location, .looking #yoga { pointer-events: none }
 #shade {
   pointer-events: none;
   background: linear-gradient(to bottom, #0b172b57, transparent 18%, transparent 68%, #08131b3d 82%, #071019b8);
@@ -96,7 +96,7 @@ nav { display: flex; gap: 10px }
 @keyframes spin { to { transform: rotate(1turn) } }
 #limit { top: 23%; font-size: 14px }
 #stats { inset: 87px var(--pad) auto auto; transform: none; font: 13px monospace }
-body:not(.flying) #reticle { display: none }
+body:not(.flying, .looking) #reticle { display: none }
 #reticle {
   position: absolute;
   left: 50%;
@@ -195,13 +195,14 @@ kbd + kbd { margin-left: -5px }
   font-size: 14px;
 }
 #yoga select { border-radius: 20px; padding: 7px 12px; background: #172b35cb }
+body:not(.looking) #yoga kbd, body:not(.looking) .menu-hint { display: none }
 .mobile #yoga { bottom: calc(var(--bottom) + 62px) }
-@media (max-width: 540px) {
+@media (max-width: 690px) {
   #yoga, .mobile #yoga { bottom: calc(var(--bottom) + 112px); left: auto; right: var(--pad); transform: none }
   #yoga { gap: 5px; padding-left: 11px }
   #yoga select { padding-inline: 6px }
 }
-.flying .hints, .mobile .hints { display: none }
+.flying:not(.looking) .hints, .mobile .hints { display: none }
 .flying #shade { opacity: .72 }
 .instruments {
   position: absolute;
@@ -237,7 +238,7 @@ h2 { margin: 0; font-size: 23px; letter-spacing: -.04em }
 .close { width: 34px; height: 34px; background: #fff1 }
 .close svg { width: 18px }
 dialog p, #sun-panel p { font-size: 13px; color: #d3dde1; margin: 20px 0 0; line-height: 1.65 }
-.shortcuts div { min-height: 40px; font-size: 14px }
+.shortcuts div { min-height: clamp(32px, 4.5dvh, 40px); font-size: 14px }
 .shortcuts span { display: flex; align-items: center; gap: 10px; font-size: 13px }
 .shortcuts div + div, dialog label + label { border-top: 1px solid #ffffff1f }
 dialog label { min-height: 60px; font-size: 14px; gap: 10px }
@@ -319,6 +320,7 @@ body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
 }
 @media (max-width: 855px) {
   .place { display: none }
+  .hints { left: 45% }
   .brand { font-size: 22px; gap: 7px }
   .brand img { width: 34px }
   nav { gap: 6px }
@@ -333,11 +335,20 @@ body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
   #sun-panel { top: calc(max(16px, env(safe-area-inset-top)) + 106px) }
   .instruments { font-size: 12px }
   .instruments strong { font-size: 23px }
-  .hints { bottom: calc(var(--bottom) + 104px); gap: 12px }
+  .hints { left: 50%; bottom: calc(var(--bottom) + 104px); gap: 12px }
   #atlas { padding: 15px }
   #map { aspect-ratio: 1; background: #17282c }
   #map img { width: 133.333%; margin-left: -16.6667% }
   #map button { height: 29px; padding: 0 7px; font-size: 11px }
+}
+@media (min-width: 691px) and (max-width: 1040px), (max-width: 500px) {
+  .hints > span:last-child { display: none }
+}
+@media (max-width: 400px) {
+  .looking .hints > span:first-child { display: none }
+  .shortcuts div { font-size: 13px }
+  .shortcuts span { gap: 6px }
+  #guide { padding-inline: 18px }
 }
 .mobile #location { bottom: calc(var(--bottom) + 130px) }
 .mobile .instruments { bottom: calc(var(--bottom) + 23px); right: 50%; transform: translate(50%, 50%) }

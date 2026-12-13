@@ -76,10 +76,51 @@ export function bindControls(flight, renderer, redraw, visit) {
   const canvas = find('#world')
   const body = document.body.classList
   const fullscreen = find('#fullscreen')
+  const pose = find('#pose')
+  const sunPanel = find('#sun-panel')
+  const hint = find('#look-hint')
   const mobile = matchMedia('(pointer: coarse)').matches
   let drag = null
+  // Mouse look starts immediately. Only a user gesture can lock the pointer
+  // for continuous turns beyond the edges of the window.
+  let mouseLook = !mobile
+  let lockPending = false
 
-  function stop() {
+  function syncMouse() {
+    body.toggle('looking', mouseLook)
+    hint.hidden = mouseLook && (!canvas.requestPointerLock || document.pointerLockElement === canvas)
+    hint.querySelector('span').textContent = mouseLook ? 'Click to lock' : 'Click to fly'
+  }
+  function lockMouse() {
+    if (!canvas.requestPointerLock || lockPending || document.pointerLockElement === canvas) return
+    lockPending = true
+    try {
+      canvas.requestPointerLock()?.catch(lockFailed)
+    } catch {
+      lockFailed()
+    }
+  }
+  function lockFailed() {
+    // Keep using ordinary mouse movement and allow another click to retry.
+    lockPending = false
+  }
+  document.addEventListener('pointerlockerror', lockFailed)
+  document.addEventListener('pointerlockchange', () => {
+    lockPending = false
+    if (document.pointerLockElement === canvas) {
+      if (!mouseLook) document.exitPointerLock() // A request finished after we left.
+      else syncMouse()
+    } else if (mouseLook) {
+      // The browser can consume Escape without sending a keydown.
+      leaveFlight()
+    }
+  })
+  syncMouse()
+
+  function leaveFlight() {
+    mouseLook = false
+    syncMouse()
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
     drag = null
     flight.stop()
     body.remove('flying')
@@ -93,9 +134,21 @@ export function bindControls(flight, renderer, redraw, visit) {
 
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return
+    if (event.pointerType === 'mouse') {
+      if (sunPanel.matches(':popover-open')) sunPanel.hidePopover()
+      mouseLook = true
+      syncMouse()
+      lockMouse()
+      return
+    }
     canvas.setPointerCapture(event.pointerId)
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
     body.add('flying')
+  })
+  canvas.addEventListener('mousemove', event => {
+    if (!mouseLook) return
+    flight.look(event.movementX, event.movementY)
+    redraw()
   })
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
@@ -112,14 +165,14 @@ export function bindControls(flight, renderer, redraw, visit) {
     drag = null
     if (!flight.keys.size) body.remove('flying')
   })
-  window.addEventListener('blur', stop)
+  window.addEventListener('blur', leaveFlight)
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stop()
+    if (document.hidden) leaveFlight()
     else redraw()
   })
 
   function openPanel(id) {
-    stop()
+    leaveFlight()
     find('#' + id).showModal()
   }
   for (const button of document.querySelectorAll('[data-dialog]')) {
@@ -142,7 +195,10 @@ export function bindControls(flight, renderer, redraw, visit) {
     renderer.quality(event.target.value)
     redraw()
   })
-  const pose = find('#pose')
+  sunPanel.addEventListener('toggle', () => {
+    if (sunPanel.matches(':popover-open')) leaveFlight()
+  })
+  pose.addEventListener('focus', leaveFlight)
   for (const name of renderer.poses) pose.add(new Option(name, name))
   pose.addEventListener('change', () => {
     renderer.selectPose(pose.value)
@@ -175,6 +231,7 @@ export function bindControls(flight, renderer, redraw, visit) {
 
   document.addEventListener('keydown', event => {
     const code = event.code
+    if (code === 'Escape') return leaveFlight()
     if (event.altKey || event.metaKey || event.ctrlKey) return
     const dialog = find('dialog[open]')
     if (dialog) {
@@ -182,16 +239,16 @@ export function bindControls(flight, renderer, redraw, visit) {
           code === 'KeyH' && dialog.id === 'guide')) dialog.close()
       return
     }
-    if (event.target instanceof HTMLSelectElement ||
-        code === 'Space' && event.target instanceof HTMLButtonElement) return
+    if (event.target instanceof HTMLSelectElement) return
     if (movement.has(code)) {
+      if (!mouseLook || event.target instanceof HTMLButtonElement) return
       event.preventDefault()
       if (event.repeat) return
+      if (!code.startsWith('Shift')) lockMouse()
       flight.keys.add(code)
       body.add('flying')
       redraw()
     } else if (!event.repeat) {
-      if (code === 'Escape' && !find('#sun-panel').matches(':popover-open')) stop()
       if (code === 'KeyH') openPanel('guide')
       if (code === 'KeyM') openPanel('atlas')
       if (code === 'KeyP') find('#sun-toggle').click()

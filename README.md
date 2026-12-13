@@ -10,20 +10,31 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite in a WebGL 2 browser. You can fly as soon
-as the valley loads. Use **WASD** to move and drag the landscape to look
-around. On a touch screen, drag to look and use the joystick and altitude
-arrows to fly.
+Open the local URL printed by Vite in a WebGL 2 browser. As soon as the
+valley loads, move the mouse to look around and use **WASD** to fly.
+Your first movement key or landscape click locks the pointer so you can
+keep turning past the edges of the window. If the browser blocks pointer
+lock, you can still look within the window and click to retry.
+
+Press **Esc** to stop and use the map, Lemur menu, sun controls or Settings.
+Opening the map with **M**, showing the controls with **H** or switching
+windows also frees the cursor. **Click the landscape** to resume looking
+and flying. Closing a menu leaves the cursor free.
+
+On a touch screen, drag to look and use the joystick and altitude arrows
+to fly.
 
 | Input | Action |
 | --- | --- |
-| Drag | Look around |
+| Move mouse | Look around |
+| Esc | Stop flying and free the cursor, or close an open panel |
+| Click landscape | Resume mouse look and flight |
 | W / S | Fly forward / backward in the direction you look |
 | A / D | Strafe left / right |
-| E / Q | Ascend / descend |
+| Space or E | Ascend |
+| Q | Descend |
 | Shift | Boost from 11 to 32 m/s |
 | P | Pause or resume the sun |
-| Esc | Stop moving or close an open panel |
 | M | Open the map and jump to a landmark, including Lotus Point |
 | R | Return to Juniper Crossing |
 | H / F | Show controls / toggle fullscreen |
@@ -72,12 +83,14 @@ map updates only when that direction changes. With the sun paused, the
 renderer also reuses the reflection until the view changes.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
-movement, clearance, flight limits and rendering budgets. The tests also
-check both sun paths, pause and replay, shadow coverage at the horizon and
-zenith, and a visible shadow that keeps moving when the lemur leaves the view.
+mouse look, menus, movement, clearance, flight limits and rendering budgets.
+The tests also check both sun paths, pause and replay, shadow coverage at
+the horizon and zenith, and a visible shadow that keeps moving when the
+lemur leaves the view.
 Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
-Settings, press **R** and hold **Shift + W** through the woods to the boundary.
+Settings, close it and click the landscape. Press **R** and hold **Shift + W**
+through the woods to the boundary.
 
 The [scene guide](landscape/README.md#export-for-threejs) covers regenerating
 the web asset after Blender changes.
