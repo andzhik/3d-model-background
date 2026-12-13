@@ -47,16 +47,23 @@ the frame rate and choose a graphics preset. **Auto** reduces resolution,
 tree detail and reflections when sustained flight drops below 45 FPS.
 **Performance** keeps those costs low. **High** prioritizes detail.
 
-Select the **sun icon** beside Settings to change the light while flying.
-**Direction** runs clockwise from north (0°) through east (90°), south
-(180°) and west (270°). **Elevation** ranges from 2° to 80° above the
-horizon. Moving either slider holds the sun in place. Use **Resume**
-or press **P** to continue from that position. The pause badge on the
-sun icon means the light is held. Flight, waves and yoga continue.
+Select the **sun icon** beside Settings and choose a **Path**. Each full
+pass takes eight minutes.
 
-The sun starts at the Blender scene's low angle. A full rise and fall
-takes eight minutes and covers half the compass. At dusk the sun stops
-at 2°. Resume to start another rise from the same bearing.
+- **Clockwise** is the default. It starts at the Blender scene's low angle
+  and covers half the compass over a full rise and fall. **Direction** runs
+  from north (0°) through east (90°), south (180°) and west (270°).
+  **Elevation** ranges from 2° to 80°. At dusk the sun stops at 2°.
+  Resume to start another rise from the same bearing.
+- **South to north** starts on the southern horizon (0°), passes directly
+  overhead at four minutes (90°) and stops on the northern horizon (0°).
+  Drag the slider to preview any point along the arc. At the end, select
+  **Replay** or press **P** to start again in the south. The mountains can
+  hide the sun near either horizon.
+
+Moving a slider pauses the sun. Select **Resume** or press **P** to
+continue from that position. The pause badge on the sun icon means the
+light is held. Flight, waves and yoga continue.
 
 While hovering, the lake keeps rippling at up to 30 FPS. The sky, shadows
 and water reflections follow the same sun direction. The landscape shadow
@@ -65,8 +72,8 @@ renderer also reuses the reflection until the view changes.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
 movement, clearance, flight limits and rendering budgets. The tests also
-check sun placement, pause and resume, dusk, shadow coverage at different
-angles and a visible shadow that keeps moving when the lemur leaves the view.
+check both sun paths, pause and replay, shadow coverage at the horizon and
+zenith, and a visible shadow that keeps moving when the lemur leaves the view.
 Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
 Settings, press **R** and hold **Shift + W** through the woods to the boundary.

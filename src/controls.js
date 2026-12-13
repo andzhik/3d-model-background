@@ -8,30 +8,56 @@ export function bindSun(sun) {
   const tool = find('#sun-tool')
   const panel = find('#sun-panel')
   const toggle = find('#sun-toggle')
+  const path = find('#sun-path')
+  const arc = find('#sun-arc')
+  const arcAngle = find('#arc-angle')
   const azimuth = find('#azimuth')
   const elevation = find('#elevation')
   const bearing = find('#bearing')
-  const angle = find('#angle')
-  let paused
+  const elevationAngle = find('#angle')
+  let action
   function sync() {
-    if (paused !== sun.paused) {
-      paused = sun.paused
-      tool.classList.toggle('paused', paused)
-      tool.title = paused ? 'Sun paused (P to resume)' : 'Sun controls (P to pause)'
-      toggle.querySelector('span').textContent = paused ? 'Resume' : 'Pause'
-      toggle.querySelector('use').setAttribute('href', paused ? '#play' : '#pause')
+    const northbound = sun.path === 'south-north'
+    const replay = northbound && sun.phase === 180
+    const next = replay ? 'Replay' : sun.paused ? 'Resume' : 'Pause'
+    if (action !== next) {
+      action = next
+      tool.classList.toggle('paused', sun.paused)
+      tool.title = sun.paused ? `Sun paused (P to ${action.toLowerCase()})` : 'Sun controls (P to pause)'
+      toggle.title = `${action} the sun (P)`
+      toggle.querySelector('span').textContent = action
+      toggle.querySelector('use').setAttribute('href', sun.paused ? '#play' : '#pause')
     }
     if (!panel.matches(':popover-open')) return
+    if (northbound) {
+      arc.valueAsNumber = sun.phase
+      const angle = Math.round(sun.elevation * 10) / 10
+      const side = angle === 90 ? 'Zenith' : sun.azimuth === 180 ? 'South' : 'North'
+      arcAngle.textContent = `${angle}° · ${side}`
+      arc.setAttribute('aria-valuetext', angle === 90 ? '90° overhead' : `${angle}° above the horizon, ${side}`)
+      return
+    }
     azimuth.valueAsNumber = sun.azimuth
     elevation.valueAsNumber = sun.elevation
     bearing.textContent = azimuth.value + '°'
-    angle.textContent = elevation.value + '°'
+    elevationAngle.textContent = elevation.value + '°'
     azimuth.setAttribute('aria-valuetext', bearing.textContent + ' clockwise from north')
-    elevation.setAttribute('aria-valuetext', angle.textContent + ' above the horizon')
+    elevation.setAttribute('aria-valuetext', elevationAngle.textContent + ' above the horizon')
   }
   panel.addEventListener('toggle', sync)
   toggle.addEventListener('click', () => {
     sun.toggle()
+    sync()
+  })
+  path.addEventListener('change', () => {
+    sun.setPath(path.value)
+    find('#clockwise-controls').hidden = sun.path !== 'clockwise'
+    find('#northbound-controls').hidden = sun.path !== 'south-north'
+    path.blur()
+    sync()
+  })
+  arc.addEventListener('input', () => {
+    sun.seek(arc.valueAsNumber)
     sync()
   })
   azimuth.addEventListener('input', () => {

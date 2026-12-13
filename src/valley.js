@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { initialSun } from './daylight.js'
+import { initialSun, shadowRange } from './daylight.js'
 import { createGaze } from './gaze.js'
 
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
@@ -74,7 +74,10 @@ function character({ name, geometry, matrices, yoga }, material) {
   let active = true
   function cull(eye, frustum, sun) {
     viewer = localEye.copy(eye).applyMatrix4(local)
-    end.copy(mesh.position).addScaledVector(sun, -(mesh.position.z + radius) / sun.z)
+    // Horizontal rays reach the end of the shadow map before water level.
+    const height = mesh.position.z + radius
+    const distance = sun.z * shadowRange > height ? height / sun.z : shadowRange
+    end.copy(mesh.position).addScaledVector(sun, -distance)
     reach.makeEmpty().expandByPoint(mesh.position).expandByPoint(end).expandByScalar(radius)
     // Keep nearby reflections moving even just outside the view.
     active = eye.distanceToSquared(mesh.position) < 55 ** 2 || frustum.intersectsBox(reach)

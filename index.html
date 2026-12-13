@@ -53,16 +53,30 @@
     <section id="sun-panel" popover aria-labelledby="sun-title">
       <div>
         <h2 id="sun-title">Sun</h2>
-        <button id="sun-toggle" title="Pause or resume the sun (P)" aria-keyshortcuts="P">
+        <button id="sun-toggle" aria-keyshortcuts="P">
           <svg aria-hidden="true"><use href="#pause"/></svg><span>Pause</span>
         </button>
       </div>
-      <label for="azimuth">Direction <span id="bearing" aria-hidden="true"></span></label>
-      <input type="range" id="azimuth" min="0" max="360" step=".1">
-      <div class="cardinals" aria-hidden="true"><span>N</span><span>E</span><span>S</span><span>W</span><span>N</span></div>
-      <label for="elevation">Elevation <span id="angle" aria-hidden="true"></span></label>
-      <input type="range" id="elevation" min="2" max="80" step=".1">
-      <p>Move either slider to hold the sun in place.</p>
+      <label>Path
+        <select id="sun-path">
+          <option value="clockwise">Clockwise</option>
+          <option value="south-north">South to north</option>
+        </select>
+      </label>
+      <div id="clockwise-controls">
+        <label for="azimuth">Direction <span id="bearing" aria-hidden="true"></span></label>
+        <input type="range" id="azimuth" min="0" max="360" step=".1">
+        <div class="cardinals" aria-hidden="true"><span>N</span><span>E</span><span>S</span><span>W</span><span>N</span></div>
+        <label for="elevation">Elevation <span id="angle" aria-hidden="true"></span></label>
+        <input type="range" id="elevation" min="2" max="80" step=".1">
+        <p>Move either slider to hold the sun in place.</p>
+      </div>
+      <div id="northbound-controls" hidden>
+        <label for="sun-arc">Elevation <span id="arc-angle" aria-hidden="true"></span></label>
+        <input type="range" id="sun-arc" min="0" max="180" step=".1">
+        <div class="cardinals" aria-hidden="true"><span>South</span><span>Zenith</span><span>North</span></div>
+        <p>Drag to pause anywhere on the 8-minute arc.</p>
+      </div>
     </section>
     <div id="status" role="status"><span class="spinner"></span>Loading valley…</div>
     <main class="hud">

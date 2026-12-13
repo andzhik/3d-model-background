@@ -49,6 +49,61 @@ test('the arc wraps north, sets once and holds at dusk until resumed', () => {
   assert.ok(sun.elevation > 2 && sun.direction.angleTo(dusk) < .005)
 })
 
+test('the south-to-north path crosses the zenith halfway between the two horizons', () => {
+  const sun = new Sun()
+  sun.setPath('south-north')
+  assert.deepEqual(sun.direction.toArray(), [0, -1, 0])
+  assert.equal(sun.azimuth, 180)
+  assert.equal(sun.elevation, 0)
+  sun.advance(120)
+  assert.ok(sun.direction.distanceTo(new Vector3(0, -Math.SQRT1_2, Math.SQRT1_2)) < 1e-12)
+  sun.advance(120)
+  assert.deepEqual(sun.direction.toArray(), [0, 0, 1])
+  assert.equal(sun.elevation, 90)
+  sun.advance(120)
+  assert.ok(sun.direction.distanceTo(new Vector3(0, Math.SQRT1_2, Math.SQRT1_2)) < 1e-12)
+  sun.advance(120)
+  assert.deepEqual(sun.direction.toArray(), [0, 1, 0])
+  assert.equal(sun.azimuth, 0)
+  assert.equal(sun.elevation, 0)
+  assert.ok(sun.paused)
+})
+
+test('a full pass in small steps holds at north and replays from south', () => {
+  const sun = new Sun()
+  sun.setPath('south-north')
+  for (let i = 0; i < 4800; i++) sun.advance(.1)
+  assert.ok(sun.paused)
+  assert.equal(sun.advance(1), false)
+  assert.deepEqual(sun.direction.toArray(), [0, 1, 0])
+  sun.toggle()
+  assert.deepEqual(sun.direction.toArray(), [0, -1, 0])
+  sun.advance(.1)
+  assert.ok(sun.elevation > 0 && sun.azimuth === 180)
+})
+
+test('scrubbing holds either side of the zenith and resumes towards north', () => {
+  const sun = new Sun()
+  sun.setPath('south-north')
+  for (const phase of [45, 90, 135]) {
+    sun.seek(phase)
+    assert.ok(sun.paused)
+    assert.equal(sun.advance(120), false)
+    assert.equal(sun.phase, phase)
+    assert.equal(sun.elevation, phase === 90 ? 90 : 45)
+    const held = sun.direction.clone()
+    sun.toggle()
+    sun.advance(.1)
+    assert.ok(sun.direction.y > held.y && sun.direction.angleTo(held) < .001)
+  }
+  sun.setPath('clockwise')
+  assert.deepEqual(sun.direction, new Sun().direction)
+  sun.place(270, 10)
+  sun.toggle()
+  sun.advance(1)
+  assert.ok(sun.azimuth > 270 && sun.elevation > 10)
+})
+
 test('automatic light updates are shared across frames and independent of flight frame rate', () => {
   function fly(fps) {
     const sun = new Sun()

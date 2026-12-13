@@ -95,7 +95,7 @@ test('re-aiming the light keeps both shadow maps aligned across the flying area'
   const { world, local, aim } = shadowCameras(lemur.mesh.position)
   const tip = lemur.mesh.position.clone()
   tip.z += 3.4
-  for (const sun of [new Vector3(1, 0, .04), new Vector3(-1, -1, 1), new Vector3(0, 1, 5)]) {
+  for (const sun of [new Vector3(1, 0, .04), new Vector3(-1, -1, 1), new Vector3(0, 1, 5), new Vector3(0, 0, 1)]) {
     sun.normalize()
     aim(sun)
     checkProjection(world, sun, tip, 0)
@@ -272,6 +272,10 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   assert.equal(lemur.animate(11), false)
   update(camera, 1, new Vector3(0, 1, .045).normalize())
   assert.ok(lemur.animate(12))
+  update(camera, 1, new Vector3(0, -1, 0))
+  assert.equal(lemur.animate(13), false, 'horizontal light from the south casts away from the lake')
+  update(camera, 1, new Vector3(0, 1, 0))
+  assert.ok(lemur.animate(14))
 })
 
 test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {
