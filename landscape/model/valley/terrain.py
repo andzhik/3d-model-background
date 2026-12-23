@@ -204,11 +204,36 @@ def altitude(x,y,dist):
     return z * min(1, .49*dist**.77 + .06*dist)
 
 
-def pasture(x,y,z,n,dist,r):
+def summit_colors(vertices,faces):
+    """Sample snow and ridge exposure at shared vertices, for flat face tints."""
+    slopes = [Vector() for _ in vertices]
+    for i,j,k in faces:
+        # Area weighting keeps narrow slivers from tipping a whole slope.
+        a,b,c = vertices[i],vertices[j],vertices[k]
+        normal = (b-a).cross(c-a)
+        for index in (i,j,k):
+            slopes[index] += normal
+
+    for (x,y,z),normal in zip(vertices,slopes):
+        normal.normalize()
+        line = z+11*sin(x*.052-y*.043)+14*normal.z
+        snow = smooth(76,100,line)
+        frost = rose = 0
+        if y>173:
+            # The lower spurs above the north fork catch snow and the
+            # last light on their east faces. Fade into the outer chain.
+            flank = abs(x-10)/(y-102)
+            frost = smooth(.76,.52,flank)*smooth(29,48,z+7*normal.z+4*sin(x*.12-y*.08))
+            rim = smooth(.09,.165,z/(y-102))
+            east = smooth(.05,.7,normal.x+.22*normal.z)
+            rose = smooth(.61,.44,flank)*rim*east*smooth(17,35,z)
+        yield Vector((snow,frost,rose))
+
+
+def pasture(x,y,z,n,dist,r,snow,frost):
     if y>173 and abs(x-10)<.68*(y-102):
         stone = blend('394775','90869a',.38+.26*sin(x*.17+y*.06+z*.31)+r.uniform(-.2,.2))
-        edge = z+4*sin(x*.41-y*.12)+7*n
-        granite = blend(stone,'ffcfbe',smooth(28,46,edge)*smooth(.19,.64,n))
+        granite = blend(stone,'ffcfbe',frost)
         forest = blend('4c6640','384e69',smooth(183,229,y))
         return blend(forest,granite,max(smooth(3,10,z),smooth(.9,.45,n)))
     if hypot(x-POINT.x,y-POINT.y)<3.6:
@@ -217,10 +242,9 @@ def pasture(x,y,z,n,dist,r):
         return blend('bea683','f1d196',r.random())
     if z>23 or n<.76:
         rock = blend('515674','9991a1',.42+.27*sin(x*.1+y*.1+z*.18)+r.uniform(-.18,.2))
-        snow = z+11*sin(x*.052-y*.043)+14*n + r.uniform(-5,5)
-        if snow>88 and n>.41:
-            return blend('b6c7e0','fff3e5',.32+.7*(snow-88)/19)
-        return blend('627570',rock,max(smooth(21,43,z),smooth(.79,.63,n)))
+        stone = blend('627570',rock,max(smooth(21,43,z),smooth(.79,.63,n)))
+        ice = blend('b6c7e0','fff3e5',smooth(72,99,z)+r.uniform(-.08,.08))
+        return blend(stone,ice,snow)
     patches = (.45*sin(x*.11+y*.064)+.28*sin(.20*y-.185*x)+.17*sin(y*.51+x*.32))
     summer = blend('60924a','c3ce54',.42+patches)
     green = blend(summer,'467858',.8*smooth(4,23,z))
@@ -298,24 +322,22 @@ class Basin:
         m = Mesh()
         for x,y in verts:
             m.point((x,y,grade(x,y)))
+        summits = list(summit_colors(m.v,faces))
         glow = []
         for f,ids in zip(faces,origins):
             x,y,z = sum((m.v[i] for i in f),Vector())/3
-            normal = m.normal(f)
-            n = normal.z
+            snow,frost,rose = sum((summits[i] for i in f),Vector())/3
+            n = m.normal(f).z
             color = (blend('dbad6a','f2cc89',r.random()) if ids else
-                     pasture(x,y,z,n,shore(x,y),r))
+                     pasture(x,y,z,n,shore(x,y),r,snow,frost))
             if ids and min(ids) in ends:
                 end,cropped = ends[min(ids)]
                 wear = smooth(0,3.5,hypot(x-end.x,y-end.y))
                 color = blend('a4b54e','cccf64',wear) if cropped else blend('b5be60',color,wear)
-            # Rose light catches the high east-facing granite above the
-            # cooler valley shadow. Keep the snow line irregular.
-            if y>208 and abs(x-10)<.56*(y-102):
-                rim = z/(y-102) + .012*cos(x*.23+y*.45)
-                if rim>.105 and normal.x+.22*n>.47:
-                    glow.append(len(m.f))
-                    color = blend('bc736e','ffd39f',smooth(.105,.215,rim))
+            if rose>0:
+                glow.append((len(m.f),rose))
+                warmth = blend('bc736e','ffd39f',smooth(.105,.215,z/(y-102)))
+                color = blend(color,warmth,rose)
             m.face(f,color*r.uniform(.937,1.055))
         self.surface = BVHTree.FromPolygons(m.v,m.f,all_triangles=True)
         # Close the underside at the outer horizon, outside the flying area.
@@ -326,8 +348,13 @@ class Basin:
         m.face(base[::-1],'423d56')
         land = m.emit(group,'Watershed | meadow, rock, snow & lane',mats['land'])
         land.data.materials.append(mats['peaks'])
-        for i in glow:
-            land.data.polygons[i].material_index = 1
+        # Tint alpha carries the same emission weight in Cycles and Three.js.
+        tint = land.data.color_attributes['Tint'].data
+        for i,weight in glow:
+            face = land.data.polygons[i]
+            face.material_index = 1
+            for loop in face.loop_indices:
+                tint[loop].color_srgb[3] = weight
         self.water(group,mats['water'])
 
     def ground(self,x,y,*,original=False):

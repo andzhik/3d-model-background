@@ -278,6 +278,19 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   assert.ok(lemur.animate(14))
 })
 
+test('North Pass ridge light fades across facets and stays flat within each triangle', () => {
+  const { position, pigment } = meshes.find(m => m.name.startsWith('Watershed')).geometry.attributes
+  const levels = new Set()
+  for (let i = 0; i < position.count; i += 3) {
+    if (position.getY(i) < 200 || position.getZ(i) < 15) continue
+    const strength = pigment.getW(i)
+    assert.equal(pigment.getW(i + 1), strength)
+    assert.equal(pigment.getW(i + 2), strength)
+    levels.add(strength)
+  }
+  assert.ok(levels.has(0) && Math.max(...levels) > .4 && levels.size > 10)
+})
+
 test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {
   const [frame, lantern] = ['timber', 'lantern'].map(part => meshes.find(m => m.name.startsWith('Mine | ' + part)))
   assert.deepEqual(frame.matrices, lantern.matrices)

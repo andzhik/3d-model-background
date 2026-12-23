@@ -55,7 +55,11 @@ def triangles(mesh, output, water=False):
     materials = np.empty(count, np.int32)
     mesh.loop_triangles.foreach_get('material_index', materials)
     for i, mat in enumerate(mesh.materials):
-        rgba[materials == i, 3] = round(80 * EMISSION.get(mat.name, 0))
+        strength = 80 * EMISSION.get(mat.name, 0)
+        mask = materials == i
+        if mat.name == 'Rose light | summit faces':
+            strength *= colors[loops[mask, 0], 3]
+        rgba[mask, 3] = np.rint(strength)
     output.extend(rgba.tobytes())
     return count
 

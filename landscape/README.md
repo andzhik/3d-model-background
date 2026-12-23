@@ -38,6 +38,11 @@ footprint of the original pair of banks. The lakes and surrounding mountain
 ranges continue beyond this area. The outer edge of the terrain is finite.
 See the [overhead map](flyover-map.png) for the full valley.
 
+At **frame 1681**, look along North Pass. The snowline and rose light
+follow the slope at shared terrain vertices. Each triangle averages its
+three samples into a flat color. On summit faces the alpha channel of
+`Tint` controls the strength of the rose light in both Cycles and Three.js.
+
 Choose a camera under **Scene Properties → Camera**.
 
 - **Flight** has an editable, fixed 38 mm camera move over frames 1–1681 at 24 fps.
@@ -145,6 +150,7 @@ reversal and follows a slow strafe through all 336 frames of the flow.
 It checks framing against the animated mesh for all five seconds
 at Lotus Point and camera clearance at every frame using an enclosing
 sphere for the moving lemur. It also checks
+the North Pass slopes for isolated bright or dark triangles and checks
 the water tint, facet sizes, transparency and looping vertical motion. It
 checks that the underwater objects sit on the bed below the lowest wave
 and that the river, lake and tarn each contain all three kinds of detail. It

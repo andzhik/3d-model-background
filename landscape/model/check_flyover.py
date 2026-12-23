@@ -393,6 +393,32 @@ def check_trails(scene,terrain):
     print('Five sites grounded. Both paths clear. Sun and lake reflection visible from the bench.')
 
 
+def check_north_pass(bm):
+    # Both cream snow and rose light stand out against the blue granite
+    # in the red channel. Look for sharp spikes and holes across all three
+    # edges, allowing ordinary contrast along the edge of a snow patch.
+    tint = bm.loops.layers.color['Tint']
+    def pigment(face):
+        r,_,_,a = face.loops[0][tint]
+        return r, a if face.material_index==1 else 0
+
+    snow = rose = spikes = 0
+    for face in bm.faces:
+        x,y,z = face.calc_center_median()
+        if y<190 or abs(x)>.8*(y-140) or z<15:
+            continue
+        red,glow = pigment(face)
+        snow += z>65 and red>.8 and glow<.5
+        rose += glow>.5
+        adjacent = [pigment(loop.link_loop_radial_next.face) for loop in face.loops]
+        for value,neighbors,limit in zip((red,glow),zip(*adjacent),(.25,.45)):
+            if value>max(neighbors)+limit or value<min(neighbors)-limit:
+                spikes += 1
+                break
+    assert snow and rose and not spikes, (snow,rose,spikes)
+    print(f'North Pass has {snow} snowy facets and {rose} rose highlights without isolated spikes or holes.')
+
+
 def check(scene):
     check_sunlight(scene)
     check_water(scene)
@@ -408,6 +434,8 @@ def check(scene):
     for mesh in uses:
         bm = bmesh.new()
         bm.from_mesh(mesh)
+        if mesh==terrain.data:
+            check_north_pass(bm)
         if mesh.name.startswith('Mirror Lake'):
             # The surface is open only where its perimeter runs under dry land.
             assert all(v.link_faces for v in bm.verts)

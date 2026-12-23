@@ -59,7 +59,11 @@ def pigment(name,kind='land'):
     shader.inputs['Specular IOR Level'].default_value = .15
     if kind=='peaks':
         links.new(color.outputs[0],shader.inputs['Emission Color'])
-        shader.inputs['Emission Strength'].default_value = 1.55
+        strength = node(tree,'Math',-430,-190)
+        strength.operation = 'MULTIPLY'
+        strength.inputs[1].default_value = 1.55
+        links.new(color.outputs['Alpha'],strength.inputs[0])
+        links.new(strength.outputs[0],shader.inputs['Emission Strength'])
     if kind=='water':
         # Look through the surface from above, see reflections at grazing angles.
         fresnel = node(tree,'Fresnel',-900,-190)
