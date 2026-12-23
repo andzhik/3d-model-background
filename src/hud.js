@@ -42,28 +42,45 @@ export function createHud(visit) {
   const arrow = find('.minimap .pointer')
   const limit = find('#limit')
   const map = find('#map')
+  const pins = find('#pins')
   const player = find('#map .pointer')
   const perimeter = find('#perimeter')
   const square = matchMedia('(max-width: 690px)')
   const width = () => square.matches ? mapHeight : mapWidth
   const markers = landmarks.map(landmark => {
+    // Labels occupy two staggered columns. Only the geographic endpoint
+    // of each leader moves when the Atlas is cropped to a square.
+    const [left, top] = landmark.label.map(n => n + '%')
+    const line = document.createElementNS(pins.namespaceURI, 'line')
+    const dot = document.createElementNS(pins.namespaceURI, 'circle')
+    line.setAttribute('x1', left)
+    line.setAttribute('y1', top)
+    dot.setAttribute('r', 5)
+    pins.append(line, dot)
     const button = document.createElement('button')
+    button.style.left = left
+    button.style.top = top
     button.textContent = landmark.name
-    button.addEventListener('click', () => {
+    function jump() {
       find('#atlas').close()
       visit(landmark)
-    })
+    }
+    button.addEventListener('click', jump)
+    dot.addEventListener('click', jump)
     map.append(button)
-    return button
+    return { line, dot, pin: landmark.pin ?? landmark.aim }
   })
   function layout() {
     perimeter.style.width = percent(bounds.east * 2 / width())
     perimeter.style.height = percent(bounds.north * 2 / mapHeight)
-    markers.forEach((button, i) => {
-      const [x, y] = landmarks[i].eye
-      button.style.left = `calc(${percent(.5 + x / width())} + 15px)`
-      button.style.top = percent(.5 - y / mapHeight)
-    })
+    for (const { line, dot, pin: [x, y] } of markers) {
+      const left = percent(.5 + x / width())
+      const top = percent(.5 - y / mapHeight)
+      line.setAttribute('x2', left)
+      line.setAttribute('y2', top)
+      dot.setAttribute('cx', left)
+      dot.setAttribute('cy', top)
+    }
   }
   square.addEventListener('change', layout)
   layout()

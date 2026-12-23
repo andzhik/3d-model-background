@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
-import { bounds, Flight, landmarks, minimumAltitude } from '../src/flight.js'
+import { bounds, Flight, landmarks, locationName, minimumAltitude } from '../src/flight.js'
 import { shadowCameras } from '../src/daylight.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
 import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
@@ -22,8 +22,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 56)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13315)
+  assert.equal(meshes.length, 61)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13850)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2386)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
@@ -416,11 +416,38 @@ test('wave keys vary in phase and strength across the lake and loop in 70 second
   }
 })
 
+test('the five new stops face their exported landmarks and keep the location label on approach', () => {
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(82, 390 / 844, .08, 1100)
+  for (const name of ['Bell Meadow', "Woodcutter's Bend", 'First Light', 'Ember Cove', 'Honey Hill']) {
+    const place = landmarks.find(p => p.name === name)
+    const prop = meshes.find(m => m.name.startsWith(name + ' |'))
+    flight.visit(place)
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    camera.updateMatrixWorld()
+    const center = prop.geometry.boundingSphere.center.clone().applyMatrix4(new Matrix4().fromArray(prop.matrices))
+    assert.equal(locationName(center), name)
+    assert.ok(center.project(camera).toArray().every(coord => Math.abs(coord) < 1), name)
+  }
+  const coals = meshes.find(m => m.name.startsWith('Ember Cove')).geometry.attributes.pigment
+  assert.ok(coals.array.some((v, i) => i % 4 === 3 && v === 208))
+})
+
+test('the clearance grid allows low flight through the gate and along both trails', () => {
+  for (const [x, y, ceiling] of [
+    [27.3, 6.3, 2.6], [32, 10, 4.1], [30, 17.6, 3.4], [26, 22.35, 3.6],
+    [15, 23.4, 3.6], [6, 23.8, 3.3], [1.6, 30.5, 3.1], [-3.1, 35.7, 2.7],
+    [-43, -19, 10.2], [-46.3, -14.7, 11], [-47, -11.8, 10.5], [-48.9, -9.2, 10.2],
+  ]) assert.ok(minimumAltitude(grid, x, y) < ceiling, [x, y].join())
+})
+
 test('every landmark has ground clearance and the flight ceiling clears the valley', () => {
   const flight = new Flight(grid)
   for (const place of landmarks) {
     flight.visit(place)
     assert.deepEqual(flight.position.toArray(), place.eye, place.name)
+    assert.equal(locationName(flight.position), place.name)
   }
   for (let x = -bounds.east; x <= bounds.east; x += grid.step) {
     for (let y = -bounds.north; y <= bounds.north; y += grid.step) {

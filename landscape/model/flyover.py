@@ -18,6 +18,7 @@ from valley.lemur import lemur
 from valley.shallows import shallows
 from valley.mine import mine
 from valley.waterfall import waterfall
+from valley.landmarks import landmarks
 
 
 def workspace(scene):
@@ -62,6 +63,7 @@ def build():
     shallows(scene,basin,mats['land'],rocks)
     mine(scene,basin,mats,rocks)
     waterfall(scene,mats,rocks)
+    landmarks(scene,basin,mats)
     cameras(scene)
     tracking(scene,skin)
     bpy.context.view_layer.update()

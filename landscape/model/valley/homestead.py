@@ -269,8 +269,19 @@ def fences(group,mat,basin):
                     rise = Vector((0,0,h))
                     m.beam(prev+rise,p+rise,.081,pick(['bb7a40','d4944c','c68a52']),.139)
             prev = p
-    for a,b in [((10.5,2.48),(10.5,15.6)),((10.5,15.6),(27.3,15.6)),
-                ((27.3,15.6),(27.3,-1.14)),((27.3,-1.14),(11.1,-1.14)),
+    rail((10.5,2.48),(10.5,15.6))
+    rail((10.5,15.6),(27.3,15.6))
+    rail((27.3,15.6),(27.3,8.16))
+    # Open inward over the level yard, clear of the rising meadow.
+    hinge = Vector((27.19,8.09,basin.ground(27.3,8.16)[0]))
+    latch = hinge+Vector((-3.17,-1.62,0))
+    for p in (hinge,latch):
+        m.box(p+Vector((0,0,.74)),(.14,.14,1.12),WOOD)
+    for a,b in [(.31,.31),(.72,.72),(1.13,1.13),(.31,1.13)]:
+        m.beam(hinge+Vector((0,0,a)),latch+Vector((0,0,b)),.09,
+               pick(['bb7a40','d4944c','c68a52']),.134)
+    for a,b in [((27.3,4.44),(27.3,-1.14)),
+                ((27.3,-1.14),(11.1,-1.14)),
                 ((-10,2.4),(-16,1.87)),((-16,1.87),(-22,-.9))]:
         rail(a,b)
     m.emit(group,'Split rail paddock & west fence',mat)

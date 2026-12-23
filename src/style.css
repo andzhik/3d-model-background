@@ -289,15 +289,29 @@ input[type=range] { width: 42% }
 .cardinals { margin: -2px 3px 0; font-size: 11px; color: #d3dde1 }
 #sun-panel p { margin-top: 8px; font-size: 12px }
 body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
-#atlas { width: min(760px, 94vw, 100dvh); padding: 22px }
-#map { position: relative; overflow: hidden; border-radius: 14px; aspect-ratio: 4 / 3 }
+#atlas { width: min(800px, 96vw, max(480px, 120dvh - 170px)); max-width: 96vw; padding: 22px }
+#map { position: relative; overflow: hidden; border-radius: 14px; aspect-ratio: 4 / 3; container-type: inline-size }
 #map img { width: 100%; height: 100%; filter: brightness(.85) }
 #map .pointer { position: absolute; pointer-events: none; margin: -12px; z-index: 2 }
 #perimeter { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 2px dashed #fffd; border-radius: 50% }
-#map button { position: absolute; display: flex; align-items: center; gap: 7px; height: 34px; transform: translateY(-50%); font-size: 13px; background: #14212bea; padding: 0 12px; border-radius: 20px; white-space: nowrap }
-#map button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--gold) }
-#map button:nth-of-type(3) { transform: translate(calc(-100% - 30px), -50%) }
-#map button:hover { background: #344654 }
+#pins { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 1px 2px #111c) }
+#pins line { stroke: #ffe1a6; stroke-width: 1.6 }
+#pins circle { fill: var(--gold); stroke: #17282c; stroke-width: 2; cursor: pointer }
+#map button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: min(31%, 164px);
+  height: 44px;
+  padding: 0 6px;
+  font-size: clamp(12px, 2.45cqw, 14px);
+  font-weight: 750;
+  line-height: 1.2;
+  border-radius: 18px;
+  background: #14212bf5;
+  border: 1px solid #ffffff52;
+  box-shadow: 0 3px 9px #0c18254d;
+}
+#map button:is(:hover, :focus-visible) { background: var(--gold); color: #14212b }
 
 #stick, #touch button { position: absolute; pointer-events: auto; touch-action: none; bottom: var(--bottom) }
 #stick { left: var(--pad); width: 100px; height: 100px; border-radius: 50%; border: var(--line); background: #0d1f2e61; display: grid; place-items: center }
@@ -319,7 +333,6 @@ body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
   .hints { gap: 15px }
 }
 @media (max-width: 855px) {
-  .place { display: none }
   .hints { left: 45% }
   .brand { font-size: 22px; gap: 7px }
   .brand img { width: 34px }
@@ -339,7 +352,8 @@ body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
   #atlas { padding: 15px }
   #map { aspect-ratio: 1; background: #17282c }
   #map img { width: 133.333%; margin-left: -16.6667% }
-  #map button { height: 29px; padding: 0 7px; font-size: 11px }
+  #map button { width: min(33%, 164px); height: min(14.5cqw, 44px); padding: 0 2px }
+  #pins circle { r: 3.5px; stroke-width: 1.5 }
 }
 @media (min-width: 691px) and (max-width: 1040px), (max-width: 500px) {
   .hints > span:last-child { display: none }
@@ -352,7 +366,22 @@ body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
 }
 .mobile #location { bottom: calc(var(--bottom) + 130px) }
 .mobile .instruments { bottom: calc(var(--bottom) + 23px); right: 50%; transform: translate(50%, 50%) }
-.mobile .place, .mobile [data-dialog=guide] { display: none }
+.mobile [data-dialog=guide] { display: none }
+@media (pointer: coarse), (max-width: 855px), (max-height: 520px) {
+  .place {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    background: #14212bd9;
+    padding: 5px 10px;
+    border-radius: 12px;
+    white-space: nowrap;
+  }
+  .place strong { font-size: 13px }
+  .map-hint { display: none }
+}
+@media (pointer: fine) and (max-width: 690px) {
+  .hints { bottom: calc(var(--bottom) + var(--map-size) + 52px) }
+}
 @media (max-width: 470px) {
   .mobile .instruments { right: calc(50% - 18px); gap: 9px; font-size: 11px }
   .mobile .instruments > div { min-width: 62px }
@@ -365,20 +394,25 @@ body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }
 }
 @media (max-width: 355px) {
   .brand { font-size: 0 }
-  .mobile .instruments { right: 50%; bottom: calc(var(--bottom) + 130px) }
-  #map button { font-size: 10px }
+  .mobile .instruments > div { min-width: 58px }
+  .mobile .place { bottom: auto; top: calc(100% + 10px) }
 }
 @media (max-height: 520px) {
   :root { --map-size: 64px; --bottom: 14px }
   header { top: 12px }
   .hints { gap: 9px }
-  .place { display: none }
   .mobile #location { bottom: calc(var(--bottom) + 112px) }
+  #atlas { padding: 8px 12px; max-height: 98dvh; width: min(96vw, max(390px, 130dvh - 58px)) }
+  #atlas form { margin-bottom: 5px }
+  #atlas p { display: none }
+  #map button { height: min(11cqw, 44px) }
   #sun-panel { top: 62px; max-height: calc(100dvh - 76px); padding: 12px 18px }
   #sun-panel label { margin-top: 6px }
   #sun-panel p { display: none }
   .mobile #sun-panel { right: calc(var(--pad) + 60px); width: min(270px, 100vw - 2 * var(--pad) - 60px) }
 }
 @media (max-height: 520px) and (max-width: 690px) {
+  #atlas { width: min(96vw, max(292px, 98dvh - 32px)) }
+  #map button { height: min(14.5cqw, 44px) }
   body:has(#sun-panel:popover-open) .compass { visibility: hidden }
 }

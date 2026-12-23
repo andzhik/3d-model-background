@@ -2,15 +2,28 @@ import { MathUtils, Vector3 } from 'three'
 
 export const bounds = { east: 190, north: 205, ceiling: 85 }
 
+// A short approach keeps both the landing and the feature inside its named area.
+const stops = [
+  { name: 'Bell Meadow', eye: [32.45, 6.7, 5.09], aim: [34.72, 11.5, 3.75], label: [82, 51] },
+  { name: "Woodcutter's Bend", eye: [-46.5, -13, 11.65], aim: [-49, -7, 9.54], label: [18, 65] },
+  { name: 'First Light', eye: [-3.13, 34.75, 3.55], aim: [-2.8, 39, 2.53], label: [18, 43] },
+  { name: 'Ember Cove', eye: [6.45, -122.4, 4.08], aim: [2, -124, 2.18], label: [82, 86] },
+  { name: 'Honey Hill', eye: [68, 15.45, 9.43], aim: [70, 22, 7.43], label: [82, 34] },
+]
+
 export const landmarks = [
-  { name: 'Juniper Crossing', eye: [-13, -21, 11], aim: [5, 6, 7.6] },
-  { name: 'Mirror Island', eye: [36, 74, 17], aim: [14, 103, 8] },
-  { name: 'Lotus Point', eye: [10, 102.7, 1.92], aim: [10, 110.5, 1.75] },
-  { name: 'North Pass', eye: [16, 140, 17], aim: [22, 228, 20] },
-  { name: 'South Tarn', eye: [-32, -182, 18], aim: [-31, -143, 9] },
+  { name: 'Juniper Crossing', eye: [-13, -21, 11], aim: [5, 6, 7.6], pin: [0, 0], label: [82, 68] },
+  { name: 'Mirror Island', eye: [36, 74, 17], aim: [14, 103, 8], pin: [16, 97], label: [82, 17] },
+  { name: 'Lotus Point', eye: [10, 102.7, 1.92], aim: [10, 110.5, 1.75], label: [18, 26] },
+  { name: 'North Pass', eye: [16, 140, 17], aim: [22, 228, 20], pin: [16, 140], label: [18, 9] },
+  { name: 'South Tarn', eye: [-32, -182, 18], aim: [-31, -143, 9], pin: [-32, -165], label: [18, 88] },
+  ...stops,
 ]
 
 export function locationName({ x, y }) {
+  for (const { name, aim } of stops) {
+    if (Math.hypot(x - aim[0], y - aim[1]) < 9) return name
+  }
   if (Math.hypot(x - 10, y - 110.5) < 14) return 'Lotus Point'
   if (y >= 140 && Math.abs(x) < 64) return 'North Pass'
   if (Math.hypot(x - 16, y - 97) < 33) return 'Mirror Island'

@@ -195,6 +195,7 @@ export function populate(scene, meshes, land, water) {
   let lemur, falls
   const cullers = []
   const fixed = new Map()
+  const identity = new THREE.Matrix4()
   const frustum = new THREE.Frustum()
   const matrix = new THREE.Matrix4()
   const lastView = new THREE.Matrix4()
@@ -225,19 +226,20 @@ export function populate(scene, meshes, land, water) {
       cullers.push(family(scene, source, land))
       continue
     }
-    // Co-located static parts (e.g. the chalet) can share a draw call,
-    // leaving room for the instanced pondweed and driftwood families.
+    // Batch nearby static props in world space. Keep the distant mine,
+    // lake and tarn independently cullable as more stops are added.
     const surface = Boolean(source.waterVertices)
-    const key = surface ? 'water' : matrices.join(',')
-    if (!fixed.has(key)) fixed.set(key, { name, matrices, surface, parts: [] })
-    fixed.get(key).parts.push(geometry)
+    const key = surface ? 'water' : [Math.round(matrices[12] / 100), Math.round(matrices[13] / 100)].join()
+    if (!fixed.has(key)) fixed.set(key, { name, surface, parts: [] })
+    const transform = new THREE.Matrix4().fromArray(matrices)
+    const part = transform.equals(identity) ? geometry : geometry.clone().applyMatrix4(transform)
+    fixed.get(key).parts.push(part)
   }
-  for (const { name, matrices, surface, parts } of fixed.values()) {
+  for (const { name, surface, parts } of fixed.values()) {
     const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts)
     const mesh = new THREE.Mesh(merged, surface ? water : land)
     mesh.name = name
     mesh.matrixAutoUpdate = false
-    mesh.matrix.fromArray(matrices)
     const parent = surface ? lake : scene
     parent.add(mesh)
     if (!surface) landscape.add(mesh.clone())

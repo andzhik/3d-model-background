@@ -33,6 +33,21 @@ EAST = [(5.7,0),(8,0),(11,.9),(14,2.1),(16.9,4.6),(17.5,7.6)]
 WELL = [(14,2.1),(17.6,2.1),(20,2.75),(22.5,3.15)]
 LANES = [(WEST,1.05),(EAST,.96),(WELL,.56)]
 
+# Centre lines from the existing lanes. The gate is centred on (27.3, 6.3).
+CART = [(-43,-19),(-43.8,-16.8),(-46.3,-14.7),(-47,-11.8),(-48.9,-9.2)]
+FOOT = [(18.3,2.22),(20,.76),(23.1,.31),(25.5,1.31),(26,4.6),(27.3,6.3),
+        (30.6,7.25),(32,9.3),(31.6,13.6),(30,17.6),(29.5,20.4),(26,22.35),
+        (20.3,21.9),(15,23.4),(10,22.7),(6,23.8),(2.6,26.8),(1.6,30.5),
+        (-1.95,33.4),(-3.1,35.7),(-2.85,38.6)]
+# Level ground for the feet, wheels, stumps and hive stands. The rim blends
+# back into the hills before reaching the water or the original roads.
+BELL = (35,11.5,2.85)
+BEND = (-49,-7,8.8)
+LIGHT = (-2.8,39,1.62)
+EMBER = (2,-124,1.46)
+HONEY = (70,22,6.7)
+SITES = [(BELL,3.42),(BEND,3.75),(LIGHT,1.95),(EMBER,2.85),(HONEY,4.5)]
+
 
 def cubic(a,b,c,d,t):
     return b + .5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
@@ -46,6 +61,44 @@ def samples(points, step):
         for j in range(n):
             yield cubic(a,b,c,d,j/n)
     yield pts[-1]
+
+
+def trails(add,lanes):
+    """Constrain both wheel ruts, the footpath and a strip of grazed turf."""
+    r = Random(713)
+    ends = {}
+    cropped = [(33.6,10.83),(33.7,11.7),(34.4,12.72),(34.4,14.22)]
+    for line,offset,width in [(CART,-.51,.21),(CART,.51,.21),(FOOT,0,.52),(cropped,0,.73)]:
+        pts = list(samples(line,.83))
+        left,right = [],[]
+        for i,p in enumerate(pts):
+            d = (pts[min(i+1,len(pts)-1)]-pts[max(0,i-1)]).normalized()
+            side = Vector((-d.y,d.x))
+            w = width*(.46+.54*smooth(0,2.6,(pts[-1]-p).length))
+            left.append(add(p+side*(offset+w*r.uniform(.78,1.18))))
+            right.append(add(p+side*(offset-w*r.uniform(.78,1.18))))
+        ends[len(lanes)] = pts[-1],line is cropped
+        lanes.append(right+left[::-1])
+    for (x,y,z),radius in SITES:
+        for scale in (.64,1,1.35,1.85):
+            for i in range(17):
+                a = tau*(i+r.uniform(-.22,.22))/17
+                add((x+scale*radius*cos(a),y+scale*radius*sin(a)))
+    return ends
+
+
+def grade(x,y):
+    dist = shore(x,y)
+    z = altitude(x,y,dist)
+    if dist>0:
+        for site,radius in SITES:
+            u,v,h = site
+            d = hypot(x-u,y-v)/radius
+            # More room to cut back into the steep east face above the trough.
+            edge = 2+smooth(u,u+5,x) if site==BELL else 2
+            if d<edge:
+                return z+(h-z)*smooth(edge,1,d)*smooth(.2,1.3,dist)
+    return z
 
 
 def river(y):
@@ -234,10 +287,17 @@ class Basin:
                 t = r.random()*tau
                 d = r.uniform(.04,.99)*w
                 add((a+cos(t)*d,b+sin(t)*d))
+        # Planting rejects sites based on slope and elevation. Decide which
+        # seedlings survive on the original hillside so that grading a single
+        # clearing doesn't shift every subsequent random draw in the valley.
+        verts,_,faces,*_ = delaunay_2d_cdt(points,[],lanes,0,.0005)
+        original = [(x,y,altitude(x,y,shore(x,y))) for x,y in verts]
+        self.hillside = BVHTree.FromPolygons(original,faces,all_triangles=True)
+        ends = trails(add,lanes)
         verts,_,faces,_,_,origins = delaunay_2d_cdt(points,[],lanes,0,.0005)
         m = Mesh()
         for x,y in verts:
-            m.point((x,y,altitude(x,y,shore(x,y))))
+            m.point((x,y,grade(x,y)))
         glow = []
         for f,ids in zip(faces,origins):
             x,y,z = sum((m.v[i] for i in f),Vector())/3
@@ -245,6 +305,10 @@ class Basin:
             n = normal.z
             color = (blend('dbad6a','f2cc89',r.random()) if ids else
                      pasture(x,y,z,n,shore(x,y),r))
+            if ids and min(ids) in ends:
+                end,cropped = ends[min(ids)]
+                wear = smooth(0,3.5,hypot(x-end.x,y-end.y))
+                color = blend('a4b54e','cccf64',wear) if cropped else blend('b5be60',color,wear)
             # Rose light catches the high east-facing granite above the
             # cooler valley shadow. Keep the snow line irregular.
             if y>208 and abs(x-10)<.56*(y-102):
@@ -266,8 +330,9 @@ class Basin:
             land.data.polygons[i].material_index = 1
         self.water(group,mats['water'])
 
-    def ground(self,x,y):
-        p,n,_,_ = self.surface.ray_cast((x,y,350),(0,0,-1))
+    def ground(self,x,y,*,original=False):
+        surface = self.hillside if original else self.surface
+        p,n,_,_ = surface.ray_cast((x,y,350),(0,0,-1))
         return p.z, n.z
 
     def path_dist(self,x,y):

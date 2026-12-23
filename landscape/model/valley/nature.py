@@ -171,7 +171,7 @@ def populate(scene,basin,mats):
                 return
             i = i%6
             h *= .24 if y>175 else .69
-        z,n = basin.ground(x,y)
+        z,n = basin.ground(x,y,original=True)
         if z<.42 or z>38 or n<.71:
             return
         a,b = floor(x/6),floor(y/6)
@@ -181,16 +181,17 @@ def populate(scene,basin,mats):
                     if hypot(x-u,y-v)<(h+s)*.153:
                         return
         bins.setdefault((a,b),[]).append((x,y,h))
-        place(forest,trees[i],(x,y,z),h,rand(0,tau))
+        place(forest,trees[i],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))
 
     def rock(x,y,s):
         if y>135 and abs(x-10)<.58*(y-102):
             s = min(s,1.25)
         if hypot(x-POINT.x,y-POINT.y)<4.4 or 5<x<15 and 97<y<109:
             return
-        z,n = basin.ground(x,y)
+        z,n = basin.ground(x,y,original=True)
         if z<-.61*s or n<.5:
             return
+        z = basin.ground(x,y)[0]
         place(stone,pick(rocks),(x,y,z-.062*s),(s,s*rand(.62,1.22),s*rand(.45,1.14)),rand(0,tau))
 
     def green(x,y,s,flowers=False):
@@ -198,9 +199,10 @@ def populate(scene,basin,mats):
             return
         if hypot(x-POINT.x,y-POINT.y)<4.4 or 5<x<15 and 97<y<109:
             return
-        z,n = basin.ground(x,y)
+        z,n = basin.ground(x,y,original=True)
         if z<.052 or z>27 or n<.67:
             return
+        z = basin.ground(x,y)[0]
         if flowers:
             mesh = pick(herbs)
         else:

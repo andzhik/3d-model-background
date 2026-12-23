@@ -52,6 +52,23 @@ Choose **South Tarn** on the map to see the waterfall on the left side
 of the lake. Pass the island on its right, then turn left toward the spray.
 Climb over the lip to follow the stream back to its spring.
 
+### Explore the trails
+
+Press **M** or tap the minimap to jump to any of the ten named stops.
+The gold dots mark the sights. Each label takes you to a view nearby.
+
+- Follow the wheel ruts off the west lane to **Woodcutter's Bend**. The
+  half-loaded cart carries the same firewood you can see behind the chalet.
+- Skirt the well and fly through the open gate to **Bell Meadow**. Look for
+  the cow's brass bell and the strip of short grass leading to the trough.
+- Stay on the path as it winds north to the bench at **First Light**.
+  Choose **Clockwise**, then press **P** to hold the sun just above the
+  pass and see it reflected in Mirror Lake.
+- Off the path, follow the yellow flowers up **Honey Hill** to the painted
+  hives. At **Ember Cove**, look past the kettle for the falls across South Tarn.
+
+### Flight limits and settings
+
 The dotted ellipse on the map extends 190 m east and west and 205 m north
 and south of the bridge. Flight tops out at 85 m above water. A clearance
 grid lifts the camera over the terrain, tree crowns and structures. The
@@ -88,7 +105,8 @@ renderer also reuses the reflection until the view changes, except when
 the waterfall is in view.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
-mouse look, menus, movement, clearance, flight limits and rendering budgets.
+mouse look, menus, movement, landmark views and labels, trail clearance,
+flight limits and rendering budgets.
 The tests also check both sun paths, pause and replay, shadow coverage at
 the horizon and zenith, a visible shadow that keeps moving when the
 lemur leaves the view, and motion and camera clearance at the falls.

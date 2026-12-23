@@ -12,6 +12,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley.daylight import SUN
+from valley.terrain import CART, FOOT, LIGHT, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -353,6 +354,45 @@ def check_mine(scene,terrain,objects):
     print(f'Mine is open past the second timber set. Lantern seen from {seen} of 10 boundary points.')
 
 
+def check_trails(scene,terrain):
+    deps = bpy.context.evaluated_depsgraph_get()
+    down = Vector((0,0,-1))
+
+    def ground(p):
+        hit,point,*_ = terrain.ray_cast((*p,350),down)
+        assert hit and point.z>0, p
+        return point
+
+    for site,_ in SITES:
+        origin = Vector(site)
+        prop, = (obj for obj in scene.objects if (obj.location-origin).length<.001)
+        feet = [prop.matrix_world@v.co for v in prop.data.vertices if v.co.z<0]
+        gaps = [p.z-ground(p.xy).z for p in feet]
+        assert gaps and -.25<min(gaps) and max(gaps)<.01, (prop.name,min(gaps),max(gaps))
+
+    for route in (FOOT,CART):
+        # Follow the walking line between the ruts and through the gate.
+        # Stop short of the bench back and the final trail furniture.
+        points = list(samples(route,.25))
+        for p in points:
+            if (p-points[-1]).length<.75:
+                continue
+            floor = ground(p)
+            hit,_,_,_,obj,_ = scene.ray_cast(deps,floor-2*down,down,distance=2.1)
+            assert hit and obj==terrain, (p,obj)
+
+    # Seated eye height above the split log. Test the direct and reflected
+    # paths to the disc, allowing for the moving water around its mean plane.
+    eye = Vector(LIGHT)+Vector((0,0,1.29))
+    mirror = Vector((SUN.x,SUN.y,-SUN.z))
+    glint = eye+mirror*(eye.z/SUN.z)
+    assert not scene.ray_cast(deps,eye,SUN)[0]
+    water = scene.ray_cast(deps,eye,mirror)[4]
+    assert water and water.name.startswith('Mirror Lake')
+    assert not scene.ray_cast(deps,glint+1.0*SUN,SUN)[0]
+    print('Five sites grounded. Both paths clear. Sun and lake reflection visible from the bench.')
+
+
 def check(scene):
     check_sunlight(scene)
     check_water(scene)
@@ -363,6 +403,7 @@ def check(scene):
     check_shallows(scene,terrain)
     check_waterfall(scene,terrain)
     check_mine(scene,terrain,objects)
+    check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)
     for mesh in uses:
         bm = bmesh.new()

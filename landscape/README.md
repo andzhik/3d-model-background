@@ -52,6 +52,19 @@ Choose a camera under **Scene Properties → Camera**.
 Trees, rocks and clouds use linked mesh data. Edit a mesh in Edit Mode to
 change its whole family. To change a single copy, make its mesh single-user first.
 
+### Trails and clearings
+
+Collections **15–19** hold the five new stops. Select the named prop in
+each collection and press **Numpad .** to frame it. At First Light, look
+north from just above the bench to see the sun across Mirror Lake.
+
+[`terrain.py`](model/valley/terrain.py) defines the sites and fits the
+footpath and cart ruts into the watershed triangulation. Planting uses
+the original hillside to choose locations and the finished ground for
+root heights. [`landmarks.py`](model/valley/landmarks.py) clears the
+approaches and builds the props and flower beds. The browser's jump
+views and map labels are in [`flight.js`](../src/flight.js).
+
 ### South Tarn falls
 
 In **14 | South Tarn falls**, select **Waterfall | spring, cascade & spray**
@@ -139,7 +152,9 @@ checks the waterfall for folds and contact with the tarn throughout the
 loop, measures downward flow and splash, and checks sightlines from
 above and at water level. It
 casts rays through the mine to check the opening, the floor and the view of
-the lantern from the edge of the flying area.
+the lantern from the edge of the flying area. It checks the new props
+against the ground, samples the cart track and the footpath through the
+gate, and traces direct and reflected sunlight from the bench.
 The last command renders the pose lineup and the three detail views without
 changing the saved file.
 
@@ -177,10 +192,12 @@ the same Blender executable as above.
 
 ```powershell
 & $blender --background --factory-startup --python-exit-code 1 flyover.blend --python model/export_web.py
+& $blender --background --factory-startup --python-exit-code 1 flyover.blend --python model/render_atlas.py
 ```
 
-This writes [valley.bin.gz](../public/valley.bin.gz) and leaves the Blender
-file untouched. The exporter samples the yoga flow every three frames and
+These write [valley.bin.gz](../public/valley.bin.gz) and the cloud-free
+[Atlas](flyover-map.png) shared by the map and minimap. Both leave the
+Blender file untouched. The exporter samples the yoga flow every three frames and
 packs the breathing and blinking offsets separately. It also exports the head
 pivot and orientation at each sample and the eye offsets. Three.js applies
 these to the live camera position, easing the eyes toward it faster than the
@@ -190,6 +207,6 @@ distance. It also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates
 Cycles lighting with a landscape shadow map cached until the sun moves,
 a small shadow map for the moving lemur and a lower-resolution reflection
-pass. The minimap uses the existing Atlas render.
+pass.
 
 See the [flight controls and browser checks](../README.md#fly-the-valley-in-threejs).
