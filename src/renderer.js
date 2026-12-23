@@ -44,7 +44,7 @@ function sunlight(renderer, landscape, lemur, uniforms) {
   }
 }
 
-export function createRenderer(canvas, meshes) {
+export function createRenderer(canvas, meshes, preset = 'auto') {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(49, 1, .08, 1100)
@@ -84,8 +84,8 @@ export function createRenderer(canvas, meshes) {
     { pixels: 2000000, detail: 1, reflection: 640 },
     { pixels: 3200000, detail: 1.3, reflection: 960 },
   ]
-  let level = 2
-  let mode = 'auto'
+  let level
+  let mode
   let frames = 0
   let elapsed = 0
   let headroom = 0
@@ -172,6 +172,6 @@ export function createRenderer(canvas, meshes) {
     }
     renderer.render(scene, camera)
   }
-  resize()
+  quality(preset)
   return { resize, draw, measure, quality, selectPose, poses: lemur.poses }
 }

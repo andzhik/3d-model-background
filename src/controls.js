@@ -72,7 +72,42 @@ export function bindSun(sun) {
   return sync
 }
 
-export function bindControls(flight, renderer, redraw, visit) {
+function bindSettings(flight, renderer, redraw, { settings, save }) {
+  const quality = find('#quality')
+  const sensitivity = find('#sensitivity')
+  const invert = find('#invert')
+  const showFps = find('#show-fps')
+  const stats = find('#stats')
+
+  quality.value = settings.quality
+  sensitivity.valueAsNumber = settings.sensitivity
+  invert.checked = settings.invert
+  showFps.checked = settings.showFps
+
+  function sync() {
+    if (settings.quality !== quality.value) renderer.quality(quality.value)
+    settings.quality = quality.value
+    settings.sensitivity = sensitivity.valueAsNumber
+    settings.invert = invert.checked
+    settings.showFps = showFps.checked
+    flight.sensitivity = settings.sensitivity
+    flight.invert = settings.invert
+    stats.hidden = !settings.showFps
+  }
+  function change() {
+    sync()
+    save()
+    redraw()
+  }
+  quality.addEventListener('change', change)
+  sensitivity.addEventListener('input', change)
+  invert.addEventListener('change', change)
+  showFps.addEventListener('change', change)
+  sync()
+}
+
+export function bindControls(flight, renderer, redraw, visit, session) {
+  bindSettings(flight, renderer, redraw, session)
   const canvas = find('#world')
   const body = document.body.classList
   const fullscreen = find('#fullscreen')
@@ -191,10 +226,6 @@ export function bindControls(flight, renderer, redraw, visit) {
     find('#preferences').close()
     visit(landmarks[0])
   })
-  find('#quality').addEventListener('change', event => {
-    renderer.quality(event.target.value)
-    redraw()
-  })
   sunPanel.addEventListener('toggle', () => {
     if (sunPanel.matches(':popover-open')) leaveFlight()
   })
@@ -203,12 +234,6 @@ export function bindControls(flight, renderer, redraw, visit) {
   pose.addEventListener('change', () => {
     renderer.selectPose(pose.value)
     pose.blur()
-    redraw()
-  })
-  find('#sensitivity').addEventListener('input', event => { flight.sensitivity = event.target.valueAsNumber })
-  find('#invert').addEventListener('change', event => { flight.invert = event.target.checked })
-  find('#show-fps').addEventListener('change', event => {
-    find('#stats').hidden = !event.target.checked
     redraw()
   })
 

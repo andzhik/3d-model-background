@@ -66,12 +66,19 @@ export class Flight {
     this.visit(landmarks[0])
   }
 
+  restore({ x, y, z, heading, pitch }) {
+    if (![x, y, z, heading, pitch].every(Number.isFinite)) return
+    this.stop()
+    this.position.set(x, y, z)
+    this.setDirection(heading, pitch)
+    this.constrain()
+  }
+
   visit({ eye, aim }) {
     this.stop()
     this.position.fromArray(eye)
     const { x, y, z } = this.target.fromArray(aim).sub(this.position)
-    this.heading = Math.atan2(x, y)
-    this.pitch = Math.atan2(z, Math.hypot(x, y))
+    this.setDirection(Math.atan2(x, y), Math.atan2(z, Math.hypot(x, y)))
     this.constrain()
   }
 
@@ -85,8 +92,12 @@ export class Flight {
 
   look(dx, dy) {
     const rate = this.sensitivity * .0023
-    this.heading = (this.heading + dx * rate) % (2 * Math.PI)
-    this.pitch = MathUtils.clamp(this.pitch + dy * rate * (this.invert ? 1 : -1), -1.53, 1.53)
+    this.setDirection(this.heading + dx * rate, this.pitch + dy * rate * (this.invert ? 1 : -1))
+  }
+
+  setDirection(heading, pitch) {
+    this.heading = heading % (2 * Math.PI)
+    this.pitch = MathUtils.clamp(pitch, -1.53, 1.53)
   }
 
   constrain() {

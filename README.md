@@ -79,6 +79,11 @@ the frame rate and choose a graphics preset. **Auto** reduces resolution,
 tree detail and reflections when sustained flight drops below 45 FPS.
 **Performance** keeps those costs low. **High** prioritizes detail.
 
+When browser storage is available, reloading brings you back to the same
+spot, facing the same direction and at rest. Your four Settings preferences
+also carry over. Press **R** or choose **Return to Juniper Crossing** in
+Settings to reset the view while keeping those preferences.
+
 Select the **sun icon** beside Settings and choose a **Path**. Each full
 pass takes eight minutes.
 
@@ -105,8 +110,8 @@ renderer also reuses the reflection until the view changes, except when
 the waterfall is in view.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
-mouse look, menus, movement, landmark views and labels, trail clearance,
-flight limits and rendering budgets.
+mouse look, menus, movement, saved views and settings, landmark views and
+labels, trail clearance, flight limits and rendering budgets.
 The tests also check both sun paths, pause and replay, shadow coverage at
 the horizon and zenith, a visible shadow that keeps moving when the
 lemur leaves the view, and motion and camera clearance at the falls.

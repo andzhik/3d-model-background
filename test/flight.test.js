@@ -474,6 +474,17 @@ test('every landmark has ground clearance and the flight ceiling clears the vall
   assert.ok(minimumAltitude(grid, 10, 110.5) > 3)
 })
 
+test('restoring a view respects terrain clearance, the flight envelope and look limits', () => {
+  const flight = new Flight(grid)
+  flight.restore({ x: 17, y: 10, z: -5, heading: 4 * Math.PI, pitch: 2 })
+  assert.equal(flight.position.z, minimumAltitude(grid, 17, 10))
+  assert.equal(flight.heading, 0)
+  assert.equal(flight.pitch, 1.53)
+  flight.restore({ x: 0, y: -500, z: 500, heading: 1, pitch: -2 })
+  assert.deepEqual(flight.position.toArray(), [0, -bounds.north, bounds.ceiling])
+  assert.equal(flight.pitch, -1.53)
+})
+
 test('boosting in all directions respects the valley, ceiling and surface', () => {
   const flight = new Flight(grid)
   for (let i = 0; i < 16; i++) {

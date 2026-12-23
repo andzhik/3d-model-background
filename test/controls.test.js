@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { bindControls } from '../src/controls.js'
-import { Flight } from '../src/flight.js'
+import { Flight, landmarks } from '../src/flight.js'
+import { rememberFlight } from '../src/session.js'
 
 function send(target, type, props = {}) {
   const event = new Event(type)
@@ -10,7 +11,7 @@ function send(target, type, props = {}) {
 }
 
 // Only the DOM and pointer lock are simulated. Events drive the same Flight as the app.
-function controls({ mobile = false } = {}) {
+function controls({ mobile = false, storage } = {}) {
   const elements = new Map()
   function find(selector) {
     if (!elements.has(selector)) elements.set(selector, new EventTarget())
@@ -49,13 +50,124 @@ function controls({ mobile = false } = {}) {
     document: doc, window: new EventTarget(), matchMedia: () => ({ matches: mobile }),
     HTMLSelectElement: class {}, HTMLButtonElement: class {},
   })
-  const flight = new Flight({ size: 3, step: 100, heights: new Float32Array(9) })
-  bindControls(flight, { poses: [] }, () => {}, place => flight.visit(place))
+  window.localStorage = storage
+  const flight = new Flight({ size: 3, step: 250, heights: new Float32Array(9) })
+  const session = rememberFlight(flight)
+  const renderer = { poses: [], preset: session.settings.quality, quality(value) { this.preset = value } }
+  function visit(place) {
+    flight.visit(place)
+    session.save()
+  }
+  bindControls(flight, renderer, () => {}, visit, session)
   const click = () => send(canvas, 'pointerdown', { button: 0, pointerType: 'mouse' })
   const move = () => send(canvas, 'mousemove', { movementX: 10, movementY: 5, buttons: 0 })
   const press = code => send(doc, 'keydown', { code })
-  return { flight, doc, canvas, find, click, move, press }
+  return { flight, doc, canvas, find, click, move, press, renderer, visit, session }
 }
+
+function memoryStorage(initial = null) {
+  return {
+    getItem() { return initial },
+    setItem(key, value) { initial = value },
+  }
+}
+
+test('continuous movement saves the latest view periodically without writing every frame', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const storage = memoryStorage()
+  const { flight, session, press, move } = controls({ storage })
+  press('KeyD')
+  for (let i = 0; i < 10; i++) {
+    flight.advance(.05)
+    move()
+    session.schedule()
+    assert.equal(storage.getItem(), null)
+    t.mock.timers.tick(50)
+  }
+  const restored = controls({ storage }).flight
+  assert.deepEqual(restored.position, flight.position)
+  assert.equal(restored.heading, flight.heading)
+  assert.equal(restored.pitch, flight.pitch)
+})
+
+test('reloading mid-flight restores the exact view at rest, including a later turn in place', () => {
+  const storage = memoryStorage()
+  const first = controls({ storage })
+  first.visit(landmarks[2])
+  first.press('KeyD')
+  first.flight.advance(.25)
+  assert.ok(first.flight.speed > 0)
+  first.move()
+  send(window, 'pagehide')
+
+  const second = controls({ storage })
+  second.flight.advance(.1)
+  assert.equal(second.flight.speed, 0)
+  assert.deepEqual(second.flight.position, first.flight.position)
+  assert.equal(second.flight.heading, first.flight.heading)
+  assert.equal(second.flight.pitch, first.flight.pitch)
+  second.move()
+  second.doc.hidden = true
+  send(second.doc, 'visibilitychange')
+  const { flight } = controls({ storage })
+  assert.deepEqual(flight.position, first.flight.position)
+  assert.notEqual(flight.heading, first.flight.heading)
+  assert.equal(flight.heading, second.flight.heading)
+  assert.equal(flight.pitch, second.flight.pitch)
+})
+
+test('map jumps and both ways home persist without resetting controls or their effects', () => {
+  const storage = memoryStorage()
+  const { find } = controls({ storage })
+  find('#quality').value = 'performance'
+  send(find('#quality'), 'change')
+  find('#sensitivity').valueAsNumber = 2
+  send(find('#sensitivity'), 'input')
+  for (const id of ['#invert', '#show-fps']) {
+    find(id).checked = true
+    send(find(id), 'change')
+  }
+  for (const reset of [app => app.press('KeyR'), app => send(app.find('#reset'), 'click')]) {
+    controls({ storage }).visit(landmarks[2])
+    const away = controls({ storage })
+    assert.deepEqual(away.flight.position.toArray(), landmarks[2].eye)
+    reset(away)
+    const { find, renderer, flight, move } = controls({ storage })
+    assert.deepEqual(flight.position.toArray(), landmarks[0].eye)
+    assert.equal(find('#quality').value, 'performance')
+    assert.equal(renderer.preset, 'performance')
+    assert.equal(find('#sensitivity').valueAsNumber, 2)
+    assert.equal(find('#invert').checked, true)
+    assert.equal(find('#show-fps').checked, true)
+    assert.equal(find('#stats').hidden, false)
+    const { heading, pitch } = flight
+    move()
+    assert.ok(Math.abs(flight.heading - heading - .046) < 1e-10)
+    assert.ok(Math.abs(flight.pitch - pitch - .023) < 1e-10)
+  }
+})
+
+test('first visits, malformed data and blocked storage keep the defaults and allow flight', () => {
+  const blocked = () => { throw new Error('Storage blocked') }
+  for (const storage of [
+    memoryStorage(), memoryStorage('{'), { getItem: blocked, setItem: blocked },
+    memoryStorage(JSON.stringify({
+      view: { x: 10, y: 20, z: 7, heading: '0', pitch: 0 },
+      quality: 'unknown', sensitivity: 99, invert: 'false', showFps: 1,
+    })),
+  ]) {
+    const { flight, renderer, find, press } = controls({ storage })
+    assert.deepEqual(flight.position.toArray(), landmarks[0].eye)
+    assert.equal(renderer.preset, 'auto')
+    assert.equal(flight.sensitivity, 1)
+    assert.equal(flight.invert, false)
+    assert.equal(find('#stats').hidden, true)
+    press('KeyW')
+    flight.advance(.1)
+    send(window, 'pagehide')
+    assert.ok(flight.speed > 0)
+  }
+})
 
 test('mouse look works immediately and keeps sensitivity and inversion after locking', () => {
   const { flight, doc, canvas, find, click, move } = controls()

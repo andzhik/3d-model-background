@@ -1,4 +1,5 @@
 import { Flight } from './flight.js'
+import { rememberFlight } from './session.js'
 import { Sun } from './daylight.js'
 import { loadValley } from './valley.js'
 import { createRenderer } from './renderer.js'
@@ -12,8 +13,9 @@ const canvas = document.querySelector('#world')
 async function start() {
   const { grid, meshes } = await loadValley()
   const flight = new Flight(grid)
+  const session = rememberFlight(flight)
   const sun = new Sun()
-  const renderer = createRenderer(canvas, meshes)
+  const renderer = createRenderer(canvas, meshes, session.settings.quality)
   const hud = createHud(visit)
   let viewDirty = true
   let last = 0
@@ -22,6 +24,7 @@ async function start() {
 
   function visit(place) {
     flight.visit(place)
+    session.save()
     redraw()
   }
   function redraw() {
@@ -41,6 +44,7 @@ async function start() {
     if (moving) {
       flight.advance(Math.min(dt, .08))
       hud(flight)
+      session.schedule()
       viewDirty = false
     }
     renderer.draw(now / 1000, sun.direction, moving ? flight : null)
@@ -56,7 +60,7 @@ async function start() {
     }
   }
   const syncSun = bindSun(sun)
-  bindControls(flight, renderer, redraw, visit)
+  bindControls(flight, renderer, redraw, visit, session)
   window.addEventListener('resize', () => {
     renderer.resize()
     redraw()
