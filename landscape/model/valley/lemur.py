@@ -133,26 +133,27 @@ class Skin(Mesh):
 
 
 def torso(m):
-    # A tapered charcoal mantle with an irregular ivory bib.
+    # Deep haunches, a soft belly and a narrower rib cage. Carry the pale
+    # underside up between the shoulders and around the base of the jaw.
     prev = None
     for z,y,w,d,bib,flank,joint in [
-            (4,1,49,39,'736969','494650','Pelvis'),
-            (43,2,78,60,'9e8f88','57505a','Pelvis'),
-            (95,6,79,59,'c9b7ab','645b60','Pelvis'),
-            (148,3,68,54,'d9c9bf','59545c','Spine'),
-            (207,0,65,49,'e8dbd1','57535c','Spine'),
-            (259,0,76,48,'f4e6dd','504d58','Chest'),
-            (282,3,60,43,'efe2d9','514e54','Chest'),
-            (306,2,44,39,'d0bdb3','665e61','Neck'),
-            (342,-1,47,41,'beaea3','605961','Neck')]:
+            (4,5,52,43,'897f7a','625b5d','Pelvis'),
+            (45,7,81,65,'c7b7aa','887c77','Pelvis'),
+            (98,2,84,75,'e3d5c6','938983','Pelvis'),
+            (144,-3,77,72,'efe4d6','928984','Spine'),
+            (200,2,65,62,'f5eadc','847b78','Spine'),
+            (248,6,62,54,'fff4e7','706667','Chest'),
+            (277,6,55,50,'efe5da','575058','Chest'),
+            (302,1,48,47,'e2d6c9','696064','Neck'),
+            (337,-6,49,49,'d9cdc0','978d88','Neck')]:
         row = []
-        for j in range(10):
-            a = tau*j/10
+        for j in range(12):
+            a = tau*j/12
             h = z + (m.rand.uniform(-7,7) if z>6 else 0)
             row.append(m.vertex((w*sin(a),y-d*cos(a),h),joint))
         if prev:
-            shades = [bib,bib,flank,SLATE,'635e60',flank,flank,'635e60',SLATE,flank]
-            m.strip(prev,row,shades)
+            half = [bib,tint(bib)*.9,flank,tint(flank)*.9,'776b67','726664']
+            m.strip(prev,row,[half[0],*half,*half[:0:-1]])
         else:
             m.cap(row,m.vertex((0,0,0),joint),flank)
         prev = row
@@ -162,8 +163,10 @@ def torso(m):
 def legs(m,s,side):
     hip = (s*37,9,58)
     knee = (s*145,-83,73)
-    ankle = (-39,-173,24) if s>0 else (55,-125,24)
-    toe = (ankle[0]-s*53,ankle[1]-18,18)
+    ankle = (-30.3,-185,16.5) if s>0 else (57.7,-91,16.5)
+    # Keep the soles level as the feet cross. Fan the forward toes out
+    # beyond the other ankle and tuck the rear toes along the opposite calf.
+    toe = (ankle[0]-s*53,ankle[1]+(0 if s>0 else 15),ankle[2])
     thigh = m.bone('Thigh'+side,'Pelvis',hip,knee,-UP)
     shin = m.bone('Shin'+side,thigh,knee,ankle,-UP)
     foot = m.bone('Foot'+side,shin,ankle,toe,FORWARD)
@@ -171,11 +174,11 @@ def legs(m,s,side):
     # bend over five rings, with the kneecap forward and the calf behind it.
     prev = None
     for j,(joint,t,w,d,y,color,shin_weight) in enumerate([
-            (thigh,-.14,39,44,0,SLATE,0),(thigh,.26,52,55,0,'696165',0),
-            (thigh,.57,50,52,0,'736868',.04),(thigh,.84,42,46,-3,'786e70',.26),
-            (thigh,1,38,41,-6,'7c7275',.5),(shin,.13,36,38,0,'796f73',.74),
-            (shin,.31,37,38,5,'746c72',.96),(shin,.63,26,23,2,'837a79',1),
-            (shin,.99,19,17,0,'807776',1)]):
+            (thigh,-.14,43,50,0,SLATE,0),(thigh,.26,55,59,0,'807576',0),
+            (thigh,.57,48,53,0,'8a8080',.04),(thigh,.84,39,42,-3,'948986',.26),
+            (thigh,1,35,38,-6,'9a908c',.5),(shin,.13,33,36,0,'998f8a',.74),
+            (shin,.31,32,35,6,'a19793',.96),(shin,.63,22,22,3,'b2a6a0',1),
+            (shin,.99,15,16,0,'bdaea5',1)]):
         _,a,b = m.rest[joint]
         row = []
         for i in range(8):
@@ -186,7 +189,7 @@ def legs(m,s,side):
                 # The inner thigh and calf turn towards one another in Lotus.
                 # Blend farther along those faces so they fold without crossing.
                 inside = max(0,-cos(angle+(-.5 if joint==thigh else .5)))
-                weight = shin_weight + .34*(.5-shin_weight)*inside
+                weight = shin_weight + .42*(.5-shin_weight)*inside
                 m.weights.append({thigh:1-weight,shin:weight})
             else:
                 m.weights.append({joint:1})
@@ -196,13 +199,35 @@ def legs(m,s,side):
             m.cap(row,m.vertex(Vector(hip).lerp(Vector(knee),-.33),thigh),SLATE)
         prev = row
     m.cap(prev,m.vertex(Vector(knee).lerp(Vector(ankle),1.045),shin),SLATE)
-    m.limb(foot,ankle,toe,[(-.24,0,0,SLATE),(0,19,16,SLATE),
-           (.41,23,16,'464147'),(.66,22,13,'363139'),(.91,0,0,INK)],7)
-    for j in range(-1,2):
-        start = Vector(ankle).lerp(Vector(toe),.47)+Vector((0,j*12,j*5))
-        end = Vector(toe)+Vector((-s*(8-6*abs(j)),j*14,j*7))
-        m.limb(foot,start,end,[(-.18,0,0,INK),(0,8,10,'4b494e'),
-               (.82,7,8,'39363c'),(1,0,0,INK)],6)
+    hindfoot(m,foot,s)
+
+
+def hindfoot(m,foot,s):
+    # Work in the standing foot's frame so both soles land flat. The same
+    # bone then carries the heel and all five toes through the ankle crossing.
+    ankle = m.rest[foot][1]
+    def pad(x,y,z):
+        return m.motion[foot] @ Vector((ankle.x+s*x,ankle.y-y,z))
+
+    prev = None
+    for y,w,h in [(-15,10,22),(0,16,31),(25,15,23),(47,20,19),(59,18,15)]:
+        row = []
+        for i in range(8):
+            a = tau*i/8
+            row.append(m.vertex(pad(w*cos(a),y,h*(1+sin(a))*.5),foot))
+        if prev:
+            m.strip(prev,row,['494249','a59991','bdb1a6','bdb1a6',
+                              'a59991','494249',INK,INK])
+        else:
+            m.cap(row,m.vertex(pad(0,-20,12),foot),SLATE)
+        prev = row
+    m.cap(prev,m.vertex(pad(0,65,8),foot),SLATE)
+    # Divergent hallux, short second toe and elongated middle toes.
+    for x,y,dx,dy,r in [(-10,26,-33,61,8),(-14,53,-16,82,5),
+                        (-5,54,-5,91,5),(5,54,6,96,5.5),(14,53,18,85,5)]:
+        m.limb(foot,pad(x,y,9),pad(dx,dy,6),
+               [(-.14,0,0,INK),(0,r,r,'6e6667'),(.55,.8*r,4.5,'49444a'),
+                (.88,r,5.7,'363239'),(1.06,0,0,INK)],7)
 
 
 def arms(m,s,side):
@@ -215,11 +240,11 @@ def arms(m,s,side):
     # The same ring of vertices belongs to both sides of each hinge.
     prev = None
     for j,(joint,t,w,h,color,other) in enumerate([
-            (upper,-.10,26,26,'534f56',None),(upper,.29,30,33,'5e5960',None),
-            (upper,.76,24,26,'686268',None),(upper,1,23,22,'6e676d',fore),
-            (fore,.32,22,20,'83787a',None),(fore,.78,17,16,'968681',None),
-            (fore,1,16,14,'94827c',palm),(palm,.34,18,14,'494147',None),
-            (palm,.68,21,14,'38343b',None),(palm,1,16,11,'29272e',None)]):
+            (upper,-.10,24,23,'524d53',None),(upper,.29,28,30,'71696b',None),
+            (upper,.76,22,23,'837a7a',None),(upper,1,21,20,'958b88',fore),
+            (fore,.32,22,20,'a69c97',None),(fore,.78,15,14,'bfb4a9',None),
+            (fore,1,12,12,'ccbeb4',palm),(palm,.34,15,11,'877d7b',None),
+            (palm,.68,20,12,'544e52',None),(palm,1,18,10,'353139',None)]):
         _,a,b = m.rest[joint]
         row = []
         for i in range(8):
@@ -234,18 +259,29 @@ def arms(m,s,side):
     m.cap(prev,m.vertex((s*204,-92,110),palm),INK)
     # Thumb and index meet above the open palm, leaving a clear loop.
     digits = [
-        ('Thumb',[(174,-92,126,10),(189,-90,141,8),(198,-91,154,5)]),
-        ('Index',[(207,-93,116,7),(211,-91,137,6),(207,-91,150,5),(198,-91,154,5)]),
-        ('Middle',[(202,-104,113,6),(220,-100,120,6),(222,-97,140,4)]),
-        ('Ring',[(196,-110,111,6),(214,-111,117,5),(219,-110,131,4)]),
-        ('Little',[(191,-114,112,5),(205,-118,116,5),(213,-117,124,3)])]
+        ('Thumb',[(169,-86,122,8),(178,-85,138,6),(189,-85,150,5)]),
+        ('Index',[(193,-83,113,6),(205,-84,131,5),(202,-85,144,4.5),(192,-85,150,5)]),
+        ('Middle',[(194,-94,111,6),(216,-96,121,5),(224,-94,138,4),(222,-91,148,5)]),
+        ('Ring',[(190,-103,111,5.5),(212,-108,118,5),(221,-108,134,4),(220,-106,143,5)]),
+        ('Little',[(181,-108,113,5),(202,-119,117,4),(213,-121,129,4)])]
     for name,points in digits:
-        pts = [Vector((s*(x-7),y,z-4)) for x,y,z,r in points]
+        pts = [Vector((s*x,y,z)) for x,y,z,r in points]
         finger = m.bone(name+side,palm,pts[0],pts[-1])
-        for j,(a,b) in enumerate(zip(pts,pts[1:])):
-            w,r = points[j][-1],points[j+1][-1]
-            m.limb(finger,a,b,[(-.38,0,0,INK),(-.08,w,w,'2c2a32'),
-                   (1,r,r,INK),(1.29,0,0,'322e31')],5,FORWARD)
+        # Bisect the bend at each knuckle so a single skin wraps the curl.
+        prev = None
+        for j,p in enumerate(pts):
+            axis = (pts[min(j+1,len(pts)-1)]-pts[max(0,j-1)]).normalized()
+            u = axis.cross(FORWARD).normalized()
+            v = u.cross(axis)
+            r = points[j][-1]
+            row = [m.vertex(p+r*(cos(a)*u+sin(a)*v),finger)
+                   for a in (tau*i/6 for i in range(6))]
+            if prev:
+                m.strip(prev,row,'302d35' if j==1 else INK)
+            else:
+                m.cap(row,m.vertex(p-axis*r,finger),'484249')
+            prev = row
+        m.cap(row,m.vertex(p+axis*r*.7,finger),'474149')
 
 
 def head(m):
@@ -253,68 +289,68 @@ def head(m):
     def face(p):
         return m.vertex(p,'Head')
 
-    seam = [face(p) for p in [(0,0,437),(0,-53,411),(0,-76,372),
-                              (0,-85,342),(0,-50,317)]]
+    seam = [face(p) for p in [(0,-3,431),(0,-50,409),(0,-69,375),
+                              (0,-78,345),(0,-52,326)]]
     outlines = []
     for s,side in SIDES:
         def arc(pts):
             return [face((s*x,y,z)) for x,y,z in pts]
 
-        contour = [seam[0]]+arc([(28,-21,434),(49,-29,422),(59,-34,398),
-                                  (66,-35,349),(46,-43,329),(21,-50,321)])+[seam[-1]]
+        contour = [seam[0]]+arc([(28,-15,427),(46,-23,415),(57,-25,391),
+                                  (60,-26,359),(46,-37,336),(22,-48,328)])+[seam[-1]]
         outlines.append(contour)
-        patch = arc([(32,-62,402),(39,-59,395),(47,-55,386),(49,-54,373),
-                     (43,-61,359),(32,-68,352),(20,-72,359),(13,-74,363),
-                     (9,-76,372),(15,-73,385),(23,-69,393)])
-        # The dark crown ends in a low, nearly horizontal brow above the blaze.
-        brow, = arc([(25,-49,411)])
+        patch = arc([(31,-52,397),(40,-48,396),(48,-43,386),(49,-42,373),
+                     (44,-48,361),(31,-56,354),(21,-61,359),(13,-63,366),
+                     (9,-65,374),(15,-63,385),(22,-59,392)])
+        brow, = arc([(31,-45,406)])
         m.face((seam[0],contour[1],brow),'64595a')
         m.face((seam[0],brow,seam[1]),'5e5559')
         m.strip([brow]+contour[1:]+seam[-2:0:-1],patch,
                 ['fff2e7','60565a','534e55','c0afaa',MILK,'eee7da','e5d5ca',
                  'c9b5a8','fff3e0','fff7eb','fff1e7'])
         first = len(m.v)
-        lid = arc([(29,-78,382),(36,-77,382),(42,-75,380),(44,-74,377),
-                   (39,-77,371),(31,-79,368),(23,-80,369),(18,-80,372),
-                   (15,-80,375),(19,-80,378),(23,-79,381)])
+        lid = arc([(28,-62,384),(34,-60,384),(39,-57,381),(41,-56,376),
+                   (38,-58,370),(32,-61,366),(25,-63,366),(20,-64,369),
+                   (15,-65,374),(18,-65,379),(22,-64,382)])
         m.strip(patch,lid,['302d34','211e24','191820','302c30','26252e','38343a',
                            '2d2c34','1e1d26','16141c','292731','302d38'],.17)
         # Set the upper edge of the amber iris under the lid.
-        amber = ['743706','864308','a5520b','b96510','bc6811','c36d12',
-                 'bf690d','b7610a','a5520b','884006','71330a']
+        amber = ['954305','b66208','ce7d11','e09319','eda322','f5b531',
+                 'f0a728','e2951e','d98014','bb600a','984708']
         # The iris rim travels less than the pupil so the lids stay fixed.
-        for r,y,c,travel in [(9.2,-80,'100f15',.5),(8.1,-81,'492509',.65),(4.35,-82,amber,1)]:
-            row = arc([(29+r*cos(a),y,375+min(4.9,r*.81*sin(a))) for a in
+        for r,y,c,travel in [(10,-63,'100f15',.5),(9,-64,'492509',.65),(4.2,-65,amber,1)]:
+            row = arc([(28+r*cos(a),y+.24*r*cos(a),375+min(7.6,r*.93*sin(a))) for a in
                        (tau*(.25-i/11) for i in range(11))])
             m.strip(lid,row,c,.12)
             for i in row:
                 m.gaze[i] = travel
             lid = row
         pupil = len(m.v)
-        m.cap(lid,face((s*29,-83,375)),'100d12')
-        glint = (s*29+2.65,-82.7,377.4)
-        m.limb('Head',glint,(glint[0],-84,glint[2]),
-               [(-.8,0,0,MILK),(0,1.55,1.55,MILK),(1,0,0,'ffffff')],6)
+        m.cap(lid,face((s*28,-66,375)),'100d12')
+        glint = (s*28+2.65,-66,378)
+        m.limb('Head',glint,(glint[0],-67,glint[2]),
+               [(-2,0,0,MILK),(0,1.6,1.6,MILK),(1,0,0,'ffffff')],6)
         for i in range(pupil,len(m.v)):
             m.gaze[i] = 1
         for i in range(first,len(m.v)):
             x,y,z = m.motion['Head'] @ m.v[i]
-            crease = 372 + .022*(abs(x)-28)**2
+            crease = 372 + .019*(abs(x)-28)**2
             # Fold the colored rings and glints back behind the meeting lids.
-            inset = 0 if i<first+11 else 9
+            inset = 0 if i<first+11 else 12
             m.blink[i] = Vector((0,inset,crease-z+.025*(z-375)))
-        ear = m.bone('Ear'+side,'Head',(s*49,-2,384),(s*88,13,444))
-        outer = [(41,-1,411),(56,-2,430),(90,13,444),(93,9,405),
-                 (81,3,386),(57,-2,370),(46,-3,382)]
-        inner = [(53,-10,408),(63,-9,419),(83,-4,433),(86,-7,405),
-                 (76,-10,389),(60,-12,381),(53,-12,392)]
+        # A swept-back, cupped ear with a broad pale cuff and a dark recess.
+        ear = m.bone('Ear'+side,'Head',(s*47,2,381),(s*84,19,437))
+        outer = [(43,3,409),(58,9,426),(83,19,437),(90,23,426),(91,26,402),
+                 (84,24,385),(66,11,375),(48,0,370),(42,0,390)]
+        inner = [(55,-17,406),(64,-13,415),(78,0,425),(81,6,417),(82,9,402),
+                 (76,2,391),(64,-9,385),(53,-15,380),(51,-19,392)]
         rim,fold = [[m.vertex((s*x,y,z),ear) for x,y,z in path] for path in (outer,inner)]
-        m.strip(rim,fold,'f0e3d6')
-        m.cap(fold,m.vertex((s*71,8,405),ear),'211e25')
-        m.cap(rim,m.vertex((s*70,26,410),ear),'a09490')
+        m.strip(rim,fold,'fff5e8')
+        m.cap(fold,m.vertex((s*65,14,402),ear),'28242b')
+        m.cap(rim,m.vertex((s*65,39,404),ear),'d5c8bd')
 
     ring = outlines[0]+outlines[1][-2:0:-1]
-    for y,w,h in [(21,.96,.93),(45,.74,.76),(57,.4,.43)]:
+    for y,w,h in [(20,.98,.96),(44,.77,.8),(56,.41,.49)]:
         back = []
         for j in ring:
             x,_,z = m.motion['Head'] @ m.v[j]
@@ -322,31 +358,35 @@ def head(m):
         m.strip(ring,back,['585259','635c5a','635d62',SLATE,'aba09c','bcada4','918681',
                            SILVER,SILVER,'918681','bcada4','aba09c',SLATE,'635d62'])
         ring = back
-    m.cap(ring,face((0,63,375)),SLATE)
+    m.cap(ring,face((0,61,375)),SLATE)
 
-    # The dark muzzle narrows at the tear ducts and projects beyond the chin.
+    # A long descending bridge above a nearly level jaw. The small inset
+    # between the cheek and the jaw carries the dark line of the mouth.
     prev = None
-    for y,w,h,z,c in [(-57,25,19,343,'493e42'),(-78,24,17,342,'494348'),
-                      (-93,17,11,338,'302d33'),(-99,12,7,340,'18161b')]:
+    for y,w,h,z,bridge,cheek in [
+            (-49,32,24,349,MILK,MILK),(-70,26,22,350,'e5dbd2','e3d9d2'),
+            (-85,23,19,348,'b4aaa6','d3c7bf'),(-98,21,16,346,'7a7171','aaa09c'),
+            (-110,18,13,346,'49444b','403b43'),(-117,13,9,349,'39353e','2f2c34')]:
         row = [face((x*w,y,z+dz*h)) for x,dz in
-               [(0,1.35),(.52,.97),(1,.07),(.9,-.49),(.49,-.92),
-                (0,-1),(-.49,-.92),(-.9,-.49),(-1,.07),(-.52,.97)]]
+               [(0,1.12),(.55,.84),(.93,.39),(1,-.32),(.96,-.39),(.98,-.46),(.69,-.86),
+                (0,-1),(-.69,-.86),(-.98,-.46),(-.96,-.39),(-1,-.32),(-.93,.39),(-.55,.84)]]
         if prev:
-            m.strip(prev,row,c,.15)
+            lip = INK if y<-85 else '94898a'
+            half = [bridge,cheek,cheek,lip,lip,tint(cheek)*.78,tint(cheek)*.62]
+            m.strip(prev,row,[half[0],*half,*half[:0:-1]])
         else:
-            m.cap(row,face((0,-46,343)),c)
+            m.cap(row,face((0,-46,343)),cheek)
         prev = row
-    m.cap(row,face((0,-105,333)),'100e11')
+    m.cap(row,face((0,-123,347)),'24222a')
     for sign in (-1,1):
-        m.limb('Head',(sign*5,-98,343),(sign*6,-104,344),
-               [(-.3,0,0,INK),(0,5,3,'27242a'),(.5,4,2,'16151a'),
-                (1,0,0,'0a090c')],6)
+        m.limb('Head',(sign*5,-116,349),(sign*8,-122,352),
+               [(-.4,0,0,INK),(0,5,4,'47434c'),(.7,4,2.5,'16151a'),
+                (1,0,0,'09080b')],7)
 
 
 def tail(m):
-    # One continuous tube. Share each boundary ring between adjacent bones.
-    # Successive rotations about Z keep the stripes upright through the curl.
-    path = [Vector((x,y,28)) for x,y in [
+    # The bottom of the level curl rests on the rock.
+    path = [Vector((x,y,23)) for x,y in [
         (0,33),(11,67),(43,85),(80,84),(115,70),(149,47),(178,20),
         (198,-13),(208,-51),(211,-90),(212,-130),(208,-169),(198,-206),
         (178,-237),(148,-258),(111,-270),(73,-274),(36,-274),
@@ -355,24 +395,41 @@ def tail(m):
     for j,(a,b) in enumerate(zip(path,path[1:])):
         parent = names[-1] if names else 'Pelvis'
         names.append(m.bone(f'Tail.{j+1:02}',parent,a,b,(0,1,0)))
+    # Space 13 pairs of bands independently of the 21 joints. Blend each
+    # section between the two nearest bone centres, including at the curl.
     prev = None
-    for j,name in enumerate(names):
-        _,a,b = m.rest[name]
-        c = '24222a' if (len(names)-j)%2 else 'e8dad0'
-        if j==0:
-            c = '5a5353'
-        r = 28 if j<18 else [27,25,19][j-18]
+    bands = 26
+    for j in range(bands+1):
+        t = 0 if j==0 else 1+(j-1)*(len(names)-1)/bands
+        k = int(t)
+        _,a,b = m.rest[names[k]]
+        center = a.lerp(b,t-k)
+        left = max(0,int(t-.5))
+        blend = max(0,t-.5-left)
+        weights = {names[left]:1-blend}
+        if blend:
+            weights[names[left+1]] = blend
+        r = min(23,19+2*j,17+3*(bands-j))
         row = []
-        for i in range(9):
-            t = tau*(i+.12*(j%2))/9
-            row.append(m.point(a+Vector((r*cos(t),0,r*sin(t)))))
-            m.weights.append({name:.5,names[j-1]:.5} if j else {name:1})
+        for i in range(10):
+            angle = tau*i/10
+            row.append(m.point(center+Vector((r*sin(angle),0,r*cos(angle)))))
+            m.weights.append(weights)
         if prev:
-            m.strip(prev,row,last_color,.09)
+            color = '24222a' if j%2 else 'f7ebdd'
+            m.strip(prev,row,'736967' if j==1 else color,.09)
         else:
-            m.cap(row,m.vertex(path[0]-Vector((0,12,0)),name),c)
-        last_color,prev = c,row
-    m.cap(row,m.vertex(path[-1],names[-1]),last_color)
+            m.cap(row,m.vertex(path[0]-Vector((0,12,0)),names[0]),'736967')
+        prev = row
+    # Keep the last black band full until just before the rounded tip.
+    end = m.rest[names[-1]][2]
+    tip = []
+    for i in range(10):
+        angle = tau*i/10
+        tip.append(m.point(end+Vector((11*sin(angle),-6,11*cos(angle)))))
+        m.weights.append({names[-1]:1})
+    m.strip(row,tip,'24222a')
+    m.cap(tip,m.vertex(path[-1],names[-1]),'24222a')
 
 
 def lemur(scene,mat):

@@ -87,6 +87,9 @@ export stores those frames and includes their motion in the clearance grid.
 
 ![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
 
+See the [photo references and matched views](lemur-anatomy.md) for the
+changes to the face, body, hands, feet and tail in Mountain and Lotus.
+
 Choose **Lotus Point | still** under **Scene Properties → Camera**. Start
 at frame 1 and press **Space** to see the entire 14-second cycle. The
 default **Flight** camera arrives during Lotus at frame 1261 and catches
@@ -123,9 +126,11 @@ In **Armature Data Properties → Skeleton**, **Rest Position** shows the
 T-pose with an extended tail. Switch back to **Pose Position** for animation.
 Turn on **Show Overlays** and enter Pose Mode to inspect the 52 bones.
 Each arm runs continuously through the elbow and wrist into the palm.
-The fingers retain their meditation gesture. Each leg has a continuous
+Each finger bends around its knuckles and the thumb meets the index finger
+in the meditation gesture. Each leg has a continuous
 surface from hip to ankle. Five rings of vertices share the bend at the
-knee as the legs fold into Lotus. The tail has 21 segments.
+knee as the legs fold into Lotus. Each foot has four long toes and a
+separate big toe. The tail has 13 pairs of bands on 21 bones.
 See [the overhead view](lemur-overhead.png), [the hand](lemur-hand.png)
 and [the eyelids](lemur-blink.png).
 
@@ -143,7 +148,9 @@ The second command compares the sky direction with the Solid viewport shadows
 and the projection of a 1 m post under the saved Cycles sun.
 It also checks the saved meshes, linked model reuse, tree grounding,
 rest pose, five holds, skin weights, ground contact and motion over a full
-cycle. It tests each leg for self-intersections at every frame of the cycle.
+cycle. It tests the arms and legs for self-intersections at every frame,
+measures each sole's height and checks that the feet clear each other and
+the opposite leg.
 It moves Scout to both sides of each pose to check blink closure, the neck
 pivot and hand positions. It checks the 20 m threshold, tests an abrupt
 reversal and follows a slow strafe through all 336 frames of the flow.

@@ -65,8 +65,10 @@ def legs(model, rotations, sit, rise):
         a,b = (knee-hip).length,(ankle-knee).length
         seat = model.motion[foot] @ ankle
         target = Vector((s*57,0,ankle.z)).lerp(seat,sit)
-        # The left foot passes in front of the right while crossing.
-        target.y -= s*29*4*sit*(1-sit)
+        # Leave room for the long toes as the left foot passes in front.
+        crossing = 4*sit*(1-sit)
+        target.y -= s*47*crossing
+        target.z += 1.5*crossing
         start = hip+UP*(rise-311.1)
         line = target-start
         axis = line.normalized()

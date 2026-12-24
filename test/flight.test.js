@@ -24,7 +24,7 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 test('the export includes the posed lemur and reuses the original mesh library', () => {
   assert.equal(meshes.length, 61)
   assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13850)
-  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 2386)
+  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 12)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
@@ -123,7 +123,7 @@ test('the yoga loop and held poses keep breathing, blinking and ground clearance
     return geometry.boundingBox.max.z
   }
   const standing = height(0)
-  assert.ok(standing > 3 && standing < 3.1)
+  assert.ok(standing > 2.95 && standing < 3.05)
   const start = position.array.slice()
   assert.ok(height(69 / 24) > standing + .2)
   assert.ok(height(252 / 24) < 1.8)
@@ -143,6 +143,40 @@ test('the yoga loop and held poses keep breathing, blinking and ground clearance
   }
 })
 
+function standingSoles(position) {
+  // Identify contacts in Mountain, excluding the low curl of the tail.
+  const soles = [[], []]
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    if (Math.abs(x) < .4 && position.getZ(i) < .002) soles[x < 0 ? 0 : 1].push(i)
+  }
+  assert.ok(soles.every(sole => sole.length))
+  return soles
+}
+
+test('the interpolated limbs keep their facets and both soles stay grounded through the crossing', () => {
+  const source = meshes.find(m => m.yoga)
+  const { lemur } = populate(new Scene(), [source])
+  const { position, normal } = lemur.mesh.geometry.attributes
+  const { period, fps, indices, gaze } = source.yoga
+  lemur.animate(0)
+  const soles = standingSoles(position)
+  const vertices = Array.from({ length: position.count }, (_, i) => i)
+  const head = new Set(gaze.head)
+  const body = vertices.filter(i => i % 3 === 0 && !head.has(indices[i]))
+  for (let f = 0; f < period; f++) {
+    lemur.animate(f / fps)
+    for (const sole of soles) {
+      const z = Math.min(...sole.map(i => position.getZ(i)))
+      assert.ok(z > -.002 && z < .01, `sole at frame ${f + 1}: ${z}`)
+    }
+    for (const i of body) {
+      const length = normal.getX(i) ** 2 + normal.getY(i) ** 2 + normal.getZ(i) ** 2
+      assert.ok(length > .99 && length < 1.01, `collapsed face at frame ${f + 1}, vertex ${i}`)
+    }
+  }
+})
+
 function observeLemur() {
   // Each observation needs its own dynamic mesh, including the neutral reference.
   const source = meshes.find(m => m.yoga)
@@ -154,14 +188,18 @@ function observeLemur() {
   // along the ears isolates eye travel from the turn of the whole head.
   const point = i => new Vector3().fromBufferAttribute(position, i)
   const vertices = Array.from({ length: position.count }, (_, i) => i)
-  const face = vertices.filter(i => position.getZ(i) > 2.7)
+  const { indices, gaze } = source.yoga
+  const head = new Set(gaze.head)
+  const eyes = new Set(gaze.eyes.map(([i]) => i))
+  const face = vertices.filter(i => head.has(indices[i]))
   const left = face.reduce((a, b) => position.getX(a) < position.getX(b) ? a : b)
   const right = face.reduce((a, b) => position.getX(a) > position.getX(b) ? a : b)
-  const glint = face.reduce((a, b) => position.getY(a) < position.getY(b) ? a : b)
+  const front = (a, b) => position.getY(a) < position.getY(b) ? a : b
+  const glint = face.filter(i => eyes.has(indices[i])).reduce(front)
   const offset = position.getX(glint) - position.getX(left)
-  const nose = vertices.filter(i => position.getZ(i) > 2.4)
-    .reduce((a, b) => position.getY(a) < position.getY(b) ? a : b)
-  const foot = vertices.reduce((a, b) => position.getZ(a) < position.getZ(b) ? a : b)
+  const nose = face.reduce(front)
+  const noseRadius = point(nose).distanceTo(new Vector3().fromArray(gaze.frames[0]))
+  const foot = standingSoles(position)[0][0]
   function move(x, y, z) {
     camera.position.copy(lemur.mesh.position).add(new Vector3(x, y, z))
     update(camera, 1)
@@ -175,7 +213,7 @@ function observeLemur() {
       nose: point(nose), foot: point(foot),
     }
   }
-  return { move, sample }
+  return { move, sample, noseRadius }
 }
 
 test('nearby flight leads with the eyes and eases the head through a comfortable arc', () => {
@@ -215,6 +253,8 @@ test('nearby flight leads with the eyes and eases the head through a comfortable
 test('a slow strafe keeps the eyes and head tracking through every frame of the yoga flow', () => {
   const neutral = observeLemur(), watching = observeLemur()
   const { period, fps, blink } = meshes.find(m => m.yoga).yoga
+  // A longer muzzle travels farther under the same 30 degree head turn.
+  const maxTravel = 2 * neutral.noseRadius * Math.sin(Math.PI / 12)
   let previous
   for (let i = 0; i <= period; i++) {
     const t = (period + i) / fps // Resume after a pause and cross the loop boundary.
@@ -224,7 +264,7 @@ test('a slow strafe keeps the eyes and head tracking through every frame of the 
     const turn = gaze.nose.sub(rest.nose)
     const eye = gaze.eye - rest.eye
     assert.deepEqual(gaze.foot, rest.foot)
-    assert.ok(turn.length() < .17 && Math.abs(eye) < .009, `limits at frame ${i + 1}`)
+    assert.ok(turn.length() <= maxTravel && Math.abs(eye) < .009, `limits at frame ${i + 1}`)
     if (previous) assert.ok(turn.distanceTo(previous) < .01, `jump at frame ${i + 1}`)
     if (Math.abs(x) > 2) {
       assert.ok(Math.sign(x) * turn.x > .04, `nose at frame ${i + 1}`)

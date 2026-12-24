@@ -46,8 +46,24 @@ def review(scene):
         camera.rotation_euler = (Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler()
         camera.data.ortho_scale = width
         studio.render.resolution_x,studio.render.resolution_y = size
-        studio.render.filepath = '//lemur-'+name+'.png'
+        studio.render.filepath = '//lemur-'+name+studio.render.file_extension
         bpy.ops.render.render(scene=studio.name,write_still=True)
+
+    if '--comparison' in sys.argv:
+        # Render the same two orthographic views on either revision of the rig.
+        # Keep the gaze neutral even when reviewing a different flight path.
+        scene.camera = scene.objects['Atlas | orthographic']
+        studio.render.image_settings.file_format = 'JPEG'
+        studio.render.image_settings.quality = 96
+        for label,left,right,height,size in [
+                ('Mountain',-1.57,.86,1.49,(1320,1000)),
+                ('Lotus',-1.02,.72,.87,(1560,840))]:
+            front = snapshot(POSES[label],left)
+            profile = snapshot(POSES[label],right,90)
+            render(label.lower(),size,4.5 if label=='Mountain' else 4.16,
+                   (0,-12,height+1.4),(0,0,height))
+            front.hide_render = profile.hide_render = True
+        return
 
     poses = [snapshot(frame,x,yaw) for frame,x,yaw in
              zip(POSES.values(),[-5.78,-3.08,-.43,2.49,5.46],[0,8,0,-12,0],strict=True)]
