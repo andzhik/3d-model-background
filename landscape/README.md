@@ -64,7 +64,7 @@ mooring ropes. Each location also has a matching aerial view.
 ### Trails and clearings
 
 Collections **15–19** hold the five new stops. Select the named prop in
-each collection and press **Numpad .** to frame it. At First Light, look
+each collection and press **Numpad .** to frame it. At Lakeview Bench, look
 north from just above the bench to see the sun across Mirror Lake.
 
 [`terrain.py`](model/valley/terrain.py) defines the sites and fits the

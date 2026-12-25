@@ -641,7 +641,7 @@ test('wave keys vary in phase and strength across the lake and loop in 70 second
 test('the five new stops face their exported landmarks and keep the location label on approach', () => {
   const flight = new Flight(grid)
   const camera = new PerspectiveCamera(82, 390 / 844, .08, 1100)
-  for (const name of ['Bell Meadow', "Woodcutter's Bend", 'First Light', 'Ember Cove', 'Honey Hill']) {
+  for (const name of ['Bell Meadow', "Woodcutter's Bend", 'Lakeview Bench', 'Ember Cove', 'Honey Hill']) {
     const place = landmarks.find(p => p.name === name)
     const prop = meshes.find(m => m.name.startsWith(name + ' |'))
     flight.visit(place)

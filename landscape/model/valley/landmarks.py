@@ -7,7 +7,7 @@ from mathutils.kdtree import KDTree
 
 from .geometry import Mesh, col, collection, place
 from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD
-from .terrain import BELL, BEND, CART, EMBER, FOOT, HONEY, LIGHT, SITES, samples
+from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
 
 rng = Random(238)
 pick, rand = rng.choice, rng.uniform
@@ -342,7 +342,7 @@ def landmarks(scene,basin,mats):
     for i,(name,site,details,build) in enumerate([
         ('Bell Meadow',BELL,'Highland cow & trough',meadow),
         ("Woodcutter's Bend",BEND,'split logs, block & cart',woodlot),
-        ('First Light',LIGHT,'split pine bench',bench),
+        ('Lakeview Bench',BENCH,'split pine bench',bench),
         ('Ember Cove',EMBER,'kettle & fire ring',camp),
         ('Honey Hill',HONEY,'painted hives',apiary),
     ],15):
@@ -354,7 +354,7 @@ def landmarks(scene,basin,mats):
             obj.data.materials.append(mats['light'])
             for j in range(embers,len(m.f)):
                 obj.data.polygons[j].material_index = 1
-        if site==LIGHT:
+        if site==BENCH:
             for x,y,h in [(-6.32,37.2,4.25),(1.72,41.51,5.56)]:
                 place(group,bpy.data.meshes['Fir 03'],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))
     flowers(bpy.data.collections['06  |  Alpine flowers & sedges'],basin)

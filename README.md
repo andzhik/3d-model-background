@@ -61,7 +61,7 @@ The gold dots mark the sights. Each label takes you to a view nearby.
   half-loaded cart carries the same firewood you can see behind the chalet.
 - Skirt the well and fly through the open gate to **Bell Meadow**. Look for
   the cow's brass bell and the strip of short grass leading to the trough.
-- Stay on the path as it winds north to the bench at **First Light**.
+- Stay on the path as it winds north to **Lakeview Bench**.
   Choose **Clockwise**, then press **P** to hold the sun just above the
   pass and see it reflected in Mirror Lake.
 - Off the path, follow the yellow flowers up **Honey Hill** to the painted

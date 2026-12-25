@@ -43,10 +43,10 @@ FOOT = [(18.3,2.22),(20,.76),(23.1,.31),(25.5,1.31),(26,4.6),(27.3,6.3),
 # back into the hills before reaching the water or the original roads.
 BELL = (35,11.5,2.85)
 BEND = (-49,-7,8.8)
-LIGHT = (-2.8,39,1.62)
+BENCH = (-2.8,39,1.62)
 EMBER = (2,-124,1.46)
 HONEY = (70,22,6.7)
-SITES = [(BELL,3.42),(BEND,3.75),(LIGHT,1.95),(EMBER,2.85),(HONEY,4.5)]
+SITES = [(BELL,3.42),(BEND,3.75),(BENCH,1.95),(EMBER,2.85),(HONEY,4.5)]
 
 
 def cubic(a,b,c,d,t):

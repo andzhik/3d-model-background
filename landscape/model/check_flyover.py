@@ -12,7 +12,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley.daylight import SUN
-from valley.terrain import CART, FOOT, LIGHT, SITES, samples
+from valley.terrain import BENCH, CART, FOOT, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -398,7 +398,7 @@ def check_trails(scene,terrain):
 
     # Seated eye height above the split log. Test the direct and reflected
     # paths to the disc, allowing for the moving water around its mean plane.
-    eye = Vector(LIGHT)+Vector((0,0,1.29))
+    eye = Vector(BENCH)+Vector((0,0,1.29))
     mirror = Vector((SUN.x,SUN.y,-SUN.z))
     glint = eye+mirror*(eye.z/SUN.z)
     assert not scene.ray_cast(deps,eye,SUN)[0]

@@ -6,7 +6,7 @@ export const bounds = { east: 190, north: 205, ceiling: 85 }
 const stops = [
   { name: 'Bell Meadow', eye: [32.45, 6.7, 5.09], aim: [34.72, 11.5, 3.75], label: [82, 51] },
   { name: "Woodcutter's Bend", eye: [-46.5, -13, 11.65], aim: [-49, -7, 9.54], label: [18, 65] },
-  { name: 'First Light', eye: [-3.13, 34.75, 3.55], aim: [-2.8, 39, 2.53], label: [18, 43] },
+  { name: 'Lakeview Bench', eye: [-3.13, 34.75, 3.55], aim: [-2.8, 39, 2.53], label: [18, 43] },
   { name: 'Ember Cove', eye: [6.45, -122.4, 4.08], aim: [2, -124, 2.18], label: [82, 86] },
   { name: 'Honey Hill', eye: [68, 15.45, 9.43], aim: [70, 22, 7.43], label: [82, 34] },
 ]
