@@ -82,6 +82,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     cosWeights: { value: new THREE.Vector4() },
     waterOpacity: { value: waterSettings.opacity },
     fadeDepth: { value: waterSettings.fadeDepth },
+    firelight: { value: new THREE.Vector4() },
   }
   const land = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms })
   const transition = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, defines: { LOD: 1 } })
@@ -90,7 +91,10 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     transparent: true, depthWrite: false,
   })
   const valley = populate(scene, meshes, land, water, transition)
-  const { lemur, falls } = valley
+  const { lemur, falls, fire } = valley
+  // Hold the light among the flame tips, above the stones that ring them.
+  const glow = uniforms.firelight.value.setFromMatrixPosition(fire.mesh.matrix)
+  glow.z += .64
   const updateShadows = sunlight(renderer, valley.landscape, lemur.mesh, uniforms)
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
@@ -187,9 +191,12 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     }
     if (flight || lightChanged) valley.update(camera, levels[level].detail, direction, uniforms.reflections.value)
     if (falls.mesh.visible) falls.animate(time)
+    if (fire.mesh.visible) fire.animate(time)
+    const flickering = fire.mesh.visible && camera.position.distanceToSquared(fire.mesh.position) < 60 ** 2
+    glow.w = 1 + .1 * Math.sin(9.4 * time) + .06 * Math.sin(22 * time + 2) + .04 * Math.sin(37 * time)
     // Both passes must see the same light, pose and shadow maps, even in a hover.
     updateShadows(shadows, lightChanged, lemur.animate(time, pose))
-    if ((flight || lightChanged || falls.mesh.visible) && uniforms.reflections.value) reflect()
+    if ((flight || lightChanged || falls.mesh.visible || flickering) && uniforms.reflections.value) reflect()
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
       const phase = time * 2 * Math.PI / period

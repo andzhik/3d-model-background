@@ -12,7 +12,7 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley.daylight import SUN
-from valley.terrain import BENCH, CART, FOOT, SITES, samples
+from valley.terrain import BENCH, CART, EMBER, FOOT, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -336,6 +336,40 @@ def check_waterfall(scene,terrain):
           f'and splash checked over {period} frames.')
 
 
+def check_campfire(scene):
+    fire, = (o for o in scene.objects if o.name.startswith('Campfire | flames'))
+    lamp, = (o for o in scene.objects if o.type=='LIGHT' and o.data.type=='POINT')
+    camp, = (o for o in scene.objects if o.name.startswith('Ember Cove |'))
+    site = Vector(EMBER)
+    assert (lamp.location-site).xy.length<.01 and .5<lamp.location.z-site.z<1
+    deps = bpy.context.evaluated_depsgraph_get()
+    original = scene.frame_current
+    period = len(fire.data.shape_keys.key_blocks)-1
+    assert (scene.frame_end-scene.frame_start)%period==0
+    energy = set()
+    for frame in range(1,period+2):
+        scene.frame_set(frame)
+        points = [fire.matrix_world@v.co-site for v in fire.evaluated_get(deps).data.vertices]
+        energy.add(round(lamp.evaluated_get(deps).data.energy,2))
+        # Flames stay within the stones. Only sparks climb past the lid.
+        assert min(p.z for p in points)>.05
+        assert all(p.xy.length<.95 for p in points if p.z<1.3), frame
+        assert 1.3<max(p.z for p in points)<2.7, frame
+        if frame==1:
+            start = points
+        else:
+            assert max((b-a).length for a,b in zip(previous,points))>.02, frame
+        previous = points
+    assert max((b-a).length for a,b in zip(start,points))<.001
+    assert len(energy)>period/3 and min(energy)>50
+    # The kettle can be seen from the browser's landing view.
+    eye,aim = Vector((6.45,-122.4,4.08)),site+Vector((0,0,1.08))
+    hit,point,_,_,obj,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+    assert hit and obj==camp and (point-aim).length<.5, (obj,point)
+    scene.frame_set(original)
+    print(f'Campfire loops over {period} frames inside its stones. Kettle visible on arrival.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -443,6 +477,7 @@ def check(scene):
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
     check_waterfall(scene,terrain)
+    check_campfire(scene)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

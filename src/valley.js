@@ -81,7 +81,8 @@ function movingMesh({ name, geometry, matrices }, { indices, vertices }, materia
   return { mesh, points, apply }
 }
 
-function waterfall(source, material) {
+// Loop the shape keys of the falls or the campfire at any frame rate.
+function looping(source, material) {
   const { mesh, points, apply } = movingMesh(source, source.cascade, material)
   const { period, fps, scale, samples } = source.cascade
   function animate(seconds) {
@@ -281,7 +282,7 @@ function scenery(parts, material) {
 }
 
 export function populate(scene, meshes, land, water, transition) {
-  let lemur, falls
+  let lemur, falls, fire
   const cells = new Map()
   const batches = []
   const fixed = []
@@ -304,8 +305,10 @@ export function populate(scene, meshes, land, water, transition) {
       continue
     }
     if (source.cascade) {
-      falls = waterfall(source, land)
-      scene.add(falls.mesh)
+      const loop = looping(source, land)
+      if (name.startsWith('Campfire ')) fire = loop
+      else falls = loop
+      scene.add(loop.mesh)
       continue
     }
     if (name.startsWith('Cumulus ')) {
@@ -368,10 +371,11 @@ export function populate(scene, meshes, land, water, transition) {
       for (const batch of batches) batch.upload()
     }
     lemur.cull(camera.position, frustum, sun)
-    if (falls) {
-      falls.mesh.updateMatrixWorld()
-      falls.mesh.visible = frustum.intersectsObject(falls.mesh)
+    for (const loop of [falls, fire]) {
+      if (!loop) continue
+      loop.mesh.updateMatrixWorld()
+      loop.mesh.visible = frustum.intersectsObject(loop.mesh)
     }
   }
-  return { lake, landscape, lemur, falls, update }
+  return { lake, landscape, lemur, falls, fire, update }
 }

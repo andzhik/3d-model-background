@@ -96,6 +96,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
   uniform vec2 texel;
   uniform bool mirrored;
   uniform float fadeDepth;
+  uniform vec4 firelight; // Position and flickering strength.
   varying vec4 tint;
   varying vec3 point;
   varying vec3 landNormal;
@@ -155,6 +156,14 @@ export const fragmentShader = atmosphere + /* glsl */ `
     #ifndef WATER
       // The shadow map omits water. Filter sunlight reaching the bed here.
       if (point.z < 0.) direct *= vec3(.22, .68, .84);
+      vec3 toFire = firelight.xyz - point;
+      float d2 = dot(toFire, toFire);
+      if (d2 < 36.) {
+        // Fade to nothing at 6 m, the edge of the level ground around the camp.
+        float fade = 1. - d2 / 36.;
+        float facing = max(dot(faceNormal, toFire) / sqrt(d2 + .01), 0.);
+        direct += vec3(2.9, 1.15, .32) * firelight.w * facing * fade * fade / (1. + d2);
+      }
     #endif
     vec3 rgb = pigmentColor * sqrt(ambient + direct + tint.a * 3.1875);
     // Compress highlights on the snowy faces, the clouds and the lit windows.

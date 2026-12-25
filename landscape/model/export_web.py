@@ -16,7 +16,7 @@ from valley.gaze import GAZE
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
 WAVES = json.loads((Path(__file__).parent / 'valley' / 'water.json').read_text())['waves']
-EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88,
+EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Campfire': 2.6, 'Sunlit mist': .88,
             'Lamplight | mine': .5, 'Whitewater': .36}
 
 
@@ -205,8 +205,8 @@ def export():
         raise RuntimeError('Run in a separate background Blender process.')
     skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
     info, samples, bounds = yoga(skin)
-    jet, = (obj for obj in bpy.context.scene.objects if obj.name.startswith('Waterfall |'))
-    flow, falling, spray = cascade(jet)
+    loops = {obj.data: cascade(obj) for obj in bpy.context.scene.objects
+             if obj.name.startswith(('Waterfall |', 'Campfire | flames'))}
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:
@@ -216,7 +216,7 @@ def export():
             groups[obj.data].append(obj)
 
     data, meshes = bytearray(), []
-    grid = clearance(groups, data, np.vstack([bounds, spray]))
+    grid = clearance(groups, data, np.vstack([bounds, *(reach for _, _, reach in loops.values())]))
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
         count, distant = triangles(mesh, data, water)
@@ -228,9 +228,9 @@ def export():
         if mesh.name == skin.data.name:
             meshes[-1]['yoga'] = info
             data.extend(samples)
-        if mesh == jet.data:
-            meshes[-1]['cascade'] = flow
-            data.extend(falling)
+        if mesh in loops:
+            meshes[-1]['cascade'], motion, _ = loops[mesh]
+            data.extend(motion)
     header = json.dumps(dict(grid=grid, meshes=meshes), separators=(',', ':')).encode()
     # Align the float arrays following the uint16 height grid.
     header += b' ' * (-(len(header) + grid['size']**2 * 2) % 4)

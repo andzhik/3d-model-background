@@ -5,8 +5,9 @@ from random import Random
 import bpy
 from mathutils.kdtree import KDTree
 
+from . import campfire
 from .geometry import Mesh, col, collection, place
-from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD
+from .homestead import BARK, CREAM, EDGE, IRON, OAK, TEAL, WOOD
 from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
 
 rng = Random(238)
@@ -204,41 +205,14 @@ def cup(m,x,y,z):
 
 
 def camp(m):
+    # The fire ring has its own seed. Skip the draws the camp once took from
+    # the shared ones to keep the hives, bees and flowers built after it.
+    rng.getrandbits(32*446)
+    m.rng.getrandbits(32*10048)
     # West is open to the water. The seat looks past the fire to the falls.
-    m.pole((1.61,-1.665,.218),(1.61,1.665,.218),.291,BARK,10)
-    for s in (-1,1):
-        m.pole((1.61,s*1.657,.218),(1.61,s*1.679,.218),.229,EDGE,9)
-        m.pole((1.61,s*1.67,.218),(1.61,s*1.685,.218),.14,OAK,9)
-    cup(m,1.61,-1.19,.49)
-    m.pole((0,0,-.06),(0,0,.046),1.14,'473337',13)
-    for i in range(13):
-        a = i*tau/13
-        m.lump((1.04*cos(a),1.04*sin(a),.116),(.297,.267,rand(.218,.339)),pick(STONE),6,.18,True)
-    for a in (.2,1.48,2.46):
-        x,y = .653*cos(a),.653*sin(a)
-        m.pole((-x,-y,.174),(x,y,.151),.142,'33212a',7)
-    for i in range(3):
-        a = 1.13+i*tau/3
-        m.pole((1.42*cos(a),1.42*sin(a),-.09),(-.09*cos(a),-.09*sin(a),1.876),
-               .062,WOOD,7,.048)
-    m.pole((0,0,1.58),(0,0,1.76),.124,'ccb178',8)
-    m.pole((0,0,1.22),(0,0,1.643),.026,IRON,6)
-    soot = '252332'
-    m.pole((0,0,.416),(0,0,.55),.205,soot,10,.341)
-    m.pole((0,0,.55),(0,0,.837),.341,'393747',10,.248)
-    m.pole((0,0,.824),(0,0,.894),.271,soot,10,.144)
-    m.pole((0,0,.889),(0,0,.958),.056,BRASS)
-    m.pole((.207,0,.57),(.445,0,.675),.124,soot,8,.073)
-    m.pole((.445,0,.667),(.496,0,.82),.078,IRON,8,.051)
-    for s in (-1,1):
-        m.pole((0,s*.271,.748),(0,s*.301,1.112),.025,IRON)
-        m.pole((0,s*.301,1.112),(0,0,1.253),.026,IRON)
-    first = len(m.f)
-    for i in range(50):
-        a,d = rand(0,tau),rand(.11,.731)
-        m.lump((d*cos(a),d*sin(a),rand(.111,.246)),(.124,.104,.106),
-               pick(['ff370c','ff7312','ffb922','cc230b']),5)
-    return first
+    glow = campfire.camp(m)
+    cup(m,2.12,-1.17,.565)
+    return glow
 
 
 def apiary(m):
@@ -348,12 +322,13 @@ def landmarks(scene,basin,mats):
     ],15):
         group = collection(f'{i}  |  {name}',scene.collection)
         m = Mesh()
-        embers = build(m)
+        glow = build(m)
         obj = m.emit(group,f'{name} | {details}',mats['land'],site)
-        if embers is not None:
-            obj.data.materials.append(mats['light'])
-            for j in range(embers,len(m.f)):
+        if site==EMBER:
+            obj.data.materials.append(mats['flame'])
+            for j in glow:
                 obj.data.polygons[j].material_index = 1
+            campfire.ignite(scene,group,mats,site)
         if site==BENCH:
             for x,y,h in [(-6.32,37.2,4.25),(1.72,41.51,5.56)]:
                 place(group,bpy.data.meshes['Fir 03'],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))

@@ -5,7 +5,7 @@ from random import Random
 import bpy
 from mathutils import Matrix, Vector
 
-from .geometry import Mesh, UP, blend, collection, place, smooth
+from .geometry import Mesh, UP, blend, collection, cycle, place, smooth
 
 
 SITE = Matrix.Translation((-45,-126,0)) @ Matrix.Rotation(atan2(.6,.8),4,'Z')
@@ -212,15 +212,5 @@ def waterfall(scene,mats,rocks):
     jet = water(0).emit(group,'Waterfall | spring, cascade & spray',mats['foam'])
     jet.matrix_world = SITE
     jet.visible_shadow = False
-    jet.shape_key_add(name='Basis')
-    keys = jet.data.shape_keys
-    keys.use_relative = False
     frames = round(PERIOD*scene.render.fps)
-    for i in range(1,frames+1):
-        key = jet.shape_key_add(name=f'Flow {i:02}',from_mix=False)
-        for vert,p in zip(key.data,water(i/scene.render.fps).v,strict=True):
-            vert.co = p
-    for key in keys.key_blocks:
-        key.interpolation = 'KEY_LINEAR'
-    clock = keys.driver_add('eval_time').driver
-    clock.expression = f'((frame-1) % {frames}) * {keys.key_blocks[1].frame}'
+    cycle(jet,'Flow',[water(i/scene.render.fps).v for i in range(1,frames+1)])

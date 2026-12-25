@@ -22,8 +22,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 61)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13850)
+  assert.equal(meshes.length, 62)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13851)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
@@ -521,7 +521,7 @@ test('the South Tarn view includes the animated falls, with a looping drop and s
   update(camera, 1)
   assert.ok(falls.mesh.visible)
   const { position, normal } = falls.mesh.geometry.attributes
-  const { fps, period } = meshes.find(m => m.cascade).cascade
+  const { fps, period } = meshes.find(m => m.name.startsWith('Waterfall')).cascade
   falls.animate(0)
   const start = position.array.slice()
   const previous = start.slice()
@@ -654,6 +654,41 @@ test('the five new stops face their exported landmarks and keep the location lab
   }
   const coals = meshes.find(m => m.name.startsWith('Ember Cove')).geometry.attributes.pigment
   assert.ok(coals.array.some((v, i) => i % 4 === 3 && v === 208))
+})
+
+test('the campfire flickers within its stones in a seamless loop and rests out of view', () => {
+  const { fire, update } = populate(new Scene(), meshes)
+  const { fps, period } = meshes.find(m => m.name.startsWith('Campfire')).cascade
+  assert.equal(70 * fps % period, 0)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(name) {
+    flight.visit(landmarks.find(place => place.name === name))
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look('Lotus Point')
+  assert.ok(!fire.mesh.visible)
+  look('Ember Cove')
+  assert.ok(fire.mesh.visible)
+  const { position, pigment } = fire.mesh.geometry.attributes
+  assert.ok(pigment.array.every((v, i) => i % 4 !== 3 || v === 208))
+  fire.animate(0)
+  const start = position.array.slice()
+  const previous = start.slice()
+  for (let frame = 1; frame <= period; frame++) {
+    fire.animate(frame / fps)
+    let moved = 0
+    for (let i = 0; i < position.array.length; i += 3) {
+      const [x, y, z] = position.array.subarray(i, i + 3)
+      if (z < 1.2) assert.ok(Math.hypot(x, y) < .95 && z > 0)
+      moved = Math.max(moved, Math.abs(z - previous[i + 2]))
+    }
+    assert.ok(moved > .01, `campfire frame ${frame}`)
+    previous.set(position.array)
+  }
+  assert.deepEqual(position.array, start)
 })
 
 test('the clearance grid allows low flight through the gate and along both trails', () => {

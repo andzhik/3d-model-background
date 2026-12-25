@@ -47,6 +47,21 @@ def place(group, data, loc=(0, 0, 0), scale=1, yaw=0, name=None):
     return obj
 
 
+def cycle(obj, name, samples):
+    """Loop through absolute shape keys, one per frame. The last repeats the first."""
+    obj.shape_key_add(name='Basis')
+    keys = obj.data.shape_keys
+    keys.use_relative = False
+    for i, points in enumerate(samples, 1):
+        key = obj.shape_key_add(name=f'{name} {i:02}', from_mix=False)
+        for vert, p in zip(key.data, points, strict=True):
+            vert.co = p
+    for key in keys.key_blocks:
+        key.interpolation = 'KEY_LINEAR'
+    clock = keys.driver_add('eval_time').driver
+    clock.expression = f'((frame-1) % {len(samples)}) * {keys.key_blocks[1].frame}'
+
+
 class Mesh:
     def __init__(self):
         self.v, self.f, self.colors = [], [], []

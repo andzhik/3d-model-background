@@ -87,6 +87,19 @@ continuous mesh that reaches below the lowest wave. The sheet, white streaks,
 spray and spreading foam use 42 frames of absolute shape keys. The web
 export stores those frames and includes their motion in the clearance grid.
 
+### Ember Cove campfire
+
+In **18 | Ember Cove**, select **Ember Cove | kettle & fire ring** and press
+**Numpad .** to frame the camp. Press **Space** to watch the flames lick
+around the kettle and the sparks climb past the chain.
+
+[`campfire.py`](model/valley/campfire.py) builds the stones, charred logs,
+kettle, tripod, log seat and woodpile from its own random seed, so changes
+there leave the rest of the valley in place. The flames and sparks use 48
+frames of absolute shape keys, like the falls. A small point light flickers
+above the coals. In the browser, `firelight` in [`shaders.js`](../src/shaders.js)
+stands in for that light and fades out 6 m from the fire. It casts no shadows.
+
 ### Inspect the lemur
 
 ![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
@@ -167,7 +180,8 @@ checks that the underwater objects sit on the bed below the lowest wave
 and that the river, lake and tarn each contain all three kinds of detail. It
 checks the waterfall for folds and contact with the tarn throughout the
 loop, measures downward flow and splash, and checks sightlines from
-above and at water level. It
+above and at water level. It checks that the campfire loops, stays inside
+its stones and leaves the kettle in view on arrival. It
 casts rays through the mine to check the opening, the floor and the view of
 the lantern from the edge of the flying area. It checks the new props
 against the ground, samples the cart track and the footpath through the

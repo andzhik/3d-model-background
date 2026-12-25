@@ -76,10 +76,15 @@ def pigment(name,kind='land'):
         shader.inputs['Metallic'].default_value = .08
         shader.inputs['IOR'].default_value = 1.333
         shader.inputs['Specular IOR Level'].default_value = .68
-    if kind in ('light','cloud','lamplight','foam'):
+    if kind in ('light','flame','cloud','lamplight','foam'):
         links.new(color.outputs[0],shader.inputs['Emission Color'])
         shader.inputs['Emission Strength'].default_value = {
-            'light':2.6,'cloud':.88,'lamplight':.5,'foam':.36}[kind]
+            'light':2.6,'flame':.8,'cloud':.88,'lamplight':.5,'foam':.36}[kind]
+    if kind=='flame':
+        # The lamp among the flames would bleach them. Leave only their own light.
+        links.remove(shader.inputs['Base Color'].links[0])
+        shader.inputs['Base Color'].default_value = (0,0,0,1)
+        shader.inputs['Specular IOR Level'].default_value = 0
     if kind=='foam':
         shader.inputs['Roughness'].default_value = .28
     # Favor horizontal distance so an overhead plan stays readable.
@@ -204,5 +209,5 @@ def daylight(scene):
     scene.render.fps = 24
     scene.render.filepath = '//frames/alpenglow_'
     return {k:pigment(n,k) for k,n in [('land','Alpine pigments'),('water','Glacial water'),
-        ('cloud','Sunlit mist'),('light','Hearth'),('lamplight','Lamplight | mine'),
+        ('cloud','Sunlit mist'),('light','Hearth'),('flame','Campfire'),('lamplight','Lamplight | mine'),
         ('peaks','Rose light | summit faces'),('foam','Whitewater')]}
