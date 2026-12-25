@@ -76,7 +76,7 @@ camera stays above obstacles even when you point straight down.
 
 **Settings** lets you change look sensitivity, invert vertical look, display
 the frame rate and choose a graphics preset. **Auto** reduces resolution,
-tree detail and reflections when sustained flight drops below 45 FPS.
+model detail and reflections when sustained flight drops below 45 FPS.
 **Performance** keeps those costs low. **High** prioritizes detail.
 
 When browser storage is available, reloading brings you back to the same
@@ -119,6 +119,10 @@ Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
 Settings, close it and click the landscape. Press **R** and hold **Shift + W**
 through the woods to the boundary.
+
+See the [matched views and flight profile](landscape/detail/README.md) to
+compare the cottage, bridge and jetty at two heights and check the cost of
+trees, shrubs and rocks across the three presets.
 
 The [scene guide](landscape/README.md#export-for-threejs) covers regenerating
 the web asset after Blender changes.

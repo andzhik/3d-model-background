@@ -50,6 +50,7 @@ def place(group, data, loc=(0, 0, 0), scale=1, yaw=0, name=None):
 class Mesh:
     def __init__(self):
         self.v, self.f, self.colors = [], [], []
+        self.rng = rng
 
     def point(self, p):
         self.v.append(Vector(p))
@@ -67,7 +68,7 @@ class Mesh:
         for i in range(len(lower)):
             a, b, c, d = lower[i-1], lower[i], upper[i], upper[i-1]
             for f in ([(a,b,c), (a,c,d)] if triangles else [(a,b,c,d)]):
-                self.face(f, tint(color)*rng.uniform(1-vary, 1+vary))
+                self.face(f, tint(color)*self.rng.uniform(1-vary, 1+vary))
 
     def solid(self, ring, offset, color, vary=.04):
         """Extrude a polygon wound counterclockwise as seen from its top."""
@@ -104,14 +105,16 @@ class Mesh:
         self.join(low, high, color, .07)
         self.face(low[::-1], tint(color)*.82)
         self.face(high, color)
+        return low, high
 
     def lump(self, center, radii, color, n=8, jag=.15, flat=False):
         """Angular, asymmetric ellipsoid used for crowns, cumulus and stone."""
         x, y, z = center
         a, b, c = radii
+        rng = self.rng
         phase = rng.random()*tau
         base = self.point((x,y,z-c))
-        prev = []
+        rows = []
         for k, (h,r) in enumerate([(-.88 if flat else -.61,.68),(-.19,1),(.58,.78)]):
             row = []
             for i in range(n):
@@ -119,15 +122,16 @@ class Mesh:
                 w = r*rng.uniform(1-jag,1+jag)
                 dz = h+rng.uniform(-jag,jag)*(.25 if flat and not k else 1)
                 row.append(self.point((x+a*w*cos(t),y+b*w*sin(t),z+c*dz)))
-            if prev:
-                self.join(prev,row,tint(color)*(.86 if k==1 else 1),.083,True)
+            if rows:
+                self.join(rows[-1],row,tint(color)*(.86 if k==1 else 1),.083,True)
             else:
                 for j in range(n):
                     self.face((base,row[j],row[j-1]),tint(color)*.72)
-            prev = row
+            rows.append(row)
         tip = self.point((x+a*rng.uniform(-.22,.22), y+b*rng.uniform(-.22,.22), z+c))
         for j in range(n):
-            self.face((prev[j-1],prev[j],tip),tint(color)*rng.uniform(.99,1.1))
+            self.face((row[j-1],row[j],tip),tint(color)*rng.uniform(.99,1.1))
+        return base, rows, tip
 
     def data(self, name, material):
         data = bpy.data.meshes.new(name)

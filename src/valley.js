@@ -37,7 +37,15 @@ export function unpack(buffer) {
   grid.heights = read(Uint16Array, grid.size ** 2)
   for (const mesh of meshes) {
     mesh.geometry = geometry(mesh.count, mesh.waterVertices)
-    if (mesh.distant) mesh.low = geometry(mesh.distant)
+    if (mesh.distant) {
+      const low = new THREE.BufferGeometry()
+      low.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
+      low.setAttribute('pigment', mesh.geometry.attributes.pigment)
+      // Compute flat normals for the transition before dropping collapsed faces.
+      low.computeVertexNormals()
+      low.setIndex(new THREE.BufferAttribute(read(Uint32Array, mesh.distant * 3), 1))
+      mesh.low = low
+    }
     mesh.matrices = read(Float32Array, mesh.instances * 16)
     const motion = mesh.yoga ?? mesh.cascade
     if (motion) {
@@ -160,46 +168,129 @@ function batch(scene, geometry, material, size) {
   mesh.frustumCulled = false // Per-instance culling below
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   scene.add(mesh)
-  return mesh
+  // Matrices never move. A camera step often changes only the blend, or
+  // removes a few copies from the end of an otherwise identical list.
+  const previous = new Array(size)
+  const { lodBlend } = geometry.attributes
+  let matricesChanged = false
+  let blendChanged = false
+  function reset() {
+    mesh.count = 0
+    mesh.layers.disableAll()
+  }
+  function pack(matrix, visible, reflected, amount) {
+    const i = mesh.count++
+    if (visible) mesh.layers.enable(1)
+    if (reflected) mesh.layers.enable(2)
+    if (previous[i] !== matrix) {
+      previous[i] = matrix
+      mesh.setMatrixAt(i, matrix)
+      matricesChanged = true
+    }
+    if (lodBlend && lodBlend.getX(i) !== amount) {
+      lodBlend.setX(i, amount)
+      blendChanged = true
+    }
+  }
+  function upload() {
+    mesh.visible = mesh.count > 0
+    if (matricesChanged) uploadPrefix(mesh.instanceMatrix, mesh.count)
+    if (blendChanged) uploadPrefix(lodBlend, mesh.count)
+    matricesChanged = blendChanged = false
+  }
+  return { reset, pack, upload }
+}
+
+function uploadPrefix(attribute, count) {
+  attribute.clearUpdateRanges()
+  attribute.addUpdateRange(0, count * attribute.itemSize)
+  attribute.needsUpdate = true
+}
+
+function transitionGeometry(geometry, low, instances) {
+  // Share the full-resolution attributes with the stationary shadow casters.
+  const result = new THREE.BufferGeometry()
+  for (const [key, value] of Object.entries(geometry.attributes)) result.setAttribute(key, value)
+  result.setAttribute('coarsePosition', low.attributes.position)
+  result.setAttribute('coarseNormal', low.attributes.normal)
+  result.setAttribute('lodBlend', new THREE.InstancedBufferAttribute(new Float32Array(instances), 1)
+    .setUsage(THREE.DynamicDrawUsage))
+  return result
 }
 
 // Pack only visible copies into each draw call. Reuse the arrays every frame.
-function family(scene, source, material) {
+function family(scene, source, material, transition, cells, batches) {
   const { name, geometry, low, instances, matrices } = source
-  const near = batch(scene, geometry, material, instances)
+  const tree = /^(Fir|Aspen|Maple) /.test(name)
+  // Fraction of the vertical field occupied by the bounding sphere. The
+  // two batches coincide throughout the hysteresis band below this size.
+  const coarse = tree ? .135 : .082
+  const near = low ? batch(scene, transitionGeometry(geometry, low, instances), transition, instances)
+    : batch(scene, geometry, material, instances)
   const far = low && batch(scene, low, material, instances)
-  const copies = []
+  batches.push(near)
+  if (far) batches.push(far)
+  const range = name.startsWith('Meadow ') ? 90 : 145
+  function packCopy(copy, eye, visible, reflected, detail, scale) {
+    const { sphere, matrix } = copy
+    const d2 = eye.distanceToSquared(sphere.center)
+    // A skyline tree can still be conspicuous across the entire valley.
+    if (!tree) {
+      const limit = sphere.radius * detail * range
+      copy.hidden = d2 > limit * limit * (copy.hidden ? .81 : 1)
+      if (copy.hidden) return
+    }
+    let amount = 0
+    if (low) {
+      const diameter = scale * sphere.radius / Math.sqrt(d2)
+      copy.distant = diameter < coarse * (copy.distant ? 1 : .85)
+      if (!copy.distant) amount = Math.fround(1 - THREE.MathUtils.smoothstep(diameter, coarse, coarse * 1.8))
+    }
+    // A crown can appear only in the reflection. Share a single upload for
+    // the union of the views, then skip a draw if the whole batch misses.
+    const target = copy.distant ? far : near
+    target.pack(matrix, visible, reflected, amount)
+  }
+  // Test one enclosing sphere for each 24 m patch before visiting its copies.
   for (let i = 0; i < instances; i++) {
     const matrix = new THREE.Matrix4().fromArray(matrices, 16 * i)
     const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix)
-    copies.push({ matrix, sphere })
-  }
-  const range = name.startsWith('Meadow ') ? 90 : 145
-  return (eye, frustum, detail) => {
-    near.count = 0
-    if (far) far.count = 0
-    for (const { sphere, matrix } of copies) {
-      if (!frustum.intersectsSphere(sphere)) continue
-      const d2 = eye.distanceToSquared(sphere.center)
-      const size = sphere.radius * detail
-      if (d2 > (size * range) ** 2) continue
-      const target = far && d2 > (size * 21) ** 2 ? far : near
-      target.setMatrixAt(target.count++, matrix)
-    }
-    near.instanceMatrix.needsUpdate = true
-    if (far) far.instanceMatrix.needsUpdate = true
+    const key = [Math.floor(sphere.center.x / 24), Math.floor(sphere.center.y / 24)].join()
+    if (!cells.has(key)) cells.set(key, { bounds: new THREE.Sphere(), copies: [] })
+    const cell = cells.get(key)
+    cell.bounds.union(sphere)
+    cell.copies.push({ matrix, sphere, distant: false, hidden: false, packCopy })
   }
 }
 
-export function populate(scene, meshes, land, water) {
+// A few dozen props and clouds can share a draw while retaining individual
+// frustum tests, even in the mirror. Keep the watershed out of their bounds.
+function scenery(parts, material) {
+  const capacity = parts.reduce((n, part) => n + part.instances, 0)
+  const vertices = parts.reduce((n, part) => n + part.geometry.attributes.position.count, 0)
+  const props = new THREE.BatchedMesh(capacity, vertices, 0, material)
+  const transform = new THREE.Matrix4()
+  props.sortObjects = false
+  for (const { geometry, instances, matrices } of parts) {
+    const id = props.addGeometry(geometry)
+    for (let i = 0; i < instances; i++) {
+      props.setMatrixAt(props.addInstance(id), transform.fromArray(matrices, i * 16))
+    }
+  }
+  return props
+}
+
+export function populate(scene, meshes, land, water, transition) {
   let lemur, falls
-  const cullers = []
-  const fixed = new Map()
-  const identity = new THREE.Matrix4()
+  const cells = new Map()
+  const batches = []
+  const fixed = []
+  const shadows = []
   const frustum = new THREE.Frustum()
+  const mirror = new THREE.Frustum()
   const matrix = new THREE.Matrix4()
   const lastView = new THREE.Matrix4()
-  let lastDetail
+  let lastDetail, lastReflections
   const lake = new THREE.Group()
   // Keep full instance transforms for the light, independent of view
   // culling and tree detail. Both scenes share the same geometry buffers.
@@ -217,42 +308,64 @@ export function populate(scene, meshes, land, water) {
       scene.add(falls.mesh)
       continue
     }
-    if (instances > 1) {
-      if (!name.startsWith('Cumulus ')) {
-        const casters = new THREE.InstancedMesh(geometry, land, instances)
-        casters.instanceMatrix.array.set(matrices)
-        landscape.add(casters)
-      }
-      cullers.push(family(scene, source, land))
+    if (name.startsWith('Cumulus ')) {
+      fixed.push(source)
       continue
     }
-    // Batch nearby static props in world space. Keep the distant mine,
-    // lake and tarn independently cullable as more stops are added.
+    if (instances > 1) {
+      const casters = new THREE.InstancedMesh(geometry, land, instances)
+      casters.instanceMatrix.array.set(matrices)
+      landscape.add(casters)
+      family(scene, source, land, transition, cells, batches)
+      continue
+    }
     const surface = Boolean(source.waterVertices)
-    const key = surface ? 'water' : [Math.round(matrices[12] / 100), Math.round(matrices[13] / 100)].join()
-    if (!fixed.has(key)) fixed.set(key, { name, surface, parts: [] })
     const transform = new THREE.Matrix4().fromArray(matrices)
-    const part = transform.equals(identity) ? geometry : geometry.clone().applyMatrix4(transform)
-    fixed.get(key).parts.push(part)
-  }
-  for (const { name, surface, parts } of fixed.values()) {
-    const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts)
-    const mesh = new THREE.Mesh(merged, surface ? water : land)
+    if (!surface && !name.startsWith('Watershed ')) {
+      fixed.push(source)
+      shadows.push(geometry.clone().applyMatrix4(transform))
+      continue
+    }
+    const mesh = new THREE.Mesh(geometry, surface ? water : land)
+    mesh.applyMatrix4(transform)
     mesh.name = name
+    // Draw ground first so equal-depth samples at roots and rock bases
+    // resolve the same way on both sides of a material/batch change.
+    if (!surface) mesh.renderOrder = -1
     mesh.matrixAutoUpdate = false
     const parent = surface ? lake : scene
     parent.add(mesh)
     if (!surface) landscape.add(mesh.clone())
   }
-  function update(camera, detail, sun = initialSun) {
+  if (fixed.length) scene.add(scenery(fixed, land))
+  if (shadows.length) landscape.add(new THREE.Mesh(mergeGeometries(shadows), land))
+  function update(camera, detail, sun = initialSun, reflections = false) {
     camera.updateMatrixWorld()
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     // During a hover only the reach of the lemur's shadow changes.
-    if (detail !== lastDetail || !lastView.equals(matrix)) {
+    if (detail !== lastDetail || reflections !== lastReflections || !lastView.equals(matrix)) {
       lastDetail = detail
+      lastReflections = reflections
       lastView.copy(matrix)
       frustum.setFromProjectionMatrix(matrix)
-      for (const cull of cullers) cull(camera.position, frustum, detail)
+      if (reflections) {
+        mirror.copy(frustum)
+        for (const plane of mirror.planes) plane.normal.z *= -1
+      }
+      const scale = camera.projectionMatrix.elements[5] * Math.sqrt(detail)
+      for (const batch of batches) batch.reset()
+      for (const { bounds, copies } of cells.values()) {
+        const inView = frustum.intersectsSphere(bounds)
+        const inMirror = reflections && mirror.intersectsSphere(bounds)
+        if (!inView && !inMirror) continue
+        for (const copy of copies) {
+          const { sphere } = copy
+          const visible = inView && frustum.intersectsSphere(sphere)
+          const reflected = inMirror && sphere.center.z + sphere.radius > 0 && mirror.intersectsSphere(sphere)
+          if (visible || reflected) copy.packCopy(copy, camera.position, visible, reflected, detail, scale)
+        }
+      }
+      for (const batch of batches) batch.upload()
     }
     lemur.cull(camera.position, frustum, sun)
     if (falls) {

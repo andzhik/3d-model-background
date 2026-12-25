@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Alpenglow flight profile</title>
+<style>
+  body { margin: 2rem; font: 16px system-ui; color: #243436; background: #faf8f1 }
+  canvas { position: fixed; visibility: hidden; width: 1280px; height: 720px }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums }
+  td, th { padding: .4rem .8rem; text-align: right; border-bottom: 1px solid #cecfc6 }
+  th { background: #214c42; color: white }
+  tbody tr:nth-child(even) { background: #e3eede }
+</style>
+<h1>Juniper Crossing to the valley boundary</h1>
+<p id="device"></p>
+<p id="progress">Loading both exports…</p>
+<table>
+  <thead><tr><th>Sun<th>Preset<th>Version<th>Buffer<th>Triangles<th>Draws<th>Mean ms<th>Median ms<th>p90 ms</thead>
+  <tbody></tbody>
+</table>
+<script type="module">
+  import { Flight } from '../../src/flight.js'
+  import { Sun } from '../../src/daylight.js'
+
+  // Count actual WebGL submissions across all passes, including Three's
+  // multi-draw path. Only instrument these two local profiling contexts.
+  function counters(gl) {
+    const stats = { calls: 0, triangles: 0 }
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+      const draw = gl[name].bind(gl)
+      gl[name] = (...args) => {
+        const instances = name.endsWith('Instanced') ? args.at(-1) : 1
+        if (instances) stats.calls++
+        stats.triangles += args[name.startsWith('drawArrays') ? 2 : 1] * instances / 3
+        draw(...args)
+      }
+    }
+    const multi = gl.getExtension('WEBGL_multi_draw')
+    if (multi) {
+      const draw = multi.multiDrawArraysWEBGL.bind(multi)
+      multi.multiDrawArraysWEBGL = (mode, starts, first, counts, offset, n) => {
+        if (n) stats.calls++
+        for (let i = 0; i < n; i++) stats.triangles += counts[offset + i] / 3
+        draw(mode, starts, first, counts, offset, n)
+      }
+    }
+    return stats
+  }
+
+  async function version(root, url) {
+    const response = await fetch(url)
+    if (!response.ok || response.headers.get('Content-Type')?.includes('text/html')) {
+      throw new Error('Missing ' + url + '. See the baseline setup in landscape/detail/README.md.')
+    }
+    const { decodeValley } = await import(/* @vite-ignore */ root + 'src/valley.js')
+    const { createRenderer } = await import(/* @vite-ignore */ root + 'src/renderer.js')
+    const { grid, meshes } = await decodeValley(response)
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    const app = createRenderer(canvas, meshes)
+    const gl = canvas.getContext('webgl2')
+    const gpu = gl.getExtension('WEBGL_debug_renderer_info')
+    document.querySelector('#device').textContent = gpu ? gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL) : 'WebGL 2'
+    return { grid, app, gl, stats: counters(gl) }
+  }
+
+  function record(grid) {
+    const flight = new Flight(grid)
+    flight.keys.add('KeyW')
+    flight.keys.add('ShiftLeft')
+    const sun = new Sun()
+    sun.seek(30)
+    sun.toggle()
+    const route = []
+    while (route.length < 900) {
+      const pose = { position: flight.position.clone(), heading: flight.heading, pitch: flight.pitch }
+      route.push({ pose, light: sun.direction.clone() })
+      if (flight.limit === 'Valley boundary') return route
+      flight.advance(1 / 60)
+      sun.advance(1 / 60)
+    }
+    throw new Error('The flight did not reach the valley boundary.')
+  }
+
+  const progress = document.querySelector('#progress')
+  async function compare() {
+    const base = '/landscape/reviews/baseline/'
+    const versions = [await version(base, base + 'public/valley.bin.gz'), await version('/', '/valley.bin.gz')]
+    const route = record(versions[0].grid)
+    const pixel = new Uint8Array(4)
+    for (const sun of ['Paused', 'Moving']) {
+      for (const preset of ['auto', 'high', 'performance']) {
+        const results = versions.map(({ app, gl, stats }) => {
+          app.quality(preset)
+          stats.calls = stats.triangles = 0
+          return { app, gl, stats, times: [] }
+        })
+        // Warm both contexts, then alternate the order of each pair of runs.
+        for (const [pass, index] of [0, 1, 1, 0, 0, 1, 1, 0, 0, 1].entries()) {
+          const { app, gl, stats, times } = results[index]
+          progress.textContent = [sun, preset, 'run ' + (pass + 1) + ' of 10'].join(' · ')
+          await new Promise(requestAnimationFrame)
+          for (const [i, { pose, light }] of route.entries()) {
+            const start = performance.now()
+            app.draw(i / 60, sun === 'Moving' ? light : route[0].light, pose)
+            // Wait for this frame to finish on the GPU before timing the next.
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+            if (pass >= 2) times.push(performance.now() - start)
+          }
+          if (pass < 2) stats.calls = stats.triangles = 0
+          if (gl.getError() || gl.isContextLost()) throw new Error('WebGL error during ' + progress.textContent)
+        }
+        for (const [index, { gl, stats, times }] of results.entries()) {
+          times.sort((a, b) => a - b)
+          const n = times.length
+          const row = document.querySelector('tbody').insertRow()
+          const size = gl.drawingBufferWidth + ' × ' + gl.drawingBufferHeight
+          for (const value of [sun, preset, index ? 'After' : 'Before', size,
+            Math.round(stats.triangles / n), (stats.calls / n).toFixed(2),
+            (times.reduce((a, b) => a + b) / n).toFixed(2), times[n / 2].toFixed(2), times[Math.floor(n * .9)].toFixed(2)]) {
+            row.insertCell().textContent = value
+          }
+        }
+      }
+    }
+    progress.textContent = 'Complete · ' + route.length * 4 + ' measured frames per row'
+  }
+  compare().catch(error => {
+    progress.textContent = error.message
+    console.error(error)
+  })
+</script>

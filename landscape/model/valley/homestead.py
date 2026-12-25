@@ -14,9 +14,10 @@ rng = Random(127)
 pick, rand = rng.choice, rng.uniform
 
 
-def roof(m, center, length, span, rise, rows, width, cross=False):
+def roof(m, center, length, span, rise, rows, width, cross=False, random=rng):
     """A gabled roof with staggered courses, bargeboards and ridge cap."""
     x,y,z = center
+    pick,rand = random.choice,random.uniform
     def p(u,v,h):
         return (x+v,y+u,z+h) if cross else (x+u,y+v,z+h)
     half = length/2
@@ -82,6 +83,30 @@ def window(m,lights,center,angle=0,scale=1,box=True):
                    pick(['f44c38','ffbd31','fd674d','fff3bb']),5)
 
 
+def dormer(m,lights):
+    """A small projecting gable over the western flower box."""
+    # Keep the added tile courses independent of the other roofs and planting.
+    m.rng = Random(28)
+    x,y = -2.49,-2.38
+    m.box((x,y+.94,4.12),(1.72,1.88,1.24),OAK)
+    m.solid([(x-.86,y,4.73),(x,y,5.43),(x+.86,y,4.73)],(0,2.16,0),WOOD)
+    m.box((x,y-.06,4.34),(1.43,.14,.92),TEAL)
+    original = lights.rng
+    lights.rng = Random(29)
+    lights.box((x,y-.14,4.34),(1.19,.045,.69),'ffb844')
+    lights.rng = original
+    for u in (-.61,0,.61):
+        m.box((x+u,y-.18,4.34),(.055,.06,.73),CREAM)
+    for z in (4,4.34,4.68):
+        m.box((x,y-.18,z),(1.26,.06,.047),CREAM)
+    m.box((x,y-.15,3.86),(1.91,.4,.13),BARK)
+    m.box((x,y-.08,4.81),(1.86,.2,.105),EDGE)
+    for s in (-1,1):
+        m.box((x+s*.79,y-.06,4.32),(.117,.17,.95),WOOD)
+        m.beam((x+s*.57,y-.14,4.86),(x,y-.14,5.27),.083,EDGE)
+    roof(m,(x,-1.37,4.64),2.77,1.11,.92,5,.4,True,m.rng)
+
+
 def chalet(parent,mats):
     group = collection('Chalet | plaster & larch',parent)
     origin = (17.5,10.55,1.32)
@@ -127,6 +152,13 @@ def chalet(parent,mats):
         for b in (-.31,.31):
             m.box((2.65+a,.84+b,7.19),(.082,.083,.36),IRON)
     m.box((2.65,.84,7.39),(1.06,.99,.112),'9f3823')
+    dormer(m,lights)
+    m.box((2.65,.84,6.76),(.92,.91,.09),'cc9168')
+    for s in (-1,1):
+        m.box((0,s*3.56,2.76),(9.56,.15,.085),OAK)
+        for i in range(11):
+            x = i*.77-3.85
+            m.beam((x,s*3.12,2.91),(x,s*3.63,2.59),.132,WOOD,.16)
     finish(m,'Fired clay roof & chimney')
 
     m = Mesh()
@@ -169,6 +201,18 @@ def chalet(parent,mats):
     m.box((0,-4.67,2.75),(2.81,.138,.136),WOOD)
     m.box((0,-4.67,3.12),(.113,.12,.74),OAK)
     roof(m,(0,-3.84,2.61),2.41,1.68,1,5,.4,True)
+    m.rng = Random(30)
+    for s in (-1,1):
+        m.beam((s*1.31,-4.37,2.13),(s*1.31,-4.92,2.75),.12,OAK)
+        m.box((s*1.31,-4.37,.64),(.244,.245,.32),BARK)
+        m.box((s*1.31,-4.37,.83),(.26,.26,.071),EDGE)
+        m.beam((0,-4.75,2.77),(s*.56,-4.75,3.16),.067,EDGE)
+        for u in (-.52,.52):
+            x = s*2.55+u
+            m.beam((x,-2.9,.6),(x,-3.26,1.04),.09,WOOD)
+            m.box((x,-3.34,1.17),(.068,.04,.26),OAK)
+    m.box((0,-4.8,3.01),(.204,.204,.204),TEAL,tau/8)
+    m.pole((0,-4.88,3.01),(0,-4.97,3.01),.062,EDGE,6)
     finish(m,'Porch, brass lamps & front door')
     finish(lights,'Amber glass','light')
     m = Mesh()
@@ -244,7 +288,37 @@ def crossing(group,mat):
                 m.pole((x,y,-1.04),(x,y,z-.1),.183,BARK)
                 m.beam((x,y,.15),(x*.63,y,height(x*.63)-.29),.167,WOOD)
                 m.beam((x,y,.15),(x*1.34,y,height(x*1.34)-.24),.167,WOOD)
-                m.beam((x,-1.34,z-.36),(x,1.34,z-.36),.204,WOOD)
+                m.beam((x-.1*side,-1.37,z-.36),(x-.1*side,1.37,z-.36),.193,WOOD)
+
+    m.rng = Random(31)
+    for side in (-1,1):
+        y = 1.142*side
+        for i in range(-3,4):
+            x = i*2.05
+            z = height(x)
+            m.pole((x,y,z+1.28),(x,y,z+1.42),.18,WOOD,4,.042)
+            m.box((x,y,z+.26),(.215,.22,.162),IRON)
+            m.pole((x,y,z+.26),(x,y+side*.13,z+.26),.047,EDGE,6)
+            if i>-3:
+                # Mirrored diagonal braces, housed between the two rails.
+                a,b = x-2.05,x
+                for u,v in ((a,b),(b,a)):
+                    t = y+(.04 if u<v else -.04)
+                    m.beam((u,t,height(u)+.5),(v,t,height(v)+1.04),.067,WOOD,.084)
+                m.beam((a,y,height(a)-.22),(b,y,z-.22),.23,WOOD,.29)
+            if i==0 and side>0:
+                m.box((x,0,z-.33),(.195,2.83,.22),BARK)
+            if abs(i)==2:
+                for h in (.19,z-.54):
+                    m.pole((x,y,h),(x,y,h+.11),.198,IRON)
+            if abs(i)==3:
+                m.beam((x,y,z+1.37),(x,y,z+1.79),.115,WOOD)
+                m.box((x,y,z+1.67),(.24,.24,.28),CREAM)
+                m.box((x,y,z+1.51),(.29,.29,.067),IRON)
+                for dx in (-.114,.114):
+                    for dy in (-.114,.114):
+                        m.box((x+dx,y+dy,z+1.67),(.028,.028,.305),IRON)
+                m.pole((x,y,z+1.81),(x,y,z+1.98),.263,IRON,4,.051)
     m.emit(group,'Juniper crossing | cambered timber footbridge',mat)
 
 
@@ -303,17 +377,53 @@ def hamlet(scene,mats,basin):
     landing(group,mats['land'])
 
 
+def hawser(m,a,b,sag):
+    """Short, slack lengths of hemp between the mooring posts."""
+    prev = Vector(a)
+    for i in range(1,9):
+        t = i/8
+        p = Vector(a).lerp(Vector(b),t)
+        p.z -= 4*sag*t*(1-t)
+        m.pole(prev,p,.037,'e4b06d',5)
+        prev = p
+
+
 def landing(group,mat):
     """An island landing to pick out on the long leg over the lake."""
     m = Mesh()
     for i in range(29):
         m.box((.317*i,0,.91),(.308,rand(2.04,2.18),.135),pick(['ae714a','cc9764',OAK]))
+    posts = []
     for s in (-1,1):
         m.box((4.5,s*.78,.755),(9.1,.16,.2),BARK)
         for j in range(4):
             x = .33+2.75*j
-            m.pole((x,.89*s,-3.6),(x,.89*s,1.32),.137,WOOD)
-            m.pole((x,.89*s,1.15),(x,.89*s,1.25),.144,'ddb463')
+            y = .89*s
+            top = 1.68 if s>0 else 1.32
+            posts.append((x,y,top))
+            m.pole((x,y,-3.6),(x,y,top),.137,WOOD)
+            m.pole((x,y,top-.17),(x,y,top-.07),.15,'ddb463')
+    m.rng = Random(32)
+    for x,y,top in posts:
+        m.pole((x,y,top-.01),(x,y,top+.019),.104,OAK)
+        m.pole((x,y,.36),(x,y,.49),.155,IRON)
+        if x>1:
+            m.beam((x,y,.02),(x-.72,y,.78),.119,WOOD)
+            if y>0:
+                hawser(m,(x-2.75,y,1.57),(x,y,1.57),.32)
+        if y>0:
+            m.box((x,0,.61),(.19,2.22,.19),WOOD)
+    # Bent iron handrails wrap over the last plank into the water.
+    for s in (-1,1):
+        y = s*.394
+        for a,b in [((8.61,.95),(8.61,1.31)),((8.61,1.31),(8.74,1.44)),
+                    ((8.74,1.44),(9.05,1.44)),((9.05,1.44),(9.2,1.29)),((9.2,1.29),(9.2,-.72))]:
+            m.pole((a[0],y,a[1]),(b[0],y,b[1]),.043,IRON,6)
+        m.pole((8.61,y,.967),(8.61,y,1.012),.103,IRON)
+    for i in range(5):
+        m.box((9.2,0,.79-i*.32),(.18,.85,.071),OAK)
+    hawser(m,(8.58,-.98,1.21),(8.49,-1.96,.58),.15)
+    hawser(m,(3.08,-.98,1.21),(4.23,-1.8,.56),.14)
     m.emit(group,'East jetty | Mirror Island',mat,(25.45,97,0))
     m = Mesh()
     hull = [(-2.04,-.21),(-1.4,-.57),(.07,-.72),(1.31,-.49),(2.27,0),
@@ -327,7 +437,7 @@ def landing(group,mat):
             m.join(prev,row,c,.055,True)
         prev = row
     m.face(prev,WOOD)
-    for x,d in [(-1.28,1.11),(-.16,1.32),(.87,1.07)]:
+    for x,d in [(-1.28,1.02),(-.16,1.19),(.87,.95)]:
         m.box((x,0,.298),(.27,d,.082),EDGE)
     for s in (-1,1):
         m.pole((-1.02,.28*s,.425),(.97,.22*s,.425),.045,BARK)

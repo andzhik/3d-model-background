@@ -16,7 +16,6 @@ from valley.gaze import GAZE
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
 WAVES = json.loads((Path(__file__).parent / 'valley' / 'water.json').read_text())['waves']
-TREES = ('Fir ', 'Aspen ', 'Maple ')
 EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Sunlit mist': .88,
             'Lamplight | mine': .5, 'Whitewater': .36}
 
@@ -45,7 +44,7 @@ def triangles(mesh, output, water=False):
                 key.data.foreach_get('co', positions.ravel())
                 fields.append(positions[:, 2] / wave['amplitude'])
             output.extend(np.rint(np.column_stack(fields) * 127).astype(np.int8).tobytes())
-        return count
+        return count, 0
     loops = np.empty_like(indices)
     mesh.loop_triangles.foreach_get('loops', loops.ravel())
     output.extend(positions[indices].tobytes())
@@ -61,19 +60,21 @@ def triangles(mesh, output, water=False):
             strength *= colors[loops[mask, 0], 3]
         rgba[mask, 3] = np.rint(strength)
     output.extend(rgba.tobytes())
-    return count
-
-
-def distant_tree(source, output):
-    # Only edit a temporary object. Linked instances keep their original data.
-    obj = source.copy()
-    bpy.context.scene.collection.objects.link(obj)
-    modifier = obj.modifiers.new('Distant canopy', 'DECIMATE')
-    modifier.ratio = 36 / len(obj.data.loop_triangles)
-    deps = bpy.context.evaluated_depsgraph_get()
-    count = triangles(obj.evaluated_get(deps).data, output)
-    bpy.data.objects.remove(obj, do_unlink=True)
-    return count
+    target = mesh.attributes.get('Distant vertex')
+    if target is None:
+        return count, 0
+    # The near shader moves each corner to this exact point. At the end of
+    # the transition only triangles with three distinct corners survive.
+    remap = np.empty(len(positions), np.int32)
+    target.data.foreach_get('value', remap)
+    collapsed = remap[indices]
+    a, b, c = collapsed.T
+    keep = (a != b) & (a != c) & (b != c)
+    visible = np.arange(count * 3, dtype='<u4').reshape(-1, 3)[keep]
+    assert 0 < len(visible) < count, mesh.name
+    output.extend(positions[collapsed].tobytes())
+    output.extend(visible.tobytes())
+    return count, len(visible)
 
 
 def gaze(skin):
@@ -218,8 +219,7 @@ def export():
     grid = clearance(groups, data, np.vstack([bounds, spray]))
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
-        count = triangles(mesh, data, water)
-        distant = distant_tree(objects[0], data) if mesh.name.startswith(TREES) else 0
+        count, distant = triangles(mesh, data, water)
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))

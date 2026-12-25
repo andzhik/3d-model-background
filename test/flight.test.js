@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { bounds, Flight, landmarks, locationName, minimumAltitude } from '../src/flight.js'
 import { shadowCameras } from '../src/daylight.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
-import { Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
 
@@ -25,10 +25,88 @@ test('the export includes the posed lemur and reuses the original mesh library',
   assert.equal(meshes.length, 61)
   assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13850)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
-  assert.equal(meshes.filter(m => m.low).length, 12)
+  assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
     assert.ok(m.geometry.boundingSphere.radius > 0)
+  }
+})
+
+test('distant meshes retain the source pigments, ground contact and peaks, with no open edges', () => {
+  for (const { name, geometry, low, count, distant } of meshes) {
+    if (!/^(Fir|Aspen|Maple|Granite|Juniper) \d+$/.test(name)) continue
+    assert.ok(distant > 0 && distant < count, name)
+    assert.equal(low.attributes.pigment, geometry.attributes.pigment)
+    assert.equal(low.index.count, 3 * distant)
+    geometry.computeBoundingBox()
+    low.computeBoundingBox()
+    for (const end of ['min', 'max']) {
+      assert.equal(low.boundingBox[end].z, geometry.boundingBox[end].z, name)
+    }
+    const edges = new Map()
+    const point = new Vector3()
+    const { position, normal } = low.attributes
+    const key = i => point.fromBufferAttribute(position, i).toArray().join()
+    const retained = []
+    for (let i = 0; i < count * 3; i += 3) {
+      const ring = [key(i), key(i + 1), key(i + 2)]
+      if (new Set(ring).size < 3) continue
+      retained.push(i, i + 1, i + 2)
+      assert.ok(point.fromBufferAttribute(normal, i).lengthSq() > .99, name)
+      for (let j = 0; j < 3; j++) {
+        const a = ring[j], b = ring[(j + 1) % 3]
+        const edge = a < b ? a + '/' + b : b + '/' + a
+        edges.set(edge, (edges.get(edge) ?? 0) + (a < b ? 1 : -1))
+      }
+    }
+    assert.deepEqual([...low.index.array], retained, name)
+    assert.ok([...edges.values()].every(balance => balance === 0), name)
+  }
+})
+
+test('approach, retreat and hover pack one copy and switch only at matching geometry', () => {
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  for (const model of meshes.filter(m => m.low)) {
+    const tree = /^(Fir|Aspen|Maple) /.test(model.name)
+    const size = tree ? .135 : .082
+    const transform = new Matrix4().makeScale(2, 2, 2)
+    const sphere = model.geometry.boundingSphere.clone().applyMatrix4(transform)
+    // One centred subject and a second copy well outside the frustum.
+    const matrices = new Float32Array([...transform.elements, ...new Matrix4().makeTranslation(5000, 0, 0).elements])
+    const scene = new Scene()
+    const { update } = populate(scene, [meshes.find(m => m.yoga), { ...model, matrices, instances: 2 }])
+    const [near, far] = scene.children.filter(obj => obj.isInstancedMesh)
+    const { coarsePosition, coarseNormal, lodBlend } = near.geometry.attributes
+    assert.equal(coarsePosition, far.geometry.attributes.position)
+    assert.equal(coarseNormal, far.geometry.attributes.normal)
+    function observe(ratio, distant, detail = 1) {
+      camera.position.copy(sphere.center)
+      camera.position.z += sphere.radius * camera.projectionMatrix.elements[5] / (ratio * size)
+      update(camera, detail)
+      assert.equal(near.count + far.count, 1, model.name)
+      assert.equal(far.count, Number(distant), model.name)
+      const matrix = new Matrix4()
+      const active = distant ? far : near
+      active.getMatrixAt(0, matrix)
+      assert.ok(matrix.equals(transform))
+      return lodBlend.getX(0)
+    }
+    assert.equal(observe(2, false), 0)
+    const version = near.instanceMatrix.version
+    const initialBlend = lodBlend.version
+    assert.ok(Math.abs(observe(1.4, false) - .5) < .001)
+    assert.equal(near.instanceMatrix.version, version, 'movement within the same batch only updates the blend')
+    assert.ok(lodBlend.version > initialBlend)
+    for (const ratio of [.99, .86, .98, .87]) assert.equal(observe(ratio, false), 1)
+    for (const ratio of [.84, .99, .86, .99]) observe(ratio, true)
+    observe(1.01, false)
+    camera.fov = 82
+    camera.updateProjectionMatrix()
+    update(camera, 1)
+    assert.equal(far.count, 1, 'a wider lens makes the same subject smaller')
+    camera.fov = 46
+    camera.updateProjectionMatrix()
+    if (tree) observe(.04, true, .5) // Still on the skyline in Performance.
   }
 })
 
@@ -48,10 +126,101 @@ test('changing the view keeps off-screen landscape casters available for the nex
   }
 })
 
+test('distant copies in the two aerial views use less than half their full triangles', t => {
+  const scene = new Scene()
+  const { update } = populate(scene, meshes)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  const flight = new Flight(grid)
+  const sources = new Map(meshes.filter(m => m.low).map(m => [m.low, m]))
+  for (const [name, eye, aim] of [
+    ['Juniper Crossing', [-21, -39, 32], [6, 4, 2.1]],
+    ['Mirror Island', [46, 67, 34], [17, 98, 3]],
+  ]) {
+    flight.visit({ eye, aim })
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    for (const detail of [.5, 1, 1.3]) {
+      update(camera, detail, undefined, detail >= 1)
+      let triangles = 0
+      let full = 0
+      for (const batch of scene.children) {
+        const model = sources.get(batch.geometry)
+        if (!model || !batch.layers.isEnabled(1)) continue
+        triangles += batch.count * batch.geometry.index.count / 3
+        full += batch.count * model.count
+      }
+      t.diagnostic(`${name} at ${detail} detail, distant batches use ${triangles} of ${full} triangles`)
+      assert.ok(triangles > 0 && triangles < full / 2)
+    }
+  }
+})
+
+test('patch culling keeps trees visible in either view, including reflection-only crowns', () => {
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  const { update } = populate(scene, meshes)
+  const flight = new Flight(grid)
+  const matrix = new Matrix4()
+  function frustum(view) {
+    view.updateMatrixWorld()
+    return new Frustum().setFromProjectionMatrix(matrix.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse))
+  }
+  let mirrorOnly = 0
+  for (const place of landmarks.slice(0, 5)) {
+    flight.visit(place)
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, .5, undefined, true)
+    const main = frustum(camera)
+    const mirror = camera.clone()
+    mirror.position.z *= -1
+    mirror.rotation.set(Math.PI / 2 - flight.pitch, 0, -flight.heading, 'ZXY')
+    const reflected = frustum(mirror)
+    for (const { name, geometry, low, matrices, instances } of meshes.filter(m => m.low)) {
+      const batches = scene.children.filter(o => o.isInstancedMesh &&
+        (o.geometry.attributes.position === geometry.attributes.position || o.geometry === low))
+      const packed = new Set()
+      for (const batch of batches) {
+        let inMain = false
+        let inMirror = false
+        for (let i = 0; i < batch.count; i++) {
+          batch.getMatrixAt(i, matrix)
+          const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix)
+          const visible = main.intersectsSphere(sphere)
+          const reflection = sphere.center.z + sphere.radius > 0 && reflected.intersectsSphere(sphere)
+          assert.ok(visible || reflection, name)
+          inMain ||= visible
+          inMirror ||= reflection
+          const key = matrix.elements.join()
+          assert.ok(!packed.has(key), name)
+          packed.add(key)
+        }
+        assert.equal(batch.layers.isEnabled(1), inMain, name)
+        assert.equal(batch.layers.isEnabled(2), inMirror, name)
+      }
+      if (!/^(Fir|Aspen|Maple) /.test(name)) continue
+      for (let i = 0; i < instances; i++) {
+        const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix.fromArray(matrices, 16 * i))
+        const visible = main.intersectsSphere(sphere)
+        const reflection = reflected.intersectsSphere(sphere)
+        assert.equal(packed.has(matrix.elements.join()), visible || reflection, name)
+        if (reflection && !visible) mirrorOnly++
+      }
+    }
+    update(camera, .5, undefined, false)
+    assert.ok(scene.children.every(o => !o.layers.isEnabled(2)))
+  }
+  assert.ok(mirrorOnly > 0)
+})
+
 test('moving only the sun reuses the visible instance buffers', () => {
   const scene = new Scene()
   const { update } = populate(scene, meshes)
-  const camera = new PerspectiveCamera()
+  // Look across the woods so the preset change moves trees between batches.
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  camera.position.copy(flight.position)
+  camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
   const buffers = []
   scene.traverse(mesh => {
     if (mesh.isInstancedMesh) buffers.push(mesh.instanceMatrix)
@@ -599,6 +768,13 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
     scene.traverse(obj => {
       if (!obj.isMesh || obj.count === 0) return
       draws++
+      if (obj.isBatchedMesh) {
+        // Upper bound before the renderer culls individual props and clouds.
+        for (let i = 0; i < obj.instanceCount; i++) {
+          triangles += obj.getGeometryRangeAt(obj.getGeometryIdAt(i)).count / 3
+        }
+        return
+      }
       triangles += (obj.geometry.index ?? obj.geometry.attributes.position).count / 3 * (obj.count ?? 1)
     })
     t.diagnostic(`${place.name} ≤ ${draws} draws, ${triangles} triangles`)

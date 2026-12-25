@@ -57,6 +57,10 @@ Choose a camera under **Scene Properties → Camera**.
 Trees, rocks and clouds use linked mesh data. Edit a mesh in Edit Mode to
 change its whole family. To change a single copy, make its mesh single-user first.
 
+The [before and after views](detail/README.md) show the new dormer and
+porch joinery, the braced bridge with lanterns and the jetty ladder and
+mooring ropes. Each location also has a matching aerial view.
+
 ### Trails and clearings
 
 Collections **15–19** hold the five new stops. Select the named prop in
@@ -214,9 +218,14 @@ Blender file untouched. The exporter samples the yoga flow every three frames an
 packs the breathing and blinking offsets separately. It also exports the head
 pivot and orientation at each sample and the eye offsets. Three.js applies
 these to the live camera position, easing the eyes toward it faster than the
-head. It groups linked meshes,
-copies per-face colors and transforms, and creates lower-detail trees for
-distance. It also samples camera clearance every half metre. The web camera
+head. It groups linked meshes and copies per-face colors and transforms.
+For firs, aspens, maples, junipers and granite, [nature.py](model/valley/nature.py)
+stores the index of each corner's destination in the `Distant vertex` point
+attribute. The exporter writes those positions and the indices of the
+triangles that survive the transition. Rebuild the scene before exporting
+if you change those meshes or their vertex order.
+
+The exporter also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates
 Cycles lighting with a landscape shadow map cached until the sun moves,
 a small shadow map for the moving lemur and a lower-resolution reflection

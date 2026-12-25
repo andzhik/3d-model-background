@@ -36,7 +36,13 @@ export const sky = {
 }
 
 export const vertexShader = /* glsl */ `
+  #include <batching_pars_vertex>
   uniform mat4 lightMatrix;
+  #ifdef LOD
+    attribute vec3 coarsePosition;
+    attribute vec3 coarseNormal;
+    attribute float lodBlend;
+  #endif
   #ifdef WATER
     attribute vec4 waveSin;
     attribute vec4 waveCos;
@@ -50,17 +56,27 @@ export const vertexShader = /* glsl */ `
   varying vec3 shadowCoord;
   void main() {
     mat4 transform = modelMatrix;
+    #ifdef USE_BATCHING
+      #include <batching_vertex>
+      transform *= batchingMatrix;
+    #endif
     #ifdef USE_INSTANCING
       transform *= instanceMatrix;
     #endif
-    point = (transform * vec4(position, 1.)).xyz;
+    vec3 p = position;
+    vec3 n = normal;
+    #ifdef LOD
+      p = mix(p, coarsePosition, lodBlend);
+      n = mix(n, coarseNormal, lodBlend);
+    #endif
+    point = (transform * vec4(p, 1.)).xyz;
     #ifdef WATER
       point.z += dot(waveSin, sinWeights) + dot(waveCos, cosWeights);
     #else
       // Instanced boulders and clouds can have non-uniform scales.
       mat3 axes = mat3(transform);
       vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
-      landNormal = normalize(axes * (normal / scale2));
+      landNormal = normalize(axes * (n / scale2));
     #endif
     tint = pigment;
     shadowCoord = (lightMatrix * vec4(point, 1.)).xyz * .5 + .5;

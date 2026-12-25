@@ -11,9 +11,41 @@ rng = Random(813)
 rand,pick = rng.uniform,rng.choice
 
 
-def fir(width,levels,green):
-    m = Mesh()
-    m.pole((0,0,-.068),(0,0,.92),.022,'694132',7,.006)
+class LodMesh(Mesh):
+    """Keep the destination of each edge collapse with the linked Blender mesh."""
+    def __init__(self):
+        super().__init__()
+        self.targets = {}
+
+    def thin(self,row,sides):
+        # Keep evenly spaced corners in winding order, including the first.
+        stride = len(row)/sides
+        for j,index in enumerate(row):
+            corner = round(j/stride)%sides
+            self.targets[index] = row[round(corner*stride)]
+
+    def pole(self,*args,branch=False):
+        root,crown = super().pole(*args)
+        self.thin(root,3)
+        self.thin(crown,1 if branch else 3)
+
+    def lump(self,*args):
+        # Each lobe retains its own colour, waist, base and peak.
+        base,(lower,waist,upper),tip = super().lump(*args)
+        self.targets.update(dict.fromkeys(lower,base))
+        self.targets.update(dict.fromkeys(upper,tip))
+        self.thin(waist,4 if len(waist)<8 else 6)
+
+    def data(self,name,material):
+        data = super().data(name,material)
+        target = data.attributes.new('Distant vertex','INT','POINT')
+        target.data.foreach_set('value',[self.targets.get(i,i) for i in range(len(self.v))])
+        return data
+
+
+def fir(width,levels,green,sweep):
+    m = LodMesh()
+    m.pole((0,0,-.068),(0,0,.68),.022,'694132',7,.006)
     for i in range(levels):
         t = i/levels
         phase = rand(0,tau)
@@ -21,16 +53,24 @@ def fir(width,levels,green):
         rise = min(1-h,.37-.118*t)
         if i==levels-1:
             rise = 1-h
-        r = width*(1-.75*t)
+        r = width*(1-.75*t)*(1+.11*cos(phase))
+        # Wind-pruned skirts and a bent leader. Keep the trunk on the root.
+        lean = sweep*t*t
+        shoulder = .46+.11*sin(phase)
         c = blend(green,'93b350',t*.47)
         n = 10
         low,mid = [],[]
         for j in range(n):
             a = phase+j*tau/n
             w = (rand(.62,.79) if j%2 else rand(.87,1.14))
-            low.append(m.point((r*w*cos(a),r*w*sin(a),h+.43*(1-w)*rise)))
-            mid.append(m.point((r*.48*w*cos(a+.07),r*.48*w*sin(a+.07),h+rand(.39,.52)*rise)))
-        foot,tip = m.point((0,0,h+rise*.14)),m.point((0,0,h+rise))
+            w *= 1+.14*cos(a+phase)
+            low.append(m.point((lean+r*w*cos(a),r*w*sin(a),h+.42*(1-w)*rise)))
+            mid.append(m.point((lean+r*shoulder*w*cos(a+.07),r*shoulder*w*sin(a+.07),h+rand(.39,.52)*rise)))
+        foot = m.point((lean,0,h+rise*.14))
+        tip = m.point((sweep*(h+rise)**3,0,h+rise))
+        m.thin(low,5)
+        m.targets[foot] = low[0]
+        m.targets.update(dict.fromkeys(mid,tip))
         m.join(low,mid,c,.12,True)
         for j in range(n):
             m.face((low[j],low[j-1],foot),c*.66)
@@ -38,42 +78,52 @@ def fir(width,levels,green):
     return m
 
 
-def broadleaf(green,slender):
-    m = Mesh()
+def broadleaf(green,slender,spread):
+    m = LodMesh()
     wood = 'e4c6a1' if slender else '744532'
     m.pole((0,0,-.08),(0,0,.8),.032,wood,7,.014)
     w = .14 if slender else .231
     for i in range(5):
         a = i*tau/5
-        d = w*rand(.59,.9)
-        h = rand(.51,.67)
+        d = spread*w*rand(.59,.9)
+        h = rand(.51,.67)+.052*sin(2*a+spread)
         x,y = d*cos(a),d*sin(a)
-        m.pole((0,0,h-.27),(x,y,h),.015,wood,6,.008)
-        m.lump((x,y,h+.048),(w*.75,w*.75,.23 if slender else .175),
+        m.pole((0,0,h-.27),(x,y,h),.015,wood,6,.008,branch=True)
+        m.lump((x,y,h+.048),(w*.83,w*.71,(.235 if slender else .177)/spread),
                col(green)*rand(.86,1.08),6)
-    m.lump((0,0,.744),(w,w,.285),blend(green,'ffee8e',.18),8)
+    m.lump((w*(spread-1),0,.744),(w*spread,w,.285),blend(green,'ffee8e',.18),8)
     return m
 
 
-def boulder(pigment,sides):
-    m = Mesh()
+def boulder(pigment,sides,shoulder,cut):
+    m = LodMesh()
     phase = rand(0,tau)
     tilt = rand(-.25,.29)
     outline = [(phase+tau*(i+rand(-.19,.19))/sides,rand(.84,1.14)) for i in range(sides)]
-    for k,(height,radius) in enumerate([(-.64,.76),(.13,1),(.74,.77),(.94,.49)]):
+    for k,(height,radius) in enumerate([(-.64,.76),(shoulder,1),(.74,.77),(.94,.49)]):
         row = []
         for a,w in outline:
             u = a+rand(-.12,.12)
             r = radius*w*rand(.93,1.06)
             x,y = r*cos(u),r*sin(u)
+            # A fracture on one flank, ranging from a low skirt to a steep
+            # shoulder. Keep the upper profile that sets underwater clearance.
+            if k==1:
+                x = min(x,cut)
             row.append(m.point((x,y,height+tilt*x+rand(-.088,.088))))
         c = blend(pigment,'dec4ab',.093*k)
         if not k:
             m.face(row[::-1],col(pigment)*.59)
+            bottom = min(range(sides),key=lambda i:m.v[row[i]].z)
+            m.thin(row[bottom:]+row[:bottom],3)
         else:
             m.join(prev,row,c*(.64+.115*k),.116,True)
+            if k==1:
+                m.thin(row,5)
         prev = row
     tip = m.point((0,0,1))
+    peak = max([*prev,tip],key=lambda v:m.v[v].z)
+    m.targets.update(dict.fromkeys([*prev,tip],peak))
     for j in range(sides):
         m.face((prev[j-1],prev[j],tip),c*rand(.97,1.1))
     return m
@@ -111,7 +161,7 @@ def grass(flowers):
 
 
 def shrub(c):
-    m = Mesh()
+    m = LodMesh()
     for x,y,z,w in [(-.46,0,.32,.56),(.12,.22,.49,.66),(.56,-.17,.24,.49),(-.05,-.42,.3,.49)]:
         m.lump((x,y,z),(w,w,w),col(c)*rand(.91,1.06),6)
     return m
@@ -120,12 +170,12 @@ def shrub(c):
 def library(mat):
     def make(name,gen,variants):
         return [gen(*v).data(f'{name} {i+1:02}',mat) for i,v in enumerate(variants)]
-    trees = make('Fir',fir,[(.211,4,'226055'),(.156,6,'235053'),(.185,5,'34623b'),
-                            (.197,5,'1e524b'),(.15,4,'457348'),(.22,4,'2d6755')])
-    trees += make('Aspen',broadleaf,[('e99b23',True),('fed044',True),('c1d04a',True)])
-    trees += make('Maple',broadleaf,[('e87827',False),('95af38',False),('eea72b',False)])
-    rocks = make('Granite',boulder,[('787583',6),('645d6b',8),('697385',7),('938985',9),
-                                   ('8b7472',6),('6a7580',5)])
+    trees = make('Fir',fir,[(.211,4,'226055',.03),(.156,6,'235053',-.01),(.185,5,'34623b',.044),
+                            (.197,5,'1e524b',-.03),(.15,4,'457348',.018),(.22,4,'2d6755',-.046)])
+    trees += make('Aspen',broadleaf,[('e99b23',True,.86),('fed044',True,1.08),('c1d04a',True,1)])
+    trees += make('Maple',broadleaf,[('e87827',False,1.23),('95af38',False,.94),('eea72b',False,1.12)])
+    rocks = make('Granite',boulder,[('787583',6,.36,.67),('645d6b',8,.05,.85),('697385',7,.24,.58),
+                                   ('938985',9,.43,.82),('8b7472',6,.07,.54),('6a7580',5,.32,.88)])
     bushes = make('Juniper',shrub,[('708c37',),('426e41',),('9da938',),('507e4c',)])
     herbs = make('Meadow',grass,[(None,),(None,),(['ffd224','fff3a3'],),
                                 (['fff1db','f65932'],),(['8760cf','e68db8'],)])

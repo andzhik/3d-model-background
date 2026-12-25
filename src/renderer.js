@@ -48,6 +48,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(49, 1, .08, 1100)
+  camera.layers.enable(1) // Layer 0 is shared scenery. Layers 1 and 2 hold each view's instances.
   const mirror = new THREE.PerspectiveCamera()
   const reflection = new THREE.WebGLRenderTarget(1, 1)
   const uniforms = {
@@ -62,11 +63,12 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     fadeDepth: { value: waterSettings.fadeDepth },
   }
   const land = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms })
+  const transition = new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, defines: { LOD: 1 } })
   const water = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, uniforms, defines: { WATER: 1 },
     transparent: true, depthWrite: false,
   })
-  const valley = populate(scene, meshes, land, water)
+  const valley = populate(scene, meshes, land, water, transition)
   const { lemur, falls } = valley
   const updateShadows = sunlight(renderer, valley.landscape, lemur.mesh, uniforms)
 
@@ -137,8 +139,11 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   function reflect() {
     // Mirror the camera across z=0. Hide water and clip submerged geometry.
     mirror.copy(camera)
+    mirror.layers.disable(1)
+    mirror.layers.enable(2)
     mirror.position.z *= -1
-    mirror.rotation.x = Math.PI - camera.rotation.x
+    // Copying through a quaternion can flip two Euler axes above the horizon.
+    mirror.rotation.set(Math.PI - camera.rotation.x, 0, camera.rotation.z, 'ZXY')
     uniforms.mirrored.value = true
     valley.lake.visible = false
     renderer.setRenderTarget(reflection)
@@ -159,7 +164,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
       camera.position.copy(flight.position)
       camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
     }
-    if (flight || lightChanged) valley.update(camera, levels[level].detail, direction)
+    if (flight || lightChanged) valley.update(camera, levels[level].detail, direction, uniforms.reflections.value)
     if (falls.mesh.visible) falls.animate(time)
     // Both passes must see the same light, pose and shadow maps, even in a hover.
     updateShadows(lightChanged, lemur.animate(time, pose))
