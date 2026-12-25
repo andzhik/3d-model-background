@@ -323,7 +323,10 @@ export function populate(scene, meshes, land, water, transition) {
       const casters = new THREE.InstancedMesh(geometry, land, instances)
       casters.instanceMatrix.array.set(matrices)
       landscape.add(casters)
-      family(scene, source, land, transition, cells, batches)
+      // The small lotus colonies occupy one shore. Share the scenery draw
+      // across leaf and flower variants while retaining per-plant culling.
+      if (name.startsWith('Lotus |')) fixed.push(source)
+      else family(scene, source, land, transition, cells, batches)
       continue
     }
     const surface = Boolean(source.waterVertices)

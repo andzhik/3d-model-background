@@ -236,8 +236,10 @@ def pasture(x,y,z,n,dist,r,snow,frost):
         granite = blend(stone,'ffcfbe',frost)
         forest = blend('4c6640','384e69',smooth(183,229,y))
         return blend(forest,granite,max(smooth(3,10,z),smooth(.9,.45,n)))
-    if hypot(x-POINT.x,y-POINT.y)<3.6:
-        return blend('746373','c7997e',r.random())
+    edge = hypot(x-POINT.x,y-POINT.y)
+    if edge<3.6:
+        gravel = blend('887c80','b09686',r.random())
+        return blend(gravel,'dac396',smooth(2.15,3.6,edge))
     if dist<.86:
         return blend('bea683','f1d196',r.random())
     if z>23 or n<.76:
@@ -248,7 +250,8 @@ def pasture(x,y,z,n,dist,r,snow,frost):
     patches = (.45*sin(x*.11+y*.064)+.28*sin(.20*y-.185*x)+.17*sin(y*.51+x*.32))
     summer = blend('60924a','c3ce54',.42+patches)
     green = blend(summer,'467858',.8*smooth(4,23,z))
-    return blend(green,'d7c675',.52*smooth(4,1,dist))
+    grass = blend(green,'d7c675',.52*smooth(4,1,dist))
+    return blend(grass,'dac396',smooth(5,3.6,edge)) if edge<5 else grass
 
 
 class Basin:

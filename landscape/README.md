@@ -15,6 +15,13 @@ with opaque mesh colors for faster playback.
 
 ![Ring-tailed lemur at Lotus Point, frame 1261](lotus-point.png)
 
+At **frame 1081**, follow the stepping stones past the ferns to the
+granite shelf. At **frame 1501**, look for pale veins of quartz around
+the lemur's feet. [`lotus.py`](model/valley/lotus.py) cuts the veins
+into the flat stone and places the lotuses along the shore. Its
+`POCKETS` list sets the centers of the groups of wildflowers and small
+rocks across [Mirror Island](mirror-island.png).
+
 ![The cottage and timber crossing at frame 1](flyover.png)
 
 At **frame 901**, press **F12** to look into the shallows by the jetty on
@@ -184,7 +191,8 @@ It also checks the saved meshes, linked model reuse, tree grounding,
 rest pose, five holds, skin weights, ground contact and motion over a full
 cycle. It tests the arms and legs for self-intersections at every frame,
 measures each sole's height and checks that the feet clear each other and
-the opposite leg.
+the opposite leg. It also checks the moving lemur against the plants and
+stones at Lotus Point throughout the cycle, including the sweep of the tail.
 It moves Scout to both sides of each pose to check blink closure, the neck
 pivot and hand positions. It checks the 20 m threshold, tests an abrupt
 reversal and follows a slow strafe through all 336 frames of the flow.

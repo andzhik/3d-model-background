@@ -5,6 +5,7 @@ from random import Random
 from mathutils import Vector
 
 from .geometry import Mesh, collection, place, blend, col
+from .lotus import POCKETS, granite_top
 from .terrain import river, shore, ISLANDS, POINT
 
 rng = Random(813)
@@ -378,32 +379,40 @@ def lotus_point(scene, basin, mat, rocks, herbs):
     m = Mesh()
     # The middle is level under the seat and tail. Break up the perimeter.
     rings = []
-    for d,z in [(1.04,-.5),(1.13,-.16),(1,-.045),(.8,0),(.45,0)]:
+    for d,z in [(1.04,-.5),(1.1,-.16),(1,-.045),(.84,0),(.68,0)]:
         row = []
         for j in range(20):
             t = (j+rand(-.22,.22))*tau/20
             w = d*rand(.93,1.07)
-            h = z+rand(-.065,.035) if z else 0
+            h = z+rand(-.048,.025) if z else 0
+            if d==.84:
+                h = rand(-.017,0)
             row.append(m.point((2.32*w*cos(t),2.18*w*sin(t)-.29,h)))
         if rings:
-            m.join(rings[-1],row,'a4877b' if z>-.15 else '6d6170',.17,True)
+            c = '9d8c89' if not z else '8a7b7f' if z>-.15 else '645e6c'
+            m.join(rings[-1],row,c,.065,True)
         else:
             m.face(row[::-1],'554959')
         rings.append(row)
-    center = m.point((.09,-.23,0))
-    for i in range(len(row)):
-        m.face((row[i-1],row[i],center),col('a08a80')*rand(.81,1.17))
+    granite_top(m,row)
     m.emit(group,'Lotus Point | rose granite',mat,POINT)
     for s in (-1,1):
         for x,y,w,h in [(2.91,.75,.71,.82),(2.32,1.09,.52,.41),(3.12,-.51,.84,.53),
                         (2.5,-1.48,.65,.45),(1.95,1.75,.33,.25),(1.78,-1.68,.47,.26)]:
             p = POINT+Vector((s*x,y+rand(-.22,.22),-.21))
             place(group,pick(rocks),p,(w,w*rand(.6,1.2),h*rand(.77,1.15)),rand(0,tau))
-        for _ in range(76):
-            x,y = POINT.x+s*rand(1.28,3.52),POINT.y+rand(-2.03,2.38)
+        def pebble(x,y,size):
             z,_ = basin.ground(x,y)
-            w = rand(.035,.22)
-            place(group,pick(rocks),(x,y,z),(w,w*.81,w*rand(.5,1.1)),rand(0,tau))
+            w = rand(.56,1)*size
+            place(group,pick(rocks),(x,y,z),(w,w*.81,w*rand(.42,.88)),rand(0,tau))
+        for _ in range(31):
+            pebble(POINT.x+s*rand(1.68,3.52),POINT.y+rand(-2.28,2.18),.18)
+        # Split the island scatter evenly between the two passes.
+        for u,v in POCKETS[0 if s<0 else 1::2]:
+            for size in (.48,.29,.18):
+                pebble(u+rand(-.54,.54),v+rand(-.47,.47),size)
+        # Leave room for the tail on the southeast edge.
+        front = 1.88 if s>0 else 1.56
         for x,y,h in [(2.49,-.1,.61),(1.85,1.34,.52),(2.23,-1.2,.65),
-                      (1.56,-1.42,.33),(2.89,1.49,.57),(2.04,.33,.32)]:
+                      (front,-1.42,.33),(2.89,1.49,.57),(2.04,.33,.32)]:
             place(group,pick(herbs[:2]),POINT+Vector((s*x,y,-.105)),h*1.15,rand(0,tau))

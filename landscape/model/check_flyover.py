@@ -35,6 +35,20 @@ def check_sunlight(scene):
     print(f'Sun and shadow agree. A 1 m post casts a {shadow.length:.2f} m shadow on level ground.')
 
 
+def lotus_border(scene,skin):
+    """Test the planted border in the same local coordinates as the moving skin."""
+    vertices,faces = [],[]
+    local = skin.matrix_world.inverted()
+    for obj in scene.collection.children['10  |  Lotus Point'].objects:
+        if obj.name=='Lotus Point | rose granite':
+            continue  # The feet and tail rest on this surface.
+        matrix = local @ obj.matrix_world
+        start = len(vertices)
+        vertices.extend(matrix @ v.co for v in obj.data.vertices)
+        faces.extend(tuple(start+i for i in tri.vertices) for tri in obj.data.loop_triangles)
+    return BVHTree.FromPolygons(vertices,faces,all_triangles=True)
+
+
 def check_lemur(scene):
     rig, = (o for o in scene.objects if o.type=='ARMATURE')
     skin, = rig.children
@@ -85,6 +99,7 @@ def check_lemur(scene):
     print(f'Rest and {len(POSES)} holds checked, {len(rig.data.bones)} bones, '
           f'{len(skin.data.polygons)} triangles, normalized weights and shared wrist/elbow/knee rings.')
     keys = skin.data.shape_keys.key_blocks
+    border = lotus_border(scene,skin)
     radius = 0
     for f in range(1,PERIOD+2):
         scene.frame_set(f)
@@ -103,6 +118,7 @@ def check_lemur(scene):
         if f==POSES['Bend right']:
             assert bones['Head'].head.x<-.2
         verts = [v.co.copy() for v in skin.evaluated_get(deps).data.vertices]
+        assert not border.overlap(BVHTree.FromObject(skin,deps)), ('Lotus Point border intersects lemur',f)
         # Test the continuous skin at the elbows, wrists and knees, then
         # check the long toes against the other foot and leg as they cross.
         trees = {}
@@ -127,6 +143,7 @@ def check_lemur(scene):
         previous = verts
     assert max((p-q).length for p,q in zip(first,verts))<.0001
     print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing. '
+          'Lemur clears the Lotus Point planting and stones. '
           'No arm or leg self-intersections. Both soles stay near the ground and cross cleanly.')
     return skin,radius
 

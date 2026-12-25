@@ -22,14 +22,35 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 69)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13875)
+  assert.equal(meshes.length, 78)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14093)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
     assert.ok(m.geometry.boundingSphere.radius > 0)
   }
+})
+
+test('Lotus Point blooms on both sides of the view and leaves clear the highest wave', () => {
+  const { eye } = landmarks.find(place => place.name === 'Lotus Point')
+  const crest = water.waves.reduce((sum, wave) => sum + wave.amplitude, 0)
+  const sides = new Set()
+  const point = new Vector3()
+  const matrix = new Matrix4()
+  for (const { name, instances, geometry, matrices } of meshes) {
+    if (!/^Lotus \| (leaf|blossom|bud)/.test(name)) continue
+    const { position } = geometry.attributes
+    for (let i = 0; i < instances; i++) {
+      matrix.fromArray(matrices, i * 16)
+      if (name.endsWith('blossom')) sides.add(Math.sign(matrix.elements[12] - eye[0]))
+      for (let j = 0; j < position.count; j++) {
+        point.fromBufferAttribute(position, j).applyMatrix4(matrix)
+        assert.ok(point.z > crest, name)
+      }
+    }
+  }
+  assert.deepEqual(sides, new Set([-1, 1]))
 })
 
 test('distant meshes retain the source pigments, ground contact and peaks, with no open edges', () => {
