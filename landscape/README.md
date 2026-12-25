@@ -227,8 +227,8 @@ if you change those meshes or their vertex order.
 
 The exporter also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates
-Cycles lighting with a landscape shadow map cached until the sun moves,
-a small shadow map for the moving lemur and a lower-resolution reflection
-pass.
+Cycles lighting by blending two cached landscape shadows as the sun moves.
+It uses a separate shadow map for the moving lemur and a lower-resolution
+reflection pass.
 
 See the [flight controls and browser checks](../README.md#fly-the-valley-in-threejs).

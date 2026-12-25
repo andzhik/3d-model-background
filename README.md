@@ -104,17 +104,18 @@ continue from that position. The pause badge on the sun icon means the
 light is held. Flight, waves and yoga continue.
 
 While hovering, the lake keeps rippling at up to 30 FPS. The sky, shadows
-and water reflections follow the same sun direction. The landscape shadow
-map updates only when that direction changes. With the sun paused, the
-renderer also reuses the reflection until the view changes, except when
-the waterfall is in view.
+and water reflections follow the sun every frame. The renderer blends the
+shade from two landscape shadow maps taken a tenth of a second apart.
+Pausing holds the blend and reuses both maps. The reflection also stays
+cached until the view changes, except when the waterfall is in view.
 
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
 mouse look, menus, movement, saved views and settings, landmark views and
 labels, trail clearance, flight limits and rendering budgets.
-The tests also check both sun paths, pause and replay, shadow coverage at
-the horizon and zenith, a visible shadow that keeps moving when the
-lemur leaves the view, and motion and camera clearance at the falls.
+The tests also check low-angle shadow motion on both sun paths, pause and
+replay, shadow coverage at the horizon and zenith, a visible shadow that
+keeps moving when the lemur leaves the view, and motion and camera
+clearance at the falls.
 Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
 Settings, close it and click the landscape. Press **R** and hold **Shift + W**

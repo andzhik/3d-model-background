@@ -19,7 +19,6 @@
 </table>
 <script type="module">
   import { Flight } from '../../src/flight.js'
-  import { Sun } from '../../src/daylight.js'
 
   // Count actual WebGL submissions across all passes, including Three's
   // multi-draw path. Only instrument these two local profiling contexts.
@@ -53,29 +52,25 @@
     }
     const { decodeValley } = await import(/* @vite-ignore */ root + 'src/valley.js')
     const { createRenderer } = await import(/* @vite-ignore */ root + 'src/renderer.js')
+    const { Sun } = await import(/* @vite-ignore */ root + 'src/daylight.js')
     const { grid, meshes } = await decodeValley(response)
     const canvas = document.body.appendChild(document.createElement('canvas'))
     const app = createRenderer(canvas, meshes)
     const gl = canvas.getContext('webgl2')
     const gpu = gl.getExtension('WEBGL_debug_renderer_info')
     document.querySelector('#device').textContent = gpu ? gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL) : 'WebGL 2'
-    return { grid, app, gl, stats: counters(gl) }
+    return { grid, app, gl, stats: counters(gl), light: new Sun() }
   }
 
   function record(grid) {
     const flight = new Flight(grid)
     flight.keys.add('KeyW')
     flight.keys.add('ShiftLeft')
-    const sun = new Sun()
-    sun.seek(30)
-    sun.toggle()
     const route = []
     while (route.length < 900) {
-      const pose = { position: flight.position.clone(), heading: flight.heading, pitch: flight.pitch }
-      route.push({ pose, light: sun.direction.clone() })
+      route.push({ position: flight.position.clone(), heading: flight.heading, pitch: flight.pitch })
       if (flight.limit === 'Valley boundary') return route
       flight.advance(1 / 60)
-      sun.advance(1 / 60)
     }
     throw new Error('The flight did not reach the valley boundary.')
   }
@@ -88,19 +83,23 @@
     const pixel = new Uint8Array(4)
     for (const sun of ['Paused', 'Moving']) {
       for (const preset of ['auto', 'high', 'performance']) {
-        const results = versions.map(({ app, gl, stats }) => {
+        const results = versions.map(({ app, gl, stats, light }) => {
           app.quality(preset)
           stats.calls = stats.triangles = 0
-          return { app, gl, stats, times: [] }
+          return { app, gl, stats, light, times: [] }
         })
         // Warm both contexts, then alternate the order of each pair of runs.
         for (const [pass, index] of [0, 1, 1, 0, 0, 1, 1, 0, 0, 1].entries()) {
-          const { app, gl, stats, times } = results[index]
+          const { app, gl, stats, light, times } = results[index]
           progress.textContent = [sun, preset, 'run ' + (pass + 1) + ' of 10'].join(' · ')
           await new Promise(requestAnimationFrame)
-          for (const [i, { pose, light }] of route.entries()) {
+          // Replay each renderer's own sun clock. The baseline takes just a direction.
+          light.seek(30)
+          if (sun === 'Moving') light.toggle()
+          for (const [i, pose] of route.entries()) {
+            if (i) light.advance(1 / 60)
             const start = performance.now()
-            app.draw(i / 60, sun === 'Moving' ? light : route[0].light, pose)
+            app.draw(i / 60, light.shadows ? light : light.direction, pose)
             // Wait for this frame to finish on the GPU before timing the next.
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
             if (pass >= 2) times.push(performance.now() - start)

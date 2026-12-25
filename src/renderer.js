@@ -8,8 +8,9 @@ function shadowMap(renderer, scene, light, width, height) {
   const depth = new THREE.DepthTexture(width, height)
   depth.compareFunction = THREE.LessEqualCompare
   depth.minFilter = depth.magFilter = THREE.LinearFilter
-  const target = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth })
-  scene.overrideMaterial = new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false })
+  // Keep the unused color attachment down to one byte per texel.
+  const target = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth, format: THREE.RedFormat })
+  scene.overrideMaterial ??= new THREE.MeshBasicMaterial({ side: THREE.BackSide, colorWrite: false })
   const matrix = new THREE.Matrix4()
   function draw() {
     matrix.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
@@ -17,28 +18,48 @@ function shadowMap(renderer, scene, light, width, height) {
     renderer.render(scene, light)
     renderer.setRenderTarget(null)
   }
-  return { draw, depth, matrix }
+  return { draw, depth, matrix, direction: new THREE.Vector3() }
 }
 
 function sunlight(renderer, landscape, lemur, uniforms) {
   const width = Math.min(3072, renderer.capabilities.maxTextureSize)
   const height = Math.floor(width * 2 / 3)
-  const { world, local, aim } = shadowCameras(lemur.position)
-  const fixed = shadowMap(renderer, landscape, world, width, height)
+  const { world, local, aim } = shadowCameras(lemur.position, height)
+  let current = shadowMap(renderer, landscape, world, width, height)
+  let next = shadowMap(renderer, landscape, world, width, height)
   const casters = new THREE.Scene()
   casters.add(lemur.clone()) // Shares the animated geometry.
   const moving = shadowMap(renderer, casters, local, 512, 512)
   Object.assign(uniforms, {
-    sunlight: { value: fixed.depth },
+    sunlight: { value: current.depth },
+    nextSunlight: { value: next.depth },
+    shadowMix: { value: 0 },
     texel: { value: new THREE.Vector2(1 / width, 1 / height) },
-    lightMatrix: { value: fixed.matrix },
+    lightMatrix: { value: current.matrix },
+    nextLightMatrix: { value: next.matrix },
     lemurShadow: { value: moving.depth },
     lemurMatrix: { value: moving.matrix },
   })
-  return function updateShadows(lightChanged, animated) {
+  function project(map, direction) {
+    if (map.direction.equals(direction)) return
+    aim(direction)
+    map.draw()
+    map.direction.copy(direction)
+  }
+  return function updateShadows({ from, to, mix }, lightChanged, animated) {
     if (lightChanged) {
+      // Reuse the upper sample as the lower one across each interval.
+      // A seek or a long frame may invalidate both projections.
+      if (next.direction.equals(from)) [current, next] = [next, current]
+      project(current, from)
+      if (mix > 0) project(next, to)
+      uniforms.sunlight.value = current.depth
+      uniforms.lightMatrix.value = current.matrix
+      uniforms.nextSunlight.value = mix > 0 ? next.depth : current.depth
+      uniforms.nextLightMatrix.value = next.matrix
+      uniforms.shadowMix.value = mix
+      // The animated caster always uses the exact direction of the disc.
       aim(uniforms.sun.value)
-      fixed.draw()
     }
     if (lightChanged || animated) moving.draw()
   }
@@ -157,7 +178,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   function selectPose(name) {
     pose = name
   }
-  function draw(time, direction, flight) {
+  function draw(time, { direction, shadows }, flight) {
     const lightChanged = !uniforms.sun.value.equals(direction)
     if (lightChanged) uniforms.sun.value.copy(direction)
     if (flight) {
@@ -167,7 +188,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     if (flight || lightChanged) valley.update(camera, levels[level].detail, direction, uniforms.reflections.value)
     if (falls.mesh.visible) falls.animate(time)
     // Both passes must see the same light, pose and shadow maps, even in a hover.
-    updateShadows(lightChanged, lemur.animate(time, pose))
+    updateShadows(shadows, lightChanged, lemur.animate(time, pose))
     if ((flight || lightChanged || falls.mesh.visible) && uniforms.reflections.value) reflect()
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {

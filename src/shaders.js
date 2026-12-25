@@ -38,6 +38,7 @@ export const sky = {
 export const vertexShader = /* glsl */ `
   #include <batching_pars_vertex>
   uniform mat4 lightMatrix;
+  uniform mat4 nextLightMatrix;
   #ifdef LOD
     attribute vec3 coarsePosition;
     attribute vec3 coarseNormal;
@@ -54,6 +55,7 @@ export const vertexShader = /* glsl */ `
   varying vec3 point;
   varying vec3 landNormal;
   varying vec3 shadowCoord;
+  varying vec3 nextShadowCoord;
   void main() {
     mat4 transform = modelMatrix;
     #ifdef USE_BATCHING
@@ -80,12 +82,15 @@ export const vertexShader = /* glsl */ `
     #endif
     tint = pigment;
     shadowCoord = (lightMatrix * vec4(point, 1.)).xyz * .5 + .5;
+    nextShadowCoord = (nextLightMatrix * vec4(point, 1.)).xyz * .5 + .5;
     gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.);
   }
 `
 
 export const fragmentShader = atmosphere + /* glsl */ `
   uniform sampler2DShadow sunlight;
+  uniform sampler2DShadow nextSunlight;
+  uniform float shadowMix;
   uniform sampler2DShadow lemurShadow;
   uniform mat4 lemurMatrix;
   uniform vec2 texel;
@@ -95,6 +100,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
   varying vec3 point;
   varying vec3 landNormal;
   varying vec3 shadowCoord;
+  varying vec3 nextShadowCoord;
   #ifdef WATER
     uniform float waterOpacity;
     uniform vec2 resolution;
@@ -102,13 +108,20 @@ export const fragmentShader = atmosphere + /* glsl */ `
     uniform bool reflections;
   #endif
 
-  float visibility() {
-    vec3 p = shadowCoord;
+  float landscapeVisibility(sampler2DShadow map, vec3 p) {
     if (any(lessThan(p, vec3(0.))) || any(greaterThan(p, vec3(1.)))) return 1.;
     p.z -= .000035;
     vec2 d = texel * .56;
-    float lit = .25 * (texture(sunlight, p + vec3(d, 0.)) + texture(sunlight, p - vec3(d, 0.))
-                + texture(sunlight, p + vec3(d.x, -d.y, 0.)) + texture(sunlight, p + vec3(-d.x, d.y, 0.)));
+    return .25 * (texture(map, p + vec3(d, 0.)) + texture(map, p - vec3(d, 0.))
+                + texture(map, p + vec3(d.x, -d.y, 0.)) + texture(map, p + vec3(-d.x, d.y, 0.)));
+  }
+
+  float visibility() {
+    // Compare each depth in its own projection before blending the light.
+    float lit = landscapeVisibility(sunlight, shadowCoord);
+    if (shadowMix > 0.) {
+      lit = mix(lit, landscapeVisibility(nextSunlight, nextShadowCoord), shadowMix);
+    }
     vec3 q = (lemurMatrix * vec4(point, 1.)).xyz * .5 + .5;
     if (all(lessThan(abs(q - .5), vec3(.5)))) {
       // About 5 mm in the shared valley depth range.

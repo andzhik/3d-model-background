@@ -47,7 +47,7 @@ async function start() {
       session.schedule()
       viewDirty = false
     }
-    renderer.draw(now / 1000, sun.direction, moving ? flight : null)
+    renderer.draw(now / 1000, sun, moving ? flight : null)
     if (!stats.hidden) {
       if (dt) {
         seconds += dt

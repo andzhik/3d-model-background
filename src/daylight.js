@@ -5,9 +5,8 @@ import daylight from '../landscape/model/valley/daylight.json' with { type: 'jso
 export const initialSun = new Vector3(...daylight.sunDirection).normalize()
 const low = 2, high = 80
 const arcSeconds = 8 * 60
-const updatesPerSecond = 10
-const arcTicks = arcSeconds * updatesPerSecond
-const degreesPerTick = 180 / arcTicks
+const shadowSamplesPerSecond = 10
+const degreesPerSample = 180 / (arcSeconds * shadowSamplesPerSecond)
 
 // Elevation follows a half turn, easing into sunrise, noon and dusk.
 function risingPhase(elevation) {
@@ -16,8 +15,10 @@ function risingPhase(elevation) {
 
 export class Sun {
   direction = new Vector3()
-  #arcTick = 0
-  #remainder
+  shadows = { from: new Vector3(), to: new Vector3(), mix: 0 }
+  #startPhase
+  #startBearing
+  #elapsedSamples
 
   constructor() {
     this.setPath('south-north')
@@ -26,79 +27,93 @@ export class Sun {
   setPath(path) {
     this.path = path
     this.paused = false
-    this.#remainder = 0
     if (path === 'south-north') {
-      this.#moveTo(0)
+      this.#start(0)
     } else {
-      this.direction.copy(initialSun)
-      this.azimuth = MathUtils.radToDeg(Math.atan2(initialSun.x, initialSun.y))
-      this.elevation = MathUtils.radToDeg(Math.asin(initialSun.z))
-      this.#arcTick = risingPhase(this.elevation) / degreesPerTick
+      const bearing = MathUtils.radToDeg(Math.atan2(initialSun.x, initialSun.y))
+      const elevation = MathUtils.radToDeg(Math.asin(initialSun.z))
+      this.#start(risingPhase(elevation), bearing, initialSun)
     }
   }
 
-  // Count ticks so small frame steps land exactly at noon and dusk.
-  get phase() {
-    return this.#arcTick * degreesPerTick
+  // Manual placement starts a new pair of samples at the exact chosen angle.
+  #start(phase, bearing = 0, direction) {
+    this.#elapsedSamples = 0
+    this.#startPhase = this.phase = phase
+    this.#startBearing = bearing
+    if (direction) this.direction.copy(direction)
+    else this.#point(phase, this.direction)
+    this.shadows.from.copy(this.direction)
+    this.shadows.to.copy(this.direction)
+    this.shadows.mix = 0
   }
 
-  #moveTo(tick) {
-    const turn = (tick - this.#arcTick) * degreesPerTick
-    this.#arcTick = tick
-    const phase = this.phase
-    if (this.path === 'clockwise') {
-      const height = Math.sin(MathUtils.degToRad(phase)) ** 2
-      this.#point(MathUtils.euclideanModulo(this.azimuth + turn, 360), MathUtils.lerp(low, high, height))
-      return
+  #bearing(phase) {
+    if (this.path === 'south-north') return phase < 90 ? 180 : 0
+    if (phase === this.#startPhase) return this.#startBearing // Keep the slider at 360°.
+    return MathUtils.euclideanModulo(this.#startBearing + (phase - this.#startPhase), 360)
+  }
+
+  #height(phase) {
+    if (this.path === 'south-north') return Math.min(phase, 180 - phase)
+    return MathUtils.lerp(low, high, Math.sin(MathUtils.degToRad(phase)) ** 2)
+  }
+
+  get azimuth() { return this.#bearing(this.phase) }
+  get elevation() { return this.#height(this.phase) }
+
+  #point(phase, direction) {
+    const e = MathUtils.degToRad(this.#height(phase))
+    if (this.path === 'south-north') {
+      // Stay in the north/up plane through the change in compass bearing.
+      return direction.set(0, Math.sin(MathUtils.degToRad(phase - 90)), Math.sin(e))
     }
-
-    // Stay in the north/up plane through the change in compass bearing.
-    this.azimuth = phase < 90 ? 180 : 0
-    this.elevation = Math.min(phase, 180 - phase)
-    const north = Math.sin(MathUtils.degToRad(phase - 90))
-    this.direction.set(0, north, Math.sin(MathUtils.degToRad(this.elevation)))
-  }
-
-  #point(azimuth, elevation) {
-    this.azimuth = azimuth
-    this.elevation = elevation
     // Clockwise from north, matching the flight compass.
-    const a = MathUtils.degToRad(azimuth), e = MathUtils.degToRad(elevation)
-    this.direction.set(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e))
+    const a = MathUtils.degToRad(this.#bearing(phase))
+    return direction.set(Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e))
   }
 
   place(azimuth, elevation) {
     this.paused = true
-    this.#point(azimuth, MathUtils.clamp(elevation, low, high))
-    const phase = risingPhase(this.elevation)
-    this.#arcTick = (this.phase > 90 && this.phase < 180 ? 180 - phase : phase) / degreesPerTick
+    const phase = risingPhase(MathUtils.clamp(elevation, low, high))
+    this.#start(this.phase > 90 && this.phase < 180 ? 180 - phase : phase, azimuth)
   }
 
   seek(phase) {
     this.paused = true
-    this.#moveTo(MathUtils.clamp(phase, 0, 180) / degreesPerTick)
+    const target = MathUtils.clamp(phase, 0, 180)
+    this.#start(target, this.#bearing(target))
   }
 
   toggle() {
     this.paused = !this.paused
-    this.#remainder = 0
-    if (this.#arcTick === arcTicks) {
+    if (this.phase === 180) {
       // Only the clockwise path starts the next rise at the sunset bearing.
-      if (this.path === 'clockwise') this.#arcTick = 0
-      else this.#moveTo(0)
+      this.#start(0, this.azimuth)
     }
   }
 
   advance(dt) {
-    if (this.paused) return false
-    // Step all lighting together. The disc moves about a pixel per tick
-    // at 1080p, and most frames reuse the landscape map.
-    this.#remainder += dt * updatesPerSecond
-    const ticks = Math.floor(this.#remainder + 1e-9)
-    if (!ticks) return false
-    this.#remainder -= ticks
-    this.#moveTo(Math.min(this.#arcTick + ticks, arcTicks))
-    this.paused = this.#arcTick === arcTicks
+    if (this.paused || dt <= 0) return false
+    // The disc and direct light move every frame. Only the two landscape
+    // projections use a fixed cadence, with no lag behind the visible sun.
+    this.#elapsedSamples += dt * shadowSamplesPerSecond
+    // Round away accumulation error so noon and dusk land exactly on time.
+    const nearest = Math.round(this.#elapsedSamples)
+    if (Math.abs(this.#elapsedSamples - nearest) < 1e-9) this.#elapsedSamples = nearest
+    this.phase = this.#startPhase + this.#elapsedSamples * degreesPerSample
+    if (this.phase >= 180) {
+      this.#start(180, this.#bearing(180))
+      this.paused = true
+      return true
+    }
+    this.#point(this.phase, this.direction)
+    const sample = Math.floor(this.#elapsedSamples)
+    const from = this.#startPhase + sample * degreesPerSample
+    const to = Math.min(180, this.#startPhase + (sample + 1) * degreesPerSample)
+    if (sample > 0) this.#point(from, this.shadows.from)
+    this.#point(to, this.shadows.to)
+    this.shadows.mix = (this.phase - from) / (to - from)
     return true
   }
 }
@@ -106,7 +121,7 @@ export class Sun {
 // Each shadow map extends this far on either side of its target.
 export const shadowRange = 640
 
-export function shadowCameras(lemurPosition) {
+export function shadowCameras(lemurPosition, mapHeight = 2048) {
   // At sunset even a 3 m figure can cast a 67 m shadow. Crop only the
   // moving map's width and height, keeping the valley's full depth range.
   const radius = 239
@@ -127,8 +142,13 @@ export function shadowCameras(lemurPosition) {
     // As the sun climbs, more of the valley floor projects onto the
     // vertical axis. Preserve the tighter sunset crop at grazing angles.
     const floor = radius * direction.z
-    world.bottom = Math.min(-36, -floor - 6)
-    world.top = Math.max(174, floor + 110 * Math.hypot(direction.x, direction.y))
+    const bottom = Math.min(-36, -floor - 6)
+    const top = Math.max(174, floor + 110 * Math.hypot(direction.x, direction.y))
+    // Lock the bridge (world origin) to a texel boundary as the crop grows.
+    // Reserve one row so rounding down never clips the top of the valley.
+    const texel = (top - bottom) / (mapHeight - 1)
+    world.bottom = Math.floor(bottom / texel) * texel
+    world.top = world.bottom + mapHeight * texel
     world.updateProjectionMatrix()
     point(world, origin, direction)
     point(local, center, direction)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
-import { Sun } from '../src/daylight.js'
+import { Sun, shadowCameras } from '../src/daylight.js'
 
 test('manual placement holds a compass bearing and resumes from that direction', () => {
   const sun = new Sun()
@@ -73,7 +73,9 @@ test('the default path runs south to north and crosses the zenith halfway', () =
 
 test('a full pass in small steps holds at north and replays from south', () => {
   const sun = new Sun()
-  for (let i = 0; i < 4800; i++) sun.advance(.1)
+  for (let i = 0; i < 240 * 60; i++) sun.advance(1 / 60)
+  assert.deepEqual(sun.direction.toArray(), [0, 0, 1])
+  for (let i = 0; i < 240 * 60; i++) sun.advance(1 / 60)
   assert.ok(sun.paused)
   assert.equal(sun.advance(1), false)
   assert.deepEqual(sun.direction.toArray(), [0, 1, 0])
@@ -106,18 +108,93 @@ test('scrubbing holds either side of the zenith and resumes towards north', () =
   assert.deepEqual(sun.direction, new Sun().direction)
 })
 
-test('automatic light updates are shared across frames and independent of flight frame rate', () => {
-  function fly(fps) {
+test('long shadows advance every frame at the same rate in hover and flight', () => {
+  function fly(path, fps) {
     const sun = new Sun()
-    const previous = sun.direction.clone()
-    let changes = 0
-    for (let i = 0; i < fps * 5; i++) {
+    sun.setPath(path)
+    if (path === 'south-north') sun.seek(6)
+    else sun.place(150, 6)
+    sun.toggle()
+    // Project a 5 m post onto level ground at a low sun angle.
+    const foot = () => new Vector3(0, 0, 5).addScaledVector(sun.direction, -5 / sun.direction.z)
+    let previous = foot()
+    let lastStep
+    for (let i = 0; i < fps; i++) {
       sun.advance(1 / fps)
-      if (!previous.equals(sun.direction)) changes++
-      previous.copy(sun.direction)
+      const next = foot()
+      const step = previous.distanceTo(next)
+      assert.ok(step > 0, 'shadow stopped between lighting updates')
+      if (lastStep) assert.ok(Math.abs(step / lastStep - 1) < .01, 'shadow jumped')
+      previous = next
+      lastStep = step
     }
-    assert.ok(changes > 0 && changes <= 50)
-    return sun.direction
+    return previous
   }
-  assert.ok(fly(30).distanceTo(fly(144)) < 1e-10)
+  for (const path of ['south-north', 'clockwise']) {
+    assert.ok(fly(path, 30).distanceTo(fly(path, 144)) < 1e-10)
+  }
+})
+
+test('landscape samples bracket the live sun and carry across pauses and map changes', () => {
+  for (const path of ['south-north', 'clockwise']) {
+    const sun = new Sun()
+    sun.setPath(path)
+    if (path === 'south-north') sun.seek(89.98)
+    else sun.place(359.98, 6)
+    const start = sun.direction.clone()
+    sun.toggle()
+    sun.advance(.04)
+    const { shadows } = sun
+    assert.deepEqual(shadows.from, start)
+    assert.ok(Math.abs(shadows.mix - .4) < 1e-10)
+    const end = shadows.to.clone()
+    const held = sun.direction.clone()
+    const mix = shadows.mix
+    assert.ok(start.clone().lerp(end, shadows.mix).normalize().distanceTo(held) < 2e-7)
+    sun.toggle()
+    assert.equal(sun.advance(30), false)
+    assert.deepEqual(sun.direction, held)
+    assert.equal(shadows.mix, mix)
+    sun.toggle()
+    sun.advance(.07)
+    assert.deepEqual(shadows.from, end)
+    assert.ok(Math.abs(shadows.mix - .1) < 1e-10)
+    sun.advance(600)
+    assert.ok(sun.paused)
+    assert.deepEqual(shadows.from, sun.direction)
+    assert.equal(shadows.mix, 0)
+  }
+})
+
+test('seeking discards old shadow samples and the last interval ends at dusk', () => {
+  const sun = new Sun()
+  sun.advance(12.34)
+  sun.seek(179.91)
+  assert.deepEqual(sun.shadows.from, sun.direction)
+  assert.equal(sun.shadows.mix, 0)
+  sun.toggle()
+  // Skip two samples and land halfway through the final 40 ms.
+  sun.advance(.22)
+  assert.ok(Math.abs(sun.shadows.mix - .5) < 1e-10)
+  const end = sun.shadows.to.clone()
+  assert.deepEqual(end.toArray(), [0, 1, 0])
+  sun.advance(.02)
+  assert.ok(sun.paused)
+  assert.deepEqual(sun.direction, end)
+  sun.toggle()
+  assert.deepEqual(sun.shadows.from.toArray(), [0, -1, 0])
+  assert.equal(sun.shadows.mix, 0)
+})
+
+test('the shadow grid stays anchored at the bridge as the sun climbs', () => {
+  const sun = new Sun()
+  for (const height of [1365, 2048]) {
+    const { world, aim } = shadowCameras(new Vector3(), height)
+    for (const angle of [0, 15, 15.0375, 30, 89.99, 90, 90.01, 160, 180]) {
+      sun.seek(angle)
+      aim(sun.direction)
+      const row = (new Vector3().project(world).y + 1) * height / 2
+      assert.ok(Math.abs(row - Math.round(row)) < 1e-9)
+    }
+  }
 })
