@@ -22,8 +22,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 62)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13851)
+  assert.equal(meshes.length, 69)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 13875)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
@@ -654,6 +654,8 @@ test('the five new stops face their exported landmarks and keep the location lab
   }
   const coals = meshes.find(m => m.name.startsWith('Ember Cove')).geometry.attributes.pigment
   assert.ok(coals.array.some((v, i) => i % 4 === 3 && v === 208))
+  const honey = meshes.find(m => m.name.startsWith('Honey Hill')).geometry.attributes.pigment
+  assert.ok(honey.array.some((v, i) => i % 4 === 3 && v === 40))
 })
 
 test('the campfire flickers within its stones in a seamless loop and rests out of view', () => {
@@ -689,6 +691,50 @@ test('the campfire flickers within its stones in a seamless loop and rests out o
     previous.set(position.array)
   }
   assert.deepEqual(position.array, start)
+})
+
+test('bees fly on without jumping back when their loop restarts, and only near the hives', () => {
+  const { bees, update } = populate(new Scene(), meshes)
+  const { fps, period } = meshes.find(m => m.name.startsWith('Bees')).cascade
+  assert.equal(70 * fps % period, 0)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(name) {
+    flight.visit(landmarks.find(place => place.name === name))
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look('Juniper Crossing')
+  assert.ok(!bees.mesh.visible)
+  look('Honey Hill')
+  assert.ok(bees.mesh.visible)
+  const { position } = bees.mesh.geometry.attributes
+  // Half steps show whether the last frame blends towards the wrong bee.
+  // Compare sorted corners across the restart, where the bees trade places.
+  const sorted = () => Array.from({ length: position.count }, (_, i) =>
+    [0, 1, 2].map(j => position.array[3 * i + j].toFixed(3)).join()).sort()
+  bees.animate(0)
+  const start = sorted()
+  const previous = position.array.slice()
+  for (let step = 1; step < 2 * period; step++) {
+    bees.animate(step / 2 / fps)
+    let moved = 0
+    for (let i = 0; i < position.array.length; i += 3) {
+      const p = position.array
+      moved = Math.max(moved, Math.hypot(p[i] - previous[i], p[i + 1] - previous[i + 1], p[i + 2] - previous[i + 2]))
+    }
+    assert.ok(moved > .005 && moved < .13, `half frame ${step}: ${moved}`)
+    previous.set(position.array)
+  }
+  const { samples, vertices, scale } = meshes.find(m => m.name.startsWith('Bees')).cascade
+  const corners = frame => Array.from({ length: vertices }, (_, i) =>
+    Array.from(samples.subarray(3 * (frame * vertices + i), 3 * (frame * vertices + i) + 3)))
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= .002 * scale)
+  const first = corners(0)
+  assert.ok(corners(period).every(p => first.some(q => near(p, q))))
+  bees.animate(period / fps)
+  assert.deepEqual(sorted(), start)
 })
 
 test('the clearance grid allows low flight through the gate and along both trails', () => {

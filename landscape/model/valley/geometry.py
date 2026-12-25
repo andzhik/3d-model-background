@@ -54,8 +54,8 @@ def cycle(obj, name, samples):
     keys.use_relative = False
     for i, points in enumerate(samples, 1):
         key = obj.shape_key_add(name=f'{name} {i:02}', from_mix=False)
-        for vert, p in zip(key.data, points, strict=True):
-            vert.co = p
+        # Setting vertices one by one refreshes the whole mesh every time.
+        key.data.foreach_set('co', [c for p in points for c in p])
     for key in keys.key_blocks:
         key.interpolation = 'KEY_LINEAR'
     clock = keys.driver_add('eval_time').driver

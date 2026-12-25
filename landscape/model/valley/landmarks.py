@@ -5,7 +5,7 @@ from random import Random
 import bpy
 from mathutils.kdtree import KDTree
 
-from . import campfire
+from . import apiary, campfire
 from .geometry import Mesh, col, collection, place
 from .homestead import BARK, CREAM, EDGE, IRON, OAK, TEAL, WOOD
 from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
@@ -205,45 +205,10 @@ def cup(m,x,y,z):
 
 
 def camp(m):
-    # The fire ring has its own seed. Skip the draws the camp once took from
-    # the shared ones to keep the hives, bees and flowers built after it.
-    rng.getrandbits(32*446)
-    m.rng.getrandbits(32*10048)
     # West is open to the water. The seat looks past the fire to the falls.
     glow = campfire.camp(m)
     cup(m,2.12,-1.17,.565)
     return glow
-
-
-def apiary(m):
-    for x,y,paint,trim in [(-2.7,.53,TEAL,'f09439'),(-.91,1.37,'e1802d',TEAL),
-                           (1.08,1.22,'5687ac','ffce4e'),(2.74,.038,'bc4633',TEAL)]:
-        for s in (-1,1):
-            for t in (-1,1):
-                m.box((x+s*.389,y+t*.384,.15),(.123,.12,.441),BARK)
-        m.box((x,y-.135,.358),(1.134,1.391,.105),WOOD)
-        m.box((x,y-.063,.424),(1,.871,.102),IRON)
-        for i in range(3):
-            z = .63+.339*i
-            m.box((x,y,z),(1.034,1.031,.328),paint if i!=1 else CREAM)
-            m.box((x,y-.53,z),(.327,.055,.058),WOOD)
-            for s in (-1,1):
-                m.box((x+s*.482,y-.533,z),(.052,.047,.328),trim)
-        m.box((x,y-.645,.374),(.844,.436,.069),trim)
-        m.solid([(x-.56,y-.523,1.462),(x,y-.523,1.825),(x+.56,y-.523,1.462)],
-                (0,1.046,0),CREAM)
-        for s in (-1,1):
-            m.beam((x+s*.689,y,1.414),(x,y,1.858),1.365,trim,.107)
-            m.beam((x+s*.689,y-.674,1.402),(x,y-.674,1.846),.076,BARK,.113)
-        m.pole((x,y-.524,1.595),(x,y-.572,1.595),.09,trim,6)
-        m.pole((x,y-.566,1.595),(x,y-.579,1.595),.054,IRON,6)
-    # A few bees with a dark band and pale wings over the landing boards.
-    for _ in range(12):
-        x,y,z = rand(-3,3),rand(-1.75,-.61),rand(.48,1.26)
-        m.pole((x-.07,y,z),(x+.07,y,z),.047,BRASS,6)
-        m.pole((x-.036,y,z),(x+.007,y,z),.053,IRON,6)
-        for s in (-1,1):
-            m.pole((x,y,z),(x-.041,y+.09*s,z+.069),.033,'fff3cb',5,.019)
 
 
 def clear(basin):
@@ -276,7 +241,10 @@ def clear(basin):
     bpy.data.batch_remove(removed)
 
 
-def flowers(group,basin):
+def flowers(group,basin,mat):
+    # The camp and the hives have their own seeds. Skip the draws they once
+    # took from this one to keep the flowers along the trails in place.
+    rng.getrandbits(32*518)
     grass = [bpy.data.meshes[f'Meadow {i:02}'] for i in range(1,6)]
     def plant(x,y,model,h):
         z,n = basin.ground(x,y)
@@ -292,13 +260,9 @@ def flowers(group,basin):
     for _ in range(52):
         plant(BELL[0]+rand(-1.5,.23),BELL[1]+rand(.7,2.09),pick(grass[:2]),rand(.08,.17))
 
-    # Follow the slope with a winding, discontinuous band of buttercups.
-    for p in samples([(50,13),(53,16),(58,16.6),(62,15),(66,16),(68,19),(73,20)],.32):
-        for _ in range(3):
-            plant(p.x+rand(-.76,.76),p.y+rand(-.77,.77),grass[2],rand(.28,.63))
-    for _ in range(68):
-        a = rand(0,tau)
-        plant(HONEY[0]+4.3*cos(a),HONEY[1]+3.37*sin(a),pick(grass[:3]),rand(.32,.61))
+    # Honey Hill is planted from its own seed too.
+    apiary.garden(group,basin,mat,grass)
+    rng.getrandbits(32*2483)
     for line in (CART,FOOT):
         pts = list(samples(line,1.35))
         for a,b in zip(pts,pts[1:]):
@@ -318,7 +282,7 @@ def landmarks(scene,basin,mats):
         ("Woodcutter's Bend",BEND,'split logs, block & cart',woodlot),
         ('Lakeview Bench',BENCH,'split pine bench',bench),
         ('Ember Cove',EMBER,'kettle & fire ring',camp),
-        ('Honey Hill',HONEY,'painted hives',apiary),
+        ('Honey Hill',HONEY,'painted hives',apiary.apiary),
     ],15):
         group = collection(f'{i}  |  {name}',scene.collection)
         m = Mesh()
@@ -329,7 +293,12 @@ def landmarks(scene,basin,mats):
             for j in glow:
                 obj.data.polygons[j].material_index = 1
             campfire.ignite(scene,group,mats,site)
+        if site==HONEY:
+            obj.data.materials.append(mats['lamplight'])
+            for j in glow:
+                obj.data.polygons[j].material_index = 1
+            apiary.release(scene,group,mats,site)
         if site==BENCH:
             for x,y,h in [(-6.32,37.2,4.25),(1.72,41.51,5.56)]:
                 place(group,bpy.data.meshes['Fir 03'],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))
-    flowers(bpy.data.collections['06  |  Alpine flowers & sedges'],basin)
+    flowers(bpy.data.collections['06  |  Alpine flowers & sedges'],basin,mats['land'])

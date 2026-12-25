@@ -100,6 +100,23 @@ frames of absolute shape keys, like the falls. A small point light flickers
 above the coals. In the browser, `firelight` in [`shaders.js`](../src/shaders.js)
 stands in for that light and fades out 6 m from the fire. It casts no shadows.
 
+### Honey Hill apiary
+
+In **19 | Honey Hill**, select **Honey Hill | painted hives** and press
+**Numpad .** to frame the clearing. Press **Space** to watch the bees leave
+the doorways, work the flower beds and come home.
+
+[`apiary.py`](model/valley/apiary.py) builds the hives, straw skep, honey
+table, hurdles and planting from its own random seed. `HIVES` sets the
+position, angle and painted lifts of each hive. The lavender, daisies,
+buttercups, foxgloves and sunflowers are linked meshes in
+**06 | Alpine flowers & sedges**.
+
+The bees share 60 frames of absolute shape keys. Those on a route follow
+one another 2.5 seconds apart, so each ends the loop where the next began
+and a round trip lasts 10 to 15 seconds. The web export includes the final
+frame to carry each bee on to that position. Edit the stops in `routes`.
+
 ### Inspect the lemur
 
 ![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
@@ -181,7 +198,9 @@ and that the river, lake and tarn each contain all three kinds of detail. It
 checks the waterfall for folds and contact with the tarn throughout the
 loop, measures downward flow and splash, and checks sightlines from
 above and at water level. It checks that the campfire loops, stays inside
-its stones and leaves the kettle in view on arrival. It
+its stones and leaves the kettle in view on arrival. It follows every bee
+around its loop, checks that they enter the hives only by the doors and
+checks that all four hives are in view on arrival. It
 casts rays through the mine to check the opening, the floor and the view of
 the lantern from the edge of the flying area. It checks the new props
 against the ground, samples the cart track and the footpath through the

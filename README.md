@@ -64,8 +64,9 @@ The gold dots mark the sights. Each label takes you to a view nearby.
 - Stay on the path as it winds north to **Lakeview Bench**.
   Choose **Clockwise**, then press **P** to hold the sun just above the
   pass and see it reflected in Mirror Lake.
-- Off the path, follow the yellow flowers up **Honey Hill** to the painted
-  hives. At **Ember Cove**, watch the fire flicker over the stones, then look
+- Off the path, follow the buttercups and daisies up to **Honey Hill**. Bees
+  commute between the lavender and four painted hives. One is open, with a
+  frame of comb drawn up. At **Ember Cove**, watch the fire flicker over the stones, then look
   past the kettle for the falls across South Tarn.
 
 ### Flight limits and settings
@@ -117,7 +118,8 @@ labels, trail clearance, flight limits and rendering budgets.
 The tests also check low-angle shadow motion on both sun paths, pause and
 replay, shadow coverage at the horizon and zenith, a visible shadow that
 keeps moving when the lemur leaves the view, and motion and camera
-clearance at the falls, and the flicker of the campfire.
+clearance at the falls, the flicker of the campfire and the bees' flights
+to and from the hives.
 Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
 Settings, close it and click the landscape. Press **R** and hold **Shift + W**

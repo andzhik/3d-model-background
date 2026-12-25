@@ -91,7 +91,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     transparent: true, depthWrite: false,
   })
   const valley = populate(scene, meshes, land, water, transition)
-  const { lemur, falls, fire } = valley
+  const { lemur, falls, fire, bees } = valley
   // Hold the light among the flame tips, above the stones that ring them.
   const glow = uniforms.firelight.value.setFromMatrixPosition(fire.mesh.matrix)
   glow.z += .64
@@ -192,6 +192,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     if (flight || lightChanged) valley.update(camera, levels[level].detail, direction, uniforms.reflections.value)
     if (falls.mesh.visible) falls.animate(time)
     if (fire.mesh.visible) fire.animate(time)
+    if (bees.mesh.visible) bees.animate(time)
     const flickering = fire.mesh.visible && camera.position.distanceToSquared(fire.mesh.position) < 60 ** 2
     glow.w = 1 + .1 * Math.sin(9.4 * time) + .06 * Math.sin(22 * time + 2) + .04 * Math.sin(37 * time)
     // Both passes must see the same light, pose and shadow maps, even in a hover.

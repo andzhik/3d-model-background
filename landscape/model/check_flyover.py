@@ -1,6 +1,6 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
-from math import cos, isfinite, radians, tau
+from math import cos, isfinite, radians, sin, tau
 from pathlib import Path
 import sys
 
@@ -11,8 +11,9 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from valley import apiary
 from valley.daylight import SUN
-from valley.terrain import BENCH, CART, EMBER, FOOT, SITES, samples
+from valley.terrain import BENCH, CART, EMBER, FOOT, HONEY, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -370,6 +371,56 @@ def check_campfire(scene):
     print(f'Campfire loops over {period} frames inside its stones. Kettle visible on arrival.')
 
 
+def check_apiary(scene):
+    bees, = (o for o in scene.objects if o.name.startswith('Bees |'))
+    hives, = (o for o in scene.objects if o.name.startswith('Honey Hill |'))
+    deps = bpy.context.evaluated_depsgraph_get()
+    original = scene.frame_current
+    period = len(bees.data.shape_keys.key_blocks)-1
+    assert (scene.frame_end-scene.frame_start)%period==0
+    count = sum(n for _,n,_ in apiary.routes())
+    size,rest = divmod(len(bees.data.vertices),count)
+    assert not rest
+    solid = BVHTree.FromPolygons([v.co for v in hives.data.vertices],
+                                 [tuple(p.vertices) for p in hives.data.polygons])
+    doors = [Vector(apiary.door(name)[0]) for name in apiary.HIVES]
+    doors.append(Vector((*apiary.SKEP,.5)))
+
+    def centres(key):
+        points = [bees.matrix_world@p.co-Vector(HONEY) for p in key.data]
+        return [sum(points[i:i+size],Vector())/size for i in range(0,len(points),size)]
+
+    first = previous = centres(bees.data.shape_keys.key_blocks[0])
+    for key in bees.data.shape_keys.key_blocks[1:]:
+        now = centres(key)
+        for p,q in zip(previous,now):
+            assert q.xy.length<6 and .4<q.z<2.6, (key.name,q)
+            step = q-p
+            assert step.length<.2, (key.name,p,q)
+            # Bees pass through the painted doorways and nothing else.
+            if step.length>1e-5:
+                hit = solid.ray_cast(p,step.normalized(),step.length)[0]
+                assert not hit or min((hit-d).length for d in doors)<.7, (key.name,hit)
+        previous = now
+    # Each bee ends the loop where another began.
+    matches = {min(range(count),key=lambda i:(first[i]-p).length) for p in previous}
+    assert len(matches)==count
+    assert all(min((p-q).length for q in first)<.001 for p in previous)
+    starts = []
+    for frame in (1,period+1):
+        scene.frame_set(frame)
+        starts.append([v.co.copy() for v in bees.evaluated_get(deps).data.vertices])
+    assert max((a-b).length for a,b in zip(*starts))<.001
+    # Every hive front can be seen from the browser's landing view.
+    eye = Vector((68,15.45,9.43))
+    for name,(x,y,yaw,_) in apiary.HIVES.items():
+        aim = Vector(HONEY)+Vector((x+.5*sin(yaw),y-.5*cos(yaw),.92))
+        hit,point,_,_,obj,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+        assert hit and obj==hives and (point-aim).length<.2, (name,obj,point)
+    scene.frame_set(original)
+    print(f'{count} bees loop over {period} frames, entering only by the doors. All four hives visible on arrival.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -478,6 +529,7 @@ def check(scene):
     check_shallows(scene,terrain)
     check_waterfall(scene,terrain)
     check_campfire(scene)
+    check_apiary(scene)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

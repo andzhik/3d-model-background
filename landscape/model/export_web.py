@@ -99,16 +99,16 @@ def packed_motion(mesh, samples, scale):
     triangles = np.empty((len(mesh.loop_triangles), 3), np.int32)
     mesh.loop_triangles.foreach_get('vertices', triangles.ravel())
     output = triangles.tobytes() + np.rint(samples*scale).astype('<i2').tobytes()
-    assert len(output) % 4 == 0
-    return output
+    return output + bytes(-len(output) % 4)
 
 
 def cascade(obj):
     mesh = obj.data
-    # Absolute keys at the scene frame rate. The final key repeats the basis.
+    # Absolute keys at the scene frame rate. The final key matches the basis,
+    # though each bee may have taken the place of another. Export both ends.
     keys = mesh.shape_keys.key_blocks
     period, count, scale = len(keys)-1, len(mesh.vertices), 1024
-    samples = np.empty((period, count, 3), np.float32)
+    samples = np.empty((period+1, count, 3), np.float32)
     for i, points in enumerate(samples):
         keys[i].data.foreach_get('co', points.ravel())
     matrix = np.array(obj.matrix_world)
@@ -206,7 +206,7 @@ def export():
     skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
     info, samples, bounds = yoga(skin)
     loops = {obj.data: cascade(obj) for obj in bpy.context.scene.objects
-             if obj.name.startswith(('Waterfall |', 'Campfire | flames'))}
+             if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |'))}
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:

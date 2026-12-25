@@ -11,7 +11,8 @@ export function unpack(buffer) {
   let offset = 4 + length
   function read(Type, count) {
     const values = new Type(buffer, offset, count)
-    offset += values.byteLength
+    // Animation samples are padded to keep the next array aligned.
+    offset = Math.ceil((offset + values.byteLength) / 4) * 4
     return values
   }
   function geometry(count, waterVertices) {
@@ -50,7 +51,7 @@ export function unpack(buffer) {
     const motion = mesh.yoga ?? mesh.cascade
     if (motion) {
       const { vertices, period, step } = motion
-      const samples = mesh.yoga ? 3 * period / step : period
+      const samples = mesh.yoga ? 3 * period / step : period + 1
       motion.indices = read(Uint32Array, 3 * mesh.count)
       motion.samples = read(Int16Array, 3 * vertices * samples)
     }
@@ -81,14 +82,16 @@ function movingMesh({ name, geometry, matrices }, { indices, vertices }, materia
   return { mesh, points, apply }
 }
 
-// Loop the shape keys of the falls or the campfire at any frame rate.
+// Loop the shape keys of the falls, the campfire or the bees at any frame
+// rate. The last sample looks like the first, but each bee may end a period
+// in the place of another, so blend into it rather than back to the start.
 function looping(source, material) {
   const { mesh, points, apply } = movingMesh(source, source.cascade, material)
   const { period, fps, scale, samples } = source.cascade
   function animate(seconds) {
     const frame = seconds * fps % period
     const start = Math.floor(frame) * points.length
-    const next = (start + points.length) % samples.length
+    const next = start + points.length
     const mix = frame - Math.floor(frame)
     for (let i = 0; i < points.length; i++) {
       points[i] = THREE.MathUtils.lerp(samples[start + i], samples[next + i], mix) / scale
@@ -282,7 +285,7 @@ function scenery(parts, material) {
 }
 
 export function populate(scene, meshes, land, water, transition) {
-  let lemur, falls, fire
+  let lemur, falls, fire, bees
   const cells = new Map()
   const batches = []
   const fixed = []
@@ -307,6 +310,7 @@ export function populate(scene, meshes, land, water, transition) {
     if (source.cascade) {
       const loop = looping(source, land)
       if (name.startsWith('Campfire ')) fire = loop
+      else if (name.startsWith('Bees ')) bees = loop
       else falls = loop
       scene.add(loop.mesh)
       continue
@@ -376,6 +380,11 @@ export function populate(scene, meshes, land, water, transition) {
       loop.mesh.updateMatrixWorld()
       loop.mesh.visible = frustum.intersectsObject(loop.mesh)
     }
+    // A bee is smaller than a pixel beyond this range.
+    if (bees) {
+      bees.mesh.updateMatrixWorld()
+      bees.mesh.visible = camera.position.distanceToSquared(bees.mesh.position) < 75 ** 2 && frustum.intersectsObject(bees.mesh)
+    }
   }
-  return { lake, landscape, lemur, falls, fire, update }
+  return { lake, landscape, lemur, falls, fire, bees, update }
 }

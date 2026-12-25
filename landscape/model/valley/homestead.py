@@ -14,7 +14,7 @@ rng = Random(127)
 pick, rand = rng.choice, rng.uniform
 
 
-def roof(m, center, length, span, rise, rows, width, cross=False, random=rng):
+def roof(m, center, length, span, rise, rows, width, cross=False, random=rng, tiles=TILES, cap='9f3423'):
     """A gabled roof with staggered courses, bargeboards and ridge cap."""
     x,y,z = center
     pick,rand = random.choice,random.uniform
@@ -43,11 +43,11 @@ def roof(m, center, length, span, rise, rows, width, cross=False, random=rng):
                         corner(right,end,trim*.46),corner(left,end,trim*.46)]
                 if (sign>0) != cross:
                     tile.reverse()
-                m.solid(tile,(0,0,trim*.39),pick(TILES))
+                m.solid(tile,(0,0,trim*.39),pick(tiles))
                 left = right
         for u in (-half,half):
             m.beam(p(u,sign*span,-.03),p(u,0,rise-.03),trim,OAK,trim*1.46)
-    m.beam(p(-half-trim,0,rise+trim),p(half+trim,0,rise+trim),trim*1.62,'9f3423',trim)
+    m.beam(p(-half-trim,0,rise+trim),p(half+trim,0,rise+trim),trim*1.62,cap,trim)
     for i in (-1,1):
         m.beam(p(i*half,0,rise-.08),p(i*half,0,rise+trim*1.75),trim*1.1,EDGE)
 
