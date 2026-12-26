@@ -12,6 +12,7 @@ from valley.terrain import Basin
 from valley.geometry import collection
 from valley.homestead import hamlet
 from valley.cottage import cottage
+from valley.well import well
 from valley.nature import populate
 from valley.flight import cameras
 from valley.gaze import tracking
@@ -59,7 +60,9 @@ def build():
     mats = daylight(scene)
     group = collection('01  |  Watershed',scene.collection)
     basin = Basin(group,mats)
-    cottage(scene,hamlet(scene,mats,basin),mats)
+    crossing = hamlet(scene,mats,basin)
+    cottage(scene,crossing,mats)
+    well(crossing,mats)
     rocks = populate(scene,basin,mats)
     skin = lemur(scene,mats['land'])
     shallows(scene,basin,mats['land'],rocks)

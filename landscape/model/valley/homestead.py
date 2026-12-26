@@ -1,5 +1,4 @@
-"""Carpentry for the crossing: the bridge, well, fences, lamps and island jetty."""
-from math import cos, sin, tau
+"""Carpentry for the crossing: the bridge, fences, lamps and island jetty."""
 from random import Random
 
 from mathutils import Vector
@@ -107,42 +106,6 @@ def roof(m, center, length, span, rise, rows, width, cross=False, random=rng, ti
     m.beam(p(-half-trim,0,rise+trim),p(half+trim,0,rise+trim),trim*1.62,cap,trim)
     for i in (-1,1):
         m.beam(p(i*half,0,rise-.08),p(i*half,0,rise+trim*1.75),trim*1.1,EDGE)
-
-
-def well(group,mats):
-    m = LitMesh()
-    for row in range(4):
-        radius = .95 if row==3 else .872
-        for j in range(12):
-            a = tau*(j+.5*(row%2))/12
-            b = a+tau/12-.012
-            foot = [(rad*cos(t),rad*sin(t),.243*row-.04)
-                    for rad,t in [(.62,a),(radius,a),(radius,b),(.62,b)]]
-            m.solid(foot,(0,0,.236),pick(STONE))
-    m.pole((0,0,-.13),(0,0,.22),.68,'1a464a',16)
-    for s in (-1,1):
-        m.box((s*.98,0,1.22),(.184,.2,2.62),WOOD)
-        m.box((s*.98,0,.21),(.31,.34,.46),'64504a')
-        for t in (-1,1):
-            m.beam((s*.98,0,1.97),(s*.98,.61*t,2.4),.102,OAK)
-        m.box((s*.98,0,2.4),(.167,1.79,.16),BARK)
-        m.pole((s*1.06,0,1.83),(s*1.16,0,1.83),.15,IRON)
-    m.pole((-1.21,0,1.83),(1.23,0,1.83),.108,OAK)
-    m.beam((1.19,0,1.83),(1.19,-.26,1.57),.08,IRON)
-    m.pole((1.19,-.26,1.57),(1.49,-.26,1.57),.064,OAK)
-    for i in range(-4,5):
-        m.pole((i*.052,0,1.83),(i*.052+.048,0,1.83),.143,'d6a256',10)
-    m.pole((0,-.113,.54),(0,-.113,1.83),.026,'e6bd83')
-    # A hooped bucket on the stone rim.
-    for i in range(9):
-        a = tau*i/9
-        m.box((.31+.17*cos(a),-.71+.17*sin(a),1.07),(.06,.127,.38),OAK,a)
-    for h in (.974,1.19):
-        m.pole((.31,-.71,h),(.31,-.71,h+.036),.216,IRON,9)
-    m.pole((.31,-.71,1.21),(.31,-.71,1.256),.14,'462927',9)
-    roof(m,(0,0,2.28),2.83,1.09,.73,4,.354)
-    m.lantern(-.44,-.64,.925)
-    m.emit_lit(group,'Well | stone courses, windlass & pail',mats,(22.5,3.15,1.32))
 
 
 def crossing(group,mats):
@@ -280,10 +243,9 @@ def trail_lamps(group,mats,basin):
 
 def hamlet(scene,mats,basin):
     group = collection('02  |  Juniper crossing',scene.collection)
-    # The former chalet drew from both shared streams. Keep everything after it in place.
-    rng.getrandbits(32*2485)
-    geometry.rng.getrandbits(32*18650)
-    well(group,mats)
+    # The former chalet and well drew from both shared streams. Keep everything after them in place.
+    rng.getrandbits(32*(2485+444))
+    geometry.rng.getrandbits(32*(18650+1522))
     crossing(group,mats)
     fences(group,mats,basin)
     trail_lamps(group,mats,basin)

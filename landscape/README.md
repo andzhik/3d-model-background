@@ -124,6 +124,17 @@ The smoke is one mesh, **Cottage | chimney smoke**, with 120 absolute shape
 keys two frames apart, like the cattle. `drift` sets the path and size of each
 puff. In the browser it shares a draw with the other props and casts no shadow.
 
+### Juniper Crossing well
+
+East of the cottage in **02 | Juniper crossing**, select **Well | rubble curb,
+windlass & mossy roof** and press **Numpad .** to frame it. Look from the
+southwest for the lantern and the rose on the gable, or from the north for
+the mossiest tiles.
+
+[`well.py`](model/valley/well.py) builds it with the stone, timber, tile and
+rose functions from `cottage.py`. `ROOF` sets the sag and slope, `PAIL` the
+bucket below the windlass and `LAMP` the lantern. The well has its own seed.
+
 ### South Tarn falls
 
 In **14 | South Tarn falls**, select **Waterfall | spring, cascade & spray**
@@ -331,7 +342,7 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
   At South Tarn the checks cover folds, flow, splash, contact with the
   lake and sightlines from above and at water level.
-- **Trail and landmark checks** cover the cottage roof, footing and chimney smoke, prop grounding, paths through the gate,
+- **Trail and landmark checks** cover the cottage roof, footing and chimney smoke, the well's roof, footing and hanging pail, prop grounding, paths through the gate,
   cart ruts, the view of the woodshed and axe, the woodpecker's taps on the
   cart, falling leaves clear of the props, the mine entrance and its
   lantern, and sunlight and reflections at the bench. There the checks also cover
@@ -345,7 +356,7 @@ changing the saved scene.
 ### Model sources
 
 Edit the river sections and lanes in `model/valley/terrain.py`, the cottage in
-`cottage.py`, the bridge, well and fences in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
+`cottage.py`, the well in `well.py`, the bridge and fences in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
 camera waypoints in `flight.py`.
 
 The west lane ends at a timbered mine in the **13 | West adit** collection.

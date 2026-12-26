@@ -1,6 +1,6 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
-from math import cos, isfinite, radians, sin, tau
+from math import cos, hypot, isfinite, radians, sin, tau
 from pathlib import Path
 import sys
 
@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary, cottage, lakeview, meadow, woodlot
+from valley import apiary, cottage, lakeview, meadow, well, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
@@ -665,6 +665,45 @@ def check_cottage(scene,terrain):
     print(f'Cottage roof covers the walls. Footing grounded. Smoke loops over {period} frames.')
 
 
+def check_well(scene,terrain):
+    """The well stands in the turf with its roof over the coping. The pail hangs
+    clear of the wall above the water, and it and the lantern show on arrival."""
+    site = Vector(well.ORIGIN)
+    obj, = (o for o in scene.objects if o.name.startswith('Well |'))
+    assert (obj.location-site).length<1e-4
+    # The wall, posts and flags are bedded in the ground, and the flags stay above it.
+    spots = [(well.CURB*cos(a),well.CURB*sin(a),1) for a in (tau*i/12 for i in range(12))]
+    spots += [(s*well.POST,0,1) for s in (-1,1)]
+    for x,y,r in well.FLAGS:
+        spots += [(x+.7*r*cos(a),y+.7*r*sin(a),.03) for a in (tau*i/6 for i in range(6))]
+    for x,y,high in spots:
+        hit,p,*_ = terrain.ray_cast((site.x+x,site.y+y,350),(0,0,-1))
+        assert hit and -.1<p.z-site.z<high, (x,y,p.z-site.z)
+    # Rain falls on the tiles from every side of the coping.
+    for i in range(-10,11):
+        for j in range(-10,11):
+            if hypot(i,j)<=10:
+                hit,p,*_ = obj.ray_cast((i*.1,j*.1,20),(0,0,-1))
+                assert hit and p.z>2.25, (i,j,p)
+    hit,p,*_ = obj.ray_cast(well.PAIL-Vector((0,0,.01)),(0,0,-1))
+    assert hit and .25<p.z<.4, p
+    for h in (.02,.15,.29):
+        for i in range(16):
+            a = tau*i/16
+            d = Vector((cos(a),sin(a),0))
+            start = well.PAIL+d*.2+Vector((0,0,h))
+            assert not obj.ray_cast(start,d,distance=.1)[0], (h,i)
+    lamps = list(obj.data['Lamps'])
+    assert len(lamps)==8 and (Vector(lamps[:3])-well.LAMP).length<1e-4
+    deps = bpy.context.evaluated_depsgraph_get()
+    eye = Vector((-13,-21,11))
+    for name,p in [('lantern',well.LAMP),('pail',well.PAIL+Vector((0,0,.16)))]:
+        aim = site+p
+        hit,point,_,_,seen,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+        assert hit and seen==obj and (point-aim).length<.25, (name,seen,point-site)
+    print('Well bedded in the turf under its roof. Pail hangs free. Lantern and pail visible on arrival.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -824,6 +863,7 @@ def check(scene):
     check_woodlot(scene)
     check_lakeview(scene)
     check_cottage(scene,terrain)
+    check_well(scene,terrain)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

@@ -13,6 +13,7 @@ It replaces reading the exporter, renderer and tests up front.
 | Ember Cove | `campfire.py` | `campfire` | `Campfire \| flames` |
 | Lakeview Bench | `lakeview.py` | `lakeview` | `Lakeview \|` |
 | Juniper Crossing cottage | `cottage.py` | `cottage` | `Cottage \|` |
+| Juniper Crossing well | `well.py` | `well` | none |
 | Mine | `mine.py` | `mine` | none |
 | South Tarn falls | `waterfall.py` | `waterfall` | `Waterfall \|` |
 
@@ -68,7 +69,8 @@ in `moving` (`export_web.py`), `populate` (`src/valley.js`) and `draw`
   (0.5 m) times 0.5, so a raised part near a trail or landing point can still
   break a limit. Trail limits are in `test/trail-clearance.json`.
 - **Rendering:** at most 58 draws and 450,000 triangles from any landmark. Hidden
-  loops don't count. A new moving mesh adds one draw while in view.
+  loops don't count. Props count in every view, and South Tarn is within 100
+  triangles of the limit. The web test log lists the count for each landmark. A new moving mesh adds one draw while in view.
 - **Contact:** moving parts stay more than 1 cm from the props unless they are
   meant to touch them. Give each deliberate contact its own check.
 

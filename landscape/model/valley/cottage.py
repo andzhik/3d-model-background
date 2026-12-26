@@ -183,16 +183,16 @@ class Tiled:
         shade = .16 if s>0 and not self.cross else 0
         return smooth(.04,.46,n+.3*(1-t)**2+shade-.13)
 
-    def build(self,m,rows,width,trim,gone=(),hidden=None):
+    def build(self,m,rows,width,trim,gone=(),hidden=None,bays=12):
         rand,pick = m.rng.uniform,m.rng.choice
         half = self.half
-        stations = [-half+2*half*i/12 for i in range(13)]
+        stations = [-half+2*half*i/bays for i in range(bays+1)]
         steps = (0,.25,.5,.75)
         deck = []
         for u in stations:
             under = [self.on(-1,u,t) for t in steps]+[self.on(1,u,1)]+[self.on(1,u,t) for t in steps[::-1]]
             deck.append(under+[p+UP*.06 for p in under[::-1]])
-        loft(m,deck,['4a3029']*12)
+        loft(m,deck,['4a3029']*bays)
         for s in (-1,1):
             for i in range(rows):
                 u = -half-(width*.5 if i%2 else 0)
@@ -587,6 +587,18 @@ def pumpkin(m,x,y,z,r,color):
     tube(m,[(x,y,z+1.2*r),(x+.01,y,z+1.5*r),(x+.05,y+.02,z+1.68*r)],[.03,.022,.026],['6f7a3a']*2,5)
 
 
+def daisies(m,x,y,z):
+    """A clay pot of daisies standing at height z."""
+    rand,pick = m.rng.uniform,m.rng.choice
+    turned(m,x,y,[(z,.085,'a95538'),(z+.17,.12,'bd6442'),(z+.17,.14,'d07c55'),(z+.23,.14,'d07c55'),(z+.215,.1,'4a3029')],8)
+    for _ in range(5):
+        a,d = rand(0,tau),rand(0,.1)
+        m.lump((x+d*cos(a),y+d*sin(a),z+rand(.24,.33)),(.075,.075,.07),pick(IVY),5)
+    for _ in range(5):
+        a,d = rand(0,tau),rand(.03,.15)
+        knob(m,(x+d*cos(a),y+d*sin(a),z+rand(.36,.44)),(.05,.05,.04),pick(['fff6de','ffe2a0','f8b0a4']))
+
+
 def porch(m,lights):
     rand,pick = m.rng.uniform,m.rng.choice
     m.box((0,-3.72,.2),(2.94,1.6,.42),'5d4034')
@@ -650,14 +662,8 @@ def porch(m,lights):
     pumpkin(m,-1.02,-4.2,DECK,.17,'ee8a2c')
     pumpkin(m,-.76,-4.33,DECK,.11,'f3a744')
     pumpkin(m,-.83,-5.05,.12,.19,'e67a26')
-    for x,y,z in ((.8,-4.36,DECK),(1.03,-4.98,-.02)):  # Clay pots of daisies
-        turned(m,x,y,[(z,.085,'a95538'),(z+.17,.12,'bd6442'),(z+.17,.14,'d07c55'),(z+.23,.14,'d07c55'),(z+.215,.1,'4a3029')],8)
-        for _ in range(5):
-            a,d = rand(0,tau),rand(0,.1)
-            m.lump((x+d*cos(a),y+d*sin(a),z+rand(.24,.33)),(.075,.075,.07),pick(IVY),5)
-        for _ in range(5):
-            a,d = rand(0,tau),rand(.03,.15)
-            knob(m,(x+d*cos(a),y+d*sin(a),z+rand(.36,.44)),(.05,.05,.04),pick(['fff6de','ffe2a0','f8b0a4']))
+    for spot in ((.8,-4.36,DECK),(1.03,-4.98,-.02)):
+        daisies(m,*spot)
 
 
 # Climbers
@@ -668,6 +674,27 @@ def ivy(m,put,out,spots,size=(.15,.25)):
         leaf(m,put(u,z,d),put(u+rand(-.55,.55),z-1,0)-put(u,z,0),
              Vector(out)+Vector((rand(-.3,.3),rand(-.3,.3),rand(0,.45))),rand(*size),
              blend(m.rng.choice(IVY),'b5623a',.7 if rand(0,1)<.05 else 0))
+
+
+def rose(m,stem,leaves,blooms):
+    """A climber along a stem, crowded with leaves that face south and west."""
+    rand,pick = m.rng.uniform,m.rng.choice
+    tube(m,stem,[.034-.0022*k for k in range(len(stem))],['6d5a3c']*(len(stem)-1),5)
+    path = [Vector(p) for p in stem]
+    def along(t):
+        k = min(int(t*(len(path)-1)),len(path)-2)
+        return path[k].lerp(path[k+1],t*(len(path)-1)-k)
+    for i in range(leaves):
+        t = .05+.95*(i+rand(0,1))/leaves
+        out = Vector((rand(-1,.6),rand(-1.2,.2),rand(-.3,.8)))
+        p = along(t)+out.normalized()*rand(.04,.2)*(1.15-.4*t)
+        leaf(m,p,(rand(-1,1),rand(-.4,.4),-rand(.2,1)),out,rand(.11,.18),pick(IVY[1:3]+['7da04a']))
+    for i in range(blooms):
+        t = .14+.86*(i+rand(0,1))/blooms
+        out = Vector((rand(-1,.5),rand(-1.3,-.1),rand(-.1,.8))).normalized()
+        p = along(t)+out*rand(.13,.23)*(1.15-.4*t)
+        r = rand(.05,.085)
+        knob(m,p,(r*1.08,r*1.08,r),pick(ROSES),6)
 
 
 def climbers(m):
@@ -696,22 +723,7 @@ def climbers(m):
     # Rose
     stem = [(-1.52,-4.44,-.1),(-1.42,-4.5,.6),(-1.43,-4.3,1.2),(-1.4,-4.48,1.8),(-1.45,-4.55,2.4),
             (-1.62,-4.95,2.72),(-1.25,-5.12,3.05),(-.8,-5.13,3.32),(-.35,-5.13,3.6),(.1,-5.12,3.68),(.5,-5.13,3.5)]
-    tube(m,stem,[.034-.0022*k for k in range(len(stem))],['6d5a3c']*(len(stem)-1),5)
-    path = [Vector(p) for p in stem]
-    def along(t):
-        k = min(int(t*(len(path)-1)),len(path)-2)
-        return path[k].lerp(path[k+1],t*(len(path)-1)-k)
-    for i in range(140):
-        t = .05+.95*(i+rand(0,1))/140
-        out = Vector((rand(-1,.6),rand(-1.2,.2),rand(-.3,.8)))
-        p = along(t)+out.normalized()*rand(.04,.2)*(1.15-.4*t)
-        leaf(m,p,(rand(-1,1),rand(-.4,.4),-rand(.2,1)),out,rand(.11,.18),pick(IVY[1:3]+['7da04a']))
-    for i in range(36):
-        t = .14+.86*(i+rand(0,1))/36
-        out = Vector((rand(-1,.5),rand(-1.3,-.1),rand(-.1,.8))).normalized()
-        p = along(t)+out*rand(.13,.23)*(1.15-.4*t)
-        r = rand(.05,.085)
-        knob(m,p,(r*1.08,r*1.08,r),pick(ROSES),6)
+    rose(m,stem,140,36)
 
 
 # Around the back
