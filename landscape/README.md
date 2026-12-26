@@ -15,6 +15,7 @@ Press **Space** to play or pause the local animation.
 | Bell Meadow | Collection **15**, [Highland cattle & trough](#bell-meadow-cattle) |
 | Honey Hill | Collection **19**, [painted hives](#honey-hill-apiary) |
 | Woodcutter's Bend | Collection **16**, [woodshed, cart and chopping block](#woodcutters-bend) |
+| Lakeview Landing | Frame **601** for the [empty pier and turning pool](#lakeview-landing), just south of the bench |
 | Lakeview Bench | Collection **17**, [carved bench, tea & string lights](#lakeview-bench). Look north across Mirror Lake. |
 | Mirror Island | Frame **901** for the jetty or **1081** for the island |
 | Lotus Point | Frame **1261** or the [still camera and pose guide](#inspect-the-lemur) |
@@ -150,6 +151,29 @@ These share one mesh, **Woodlot | woodpecker, lantern & leaves**, with
 120 absolute shape keys two frames apart, like the cattle. `perch`, `crouch`
 and `peer` pose the bird and `TAPS` times its pecking. `LEAVES` sets where each
 leaf starts and lands. The lantern uses the chalet's glowing material.
+
+### Lakeview Landing
+
+Follow the footpath from Juniper Crossing and take the left fork just before
+the terrace. The [short timber pier](detail/lakeview-landing.jpg) extends
+5.1 m into the [widened bend](detail/lakeview-aerial.jpg). The boat can pull
+alongside the north edge and turn out toward the lake. Look across the water
+[from the bench](detail/lakeview-bench.jpg) to see the red rowboat at Mirror
+Island. Frame **901** shows its mooring.
+
+In collection **17**, select **Lakeview Landing | planks & mooring posts**.
+[`terrain.py`](model/valley/terrain.py) sets the west bank setback, the path
+fork and the height of the deck at the shore. [`lakeview.py`](model/valley/lakeview.py)
+fits each pile to the riverbed. The trail checks measure the deck transition,
+the waterline and the depth in the berth and turning circle.
+
+To reproduce the three views from `landscape`, use the
+[Blender executable below](#rebuild-and-check-the-scene). The script moves
+Scout in a background session and leaves the saved cameras unchanged.
+
+```powershell
+& $blender --background --factory-startup --python-exit-code 1 flyover.blend --python model/render_lakeview.py
+```
 
 ### Lakeview Bench
 

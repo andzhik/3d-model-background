@@ -7,10 +7,10 @@ from mathutils import Matrix, Vector
 
 from .apiary import at, leaf, plate
 from .campfire import tube, turned
-from .geometry import UP, blend, clamp, cycle, place, smooth, tint
+from .geometry import Mesh, UP, blend, clamp, cycle, place, smooth, tint
 from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD
 from .meadow import PERIOD, STEP, Herd, about, orb, pulse, rigid, wave, within
-from .terrain import BENCH, FOOT, samples
+from .terrain import BENCH, FOOT, LANDING, samples
 
 rng = Random(2718)
 pick, rand = rng.choice, rng.uniform
@@ -677,6 +677,48 @@ def nook(m,basin):
     bracket(m)
 
 
+def pier(group,basin,mat):
+    """An empty berth running west. All heights relative to the walking surface."""
+    m = Mesh()
+    m.rng = r = Random(3906)
+    pitch = .244
+    length = 25*pitch
+    for i in range(25):
+        x = -(i+.5)*pitch
+        a,b = (pitch-.009)*.5,r.uniform(.789,.81)
+        c = r.choice(['ba7540','d7904d','c68249','d99c5e','c47d46'])
+        # Ease the top edges, leaving narrow drainage gaps between boards.
+        def rim(inset,z):
+            return [(x+s*(a-inset),t*(b-inset),z) for s,t in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+        shell(m,[rim(0,-.084),rim(0,-.009),rim(.009,0)],
+              [blend(c,BARK,.32),blend(c,EDGE,.48)])
+        m.colors[-1] = tint(c)
+        for y in (-.59,.59):
+            m.pole((x,y,-.008),(x,y,.003),.014,IRON,6)
+    for y in (-.59,0,.59):
+        m.box((-length/2,y,-.168),(length-.09,.135,.17),BARK if not y else WOOD)
+
+    # Crossheads, diagonal braces and driven piles. Sink each foot well into
+    # the sampled bed, including on the deeper, lake-facing side.
+    for x,top in [(-length+.23,.53),(-3.52,.32),(-1.18,.16)]:
+        m.box((x,0,-.321),(.18,1.86,.146),WOOD)
+        for s in (-1,1):
+            y = s*.899
+            bottom = basin.ground(LANDING[0]+x,LANDING[1]+y)[0]-LANDING[2]-.65
+            m.pole((x,y,bottom),(x,y,-.46),.112,'59372d')
+            m.pole((x,y,-.465),(x,y,top),.109,WOOD,8,.101)
+            m.pole((x,y,top-.115),(x,y,top-.048),.112,IRON)
+            m.pole((x,y,top-.004),(x,y,top+.016),.101,OAK,8,.084)
+            m.pole((x,y,top+.014),(x,y,top+.018),.064,EDGE)
+            m.pole((x,y,-.321),(x,y+s*.124,-.321),.031,IRON,6)
+            if top>.2:
+                m.beam((x,s*.823,-.81),(x+.68,s*.632,-.212),.105,WOOD)
+                for j in range(3):
+                    z = top-.17-.025*j
+                    m.pole((x,y,z),(x,y,z+.023),.117,'d7a867')
+    m.emit(group,'Lakeview Landing | planks & mooring posts',mat,LANDING)
+
+
 def garden(group,basin,grass):
     """Lavender and daisies around the terrace, open to the path and the lake."""
     mesh = bpy.data.meshes
@@ -714,3 +756,17 @@ def garden(group,basin,grass):
         if min(hypot(x-p.x,y-p.y) for p in route)>.45 and y<1.7:
             z = basin.ground(BENCH[0]+x,BENCH[1]+y)[0]
             place(group,pick(grass[:2]),(BENCH[0]+x,BENCH[1]+y,z-.01),rand(.1,.22),rand(0,tau))
+
+    # Broken shingle at the edge of the point. Draw the eye up from the
+    # beach with the same grasses and small flowers as the bench garden.
+    r = Random(344)
+    for x,y,i,s in [(-9.77,32.93,4,.47),(-9.51,33.26,2,.26),(-9.99,32.47,1,.21),
+                    (-10.1,31.54,5,.36),(-9.81,31.11,3,.57),(-9.39,30.79,1,.24)]:
+        z = basin.ground(x,y)[0]
+        place(group,mesh[f'Granite {i:02}'],(x,y,z-.06*s),(s,.78*s,.74*s),r.uniform(0,tau))
+    for x,y,data,h in [(-9.28,32.97,grass[1],.39),(-9.18,32.75,white,.34),
+                       (-8.96,32.62,grass[0],.27),(-5.2,34.16,yellow,.26),
+                       (-5.46,34.1,grass[0],.21),(-4.54,35.78,white,.31),
+                       (-9.46,31.76,mesh['Juniper 01'],.6),(-9.82,32.2,grass[1],.33),
+                       (-9.33,31.28,yellow,.31)]:
+        place(group,data,(x,y,basin.ground(x,y)[0]-.03*h),h,r.uniform(0,tau))

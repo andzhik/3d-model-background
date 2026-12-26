@@ -14,7 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley import apiary, lakeview, meadow, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
-from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
+from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -640,6 +640,42 @@ def check_mine(scene,terrain,objects):
     print(f'Mine is open past the second timber set. Lantern seen from {seen} of 10 boundary points.')
 
 
+def landing_clearance(scene,terrain,deps):
+    """Measure the saved bank, including obstacles above the bed."""
+    pier, = (o for o in scene.objects if o.name.startswith('Lakeview Landing |'))
+    x,y,h = LANDING
+    down = Vector((0,0,-1))
+    tip = min((pier.matrix_world@v.co).x for v in pier.data.vertices)
+    for offset in (-.55,0,.55):
+        end = terrain.ray_cast((x,y+offset,3),down)[1]
+        assert 0<h-end.z<.08, end
+        for u in (tip+.12,x-.12):
+            hit,p,_,_,obj,_ = scene.ray_cast(deps,(u,y+offset,3),down)
+            assert hit and obj==pier and abs(p.z-h)<.01, (p,obj)
+
+    def waterline(direction):
+        for i in range(250):
+            u = tip+direction*i*.1
+            if terrain.ray_cast((u,y,3),down)[1].z>=0:
+                return i*.1
+        raise AssertionError('Missing bank at Lakeview Landing')
+
+    span,room = waterline(1),waterline(-1)
+    assert 4.5<span<5.5 and 15<room<17.5, (span,room)
+    # Start below the deepest wave trough. Sweep a 4.4 x 1.5 m berth on
+    # the north side and a 10 m turning circle beyond the end of the pier.
+    def depth(u,v):
+        hit,p,_,_,obj,_ = scene.ray_cast(deps,(u,v,-.05),down)
+        assert hit and p.z<-.5, (u,v,p,obj)
+        return -p.z
+
+    berth = min(depth(tip-.2+.2*i,y+1.1+.15*j) for i in range(23) for j in range(11))
+    turn = min(depth(tip-6+i*.5,y+1.85+j*.5)
+               for i in range(-10,11) for j in range(-10,11) if i*i+j*j<=100)
+    print(f'Lakeview Landing: {span:.1f} m over water, {room:.1f} m beyond. '
+          f'Minimum berth and turning depths {berth:.2f} m and {turn:.2f} m.')
+
+
 def check_trails(scene,terrain):
     deps = bpy.context.evaluated_depsgraph_get()
     down = Vector((0,0,-1))
@@ -656,7 +692,7 @@ def check_trails(scene,terrain):
         gaps = [p.z-ground(p.xy).z for p in feet]
         assert gaps and -.25<min(gaps) and max(gaps)<.01, (prop.name,min(gaps),max(gaps))
 
-    for route in (FOOT,CART):
+    for route in (FOOT,CART,FORK):
         # Follow the walking line between the ruts and through the gate.
         # Stop short of the bench back and the final trail furniture.
         points = list(samples(route,.25))
@@ -667,6 +703,7 @@ def check_trails(scene,terrain):
             hit,_,_,_,obj,_ = scene.ray_cast(deps,floor-2*down,down,distance=2.1)
             assert hit and obj==terrain, (p,obj)
 
+    landing_clearance(scene,terrain,deps)
     # Seated eye height above the split log. Test the direct and reflected
     # paths to the disc, allowing for the moving water around its mean plane.
     eye = Vector(BENCH)+Vector((0,0,1.29))
@@ -676,7 +713,7 @@ def check_trails(scene,terrain):
     water = scene.ray_cast(deps,eye,mirror)[4]
     assert water and water.name.startswith('Mirror Lake')
     assert not scene.ray_cast(deps,glint+1.0*SUN,SUN)[0]
-    print('Five sites grounded. Both paths clear. Sun and lake reflection visible from the bench.')
+    print('Five sites grounded. Paths and landing fork clear. Sun and lake reflection visible from the bench.')
 
 
 def check_north_pass(bm):

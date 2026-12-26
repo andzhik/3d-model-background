@@ -6,7 +6,7 @@ from mathutils import Vector
 
 from .geometry import Mesh, collection, place, blend, col
 from .lotus import POCKETS, granite_top
-from .terrain import river, shore, ISLANDS, POINT
+from .terrain import bank_x, channel, shore, ISLANDS, POINT
 
 rng = Random(813)
 rand,pick = rng.uniform,rng.choice
@@ -232,6 +232,7 @@ def populate(scene,basin,mats):
                     if hypot(x-u,y-v)<(h+s)*.153:
                         return
         bins.setdefault((a,b),[]).append((x,y,h))
+        x = bank_x(x,y)
         place(forest,trees[i],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))
 
     def rock(x,y,s):
@@ -242,6 +243,7 @@ def populate(scene,basin,mats):
         z,n = basin.ground(x,y,original=True)
         if z<-.61*s or n<.5:
             return
+        x = bank_x(x,y)
         z = basin.ground(x,y)[0]
         place(stone,pick(rocks),(x,y,z-.062*s),(s,s*rand(.62,1.22),s*rand(.45,1.14)),rand(0,tau))
 
@@ -253,6 +255,7 @@ def populate(scene,basin,mats):
         z,n = basin.ground(x,y,original=True)
         if z<.052 or z>27 or n<.67:
             return
+        x = bank_x(x,y)
         z = basin.ground(x,y)[0]
         if flowers:
             mesh = pick(herbs)
@@ -284,7 +287,7 @@ def populate(scene,basin,mats):
             a = rand(0,tau)
             d = radius*rand(.12,1)
             x,y = cx+d*cos(a),cy+.71*d*sin(a)
-            if -20<x<31 and -15<y<18 or shore(x,y)<1.34:
+            if -20<x<31 and -15<y<18 or shore(x,y,original=True)<1.34:
                 continue
             if x<0 and y<5 and basin.path_dist(x,y)<3.12:
                 continue
@@ -299,7 +302,7 @@ def populate(scene,basin,mats):
 
     for i in range(258):
         x,y = rand(-210,210),rand(-203,203)
-        if hypot(x,y)<37 or shore(x,y)<1 or basin.path_dist(x,y)<5:
+        if hypot(x,y)<37 or shore(x,y,original=True)<1 or basin.path_dist(x,y)<5:
             continue
         size = rand(.93,4.25)
         for j in range(rng.randint(2,6)):
@@ -307,7 +310,7 @@ def populate(scene,basin,mats):
 
     for i in range(442):
         y = rand(-195,193)
-        center,width = river(y)
+        center,width = channel(y)
         x = center+pick([-1,1])*(width+rand(-.42,1.46))
         if abs(y)<3.68:
             continue
@@ -318,7 +321,7 @@ def populate(scene,basin,mats):
             green(x,y,rand(.34,1.19))
     for i in range(215):
         y = rand(-34,37)
-        x,w = river(y)
+        x,w = channel(y)
         x += pick([-1,1])*(w+rand(.35,2.4))
         if abs(y)>1.67:
             green(x,y,rand(.23,.84),True)
@@ -334,7 +337,7 @@ def populate(scene,basin,mats):
             green(x+rand(.53,1.52)*cos(a),y+rand(.52,1.03)*sin(a),rand(.22,.53),True)
     for _ in range(164):
         x,y = rand(-33,38),rand(-35,33)
-        if shore(x,y)<2.4 or basin.path_dist(x,y)<2.3 or (11<x<26 and 3<y<15):
+        if shore(x,y,original=True)<2.4 or basin.path_dist(x,y)<2.3 or (11<x<26 and 3<y<15):
             continue
         for j in range(5):
             green(x+rand(-.97,.97),y+rand(-.67,.67),rand(.17,.58),True)
@@ -363,7 +366,7 @@ def populate(scene,basin,mats):
     # Firs growing right down to the water, framing the pass.
     for i in range(490):
         y = rand(148,205)
-        x,w = river(y)
+        x,w = channel(y)
         plant(pick([0,1,3]),x+pick([-1,1])*(w+rand(.9,6)),y,rand(5,12))
     for x,y,w,h in ISLANDS[-2:]:
         for i in range(100):

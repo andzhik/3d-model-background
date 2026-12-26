@@ -8,7 +8,7 @@ from mathutils.kdtree import KDTree
 from . import apiary, campfire, geometry, lakeview, meadow, woodlot
 from .geometry import Mesh, collection, place
 from .homestead import BARK, CREAM, TEAL
-from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
+from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, SITES, samples
 
 rng = Random(238)
 pick, rand = rng.choice, rng.uniform
@@ -32,7 +32,7 @@ def camp(m):
 
 def clear(basin):
     """Thin the finished woodland locally, preserving the original scatter elsewhere."""
-    route = [p for line in (CART,FOOT) for p in samples(line,.35)]
+    route = [p for line in (CART,FOOT,FORK) for p in samples(line,.35)]
     line = KDTree(len(route))
     for i,p in enumerate(route):
         line.insert((*p,0),i)
@@ -65,10 +65,13 @@ def flowers(group,basin,mat):
     # they once took from this one to keep the flowers along the trails in place.
     rng.getrandbits(32*2074)
     grass = [bpy.data.meshes[f'Meadow {i:02}'] for i in range(1,6)]
+    fork = list(samples(FORK,.3))
     def plant(x,y,model,h):
         z,n = basin.ground(x,y)
         if n>.76:
-            place(group,model,(x,y,z-.031*h),h,rand(0,tau))
+            yaw = rand(0,tau)
+            if all(hypot(x-p.x,y-p.y)>.56+.3*h for p in fork):
+                place(group,model,(x,y,z-.031*h),h,yaw)
 
     apiary.garden(group,basin,mat,grass)
     rng.getrandbits(32*2483)
@@ -119,6 +122,7 @@ def landmarks(scene,basin,mats):
         if site==HONEY:
             apiary.release(scene,group,mats,site)
         if site==BENCH:
+            lakeview.pier(group,basin,mats['land'])
             lakeview.release(scene,group,mats,site)
             for x,y,h in [(-6.32,37.2,4.25),(1.72,41.51,5.56)]:
                 place(group,bpy.data.meshes['Fir 03'],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))

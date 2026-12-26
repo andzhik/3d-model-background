@@ -39,6 +39,8 @@ FOOT = [(18.3,2.22),(20,.76),(23.1,.31),(25.5,1.31),(26,4.6),(27.3,6.3),
         (30.6,7.25),(32,9.3),(31.6,13.6),(30,17.6),(29.5,20.4),(26,22.35),
         (20.3,21.9),(15,23.4),(10,22.7),(6,23.8),(2.6,26.8),(1.6,30.5),
         (-1.95,33.4),(-3.1,35.7),(-2.85,38.6)]
+LANDING = (-7.95,34.35,.54)  # Landward end of the deck
+FORK = [(-2.27,33.77),(-3.68,34.85),(-4.93,34.98),(-6.85,34.4),LANDING[:2]]
 # Level ground for the feet, wheels, stumps and hive stands. The rim blends
 # back into the hills before reaching the water or the original roads.
 BELL = (35,11.5,2.85)
@@ -87,10 +89,39 @@ def trails(add,lanes):
     return ends
 
 
-def grade(x,y):
-    dist = shore(x,y)
+def landing_path(add,lanes):
+    """Overlap the main path at the fork and fan out at the timber sill."""
+    pts = list(samples(FORK,.56))
+    left,right = [],[]
+    for i,p in enumerate(pts):
+        d = (pts[min(i+1,len(pts)-1)]-pts[max(0,i-1)]).normalized()
+        side = Vector((-d.y,d.x))
+        w = .43+.23*smooth(1.45,0,(pts[-1]-p).length)
+        left.append(add(p+side*(w+.044*sin(i*2))))
+        right.append(add(p-side*(w+.037*cos(i*2.7))))
+    lanes.append(right+left[::-1])
+    # Hold both corners of the abutment even on the sloping beach.
+    x,y,_ = LANDING
+    for s in (-1,1):
+        for dx in (-.17,.18):
+            add((x+dx,y+s*.85))
+
+
+def grade(x,y,*,original=False):
+    dist = shore(x,y,original=original)
+    if not original and x<0 and setback(y) and dist>3:
+        # Rejoin the old hillside above the treeline of the cut.
+        dist += (shore(x,y,original=True)-dist)*smooth(3,14,dist)
     z = altitude(x,y,dist)
     if dist>0:
+        u,v,h = LANDING
+        if not original and u-.85<x<u+5.8 and abs(y-v)<1.85:
+            # A gentle descent from the fork, with a level seat just below
+            # the last board. Feather the shoulders into the existing turf.
+            dx = x-u
+            fall = h-.038+.115*max(0,dx)
+            weight = smooth(-.85,-.16,dx)*smooth(5.8,4.6,dx)
+            z += (fall-z)*weight*smooth(1.85,.86,abs(y-v))*smooth(0,.36,dist)
         for site,radius in SITES:
             u,v,h = site
             d = hypot(x-u,y-v)/radius
@@ -101,7 +132,8 @@ def grade(x,y):
     return z
 
 
-def river(y):
+def channel(y):
+    """Original channel, also used to seed the valley's scatter."""
     if y <= CHANNEL[0][0] or y >= CHANNEL[-1][0]:
         return (CHANNEL[0 if y<0 else -1][1], -abs(y-(CHANNEL[0 if y<0 else -1][0])))
     for i, (y1,x1,w1) in enumerate(CHANNEL[1:]):
@@ -116,8 +148,30 @@ def river(y):
             return x, w + ripple*smooth(2,14,abs(y))*clamp(w/5)
 
 
-def shore(x,y):
-    center, width = river(y)
+def setback(y):
+    """Western bank cut, easing into the narrows and the mouth of the lake."""
+    return 7.45*smooth(17,32,y)*smooth(65,35,y)
+
+
+def river(y):
+    center,width = channel(y)
+    half = setback(y)*.5
+    return center-half,width+half
+
+
+def bank_x(x,y):
+    """Carry the old shingle and treeline back with the bank, fading inland."""
+    cut = setback(y)
+    if not cut:
+        return x
+    center,width = channel(y)
+    if x>=center:
+        return x
+    return x-cut*smooth(19,3,center-width-x)
+
+
+def shore(x,y,*,original=False):
+    center, width = channel(y) if original else river(y)
     dist = abs(x-center)-width
     for a,b,w,h in ISLANDS:
         dist = max(dist, (1-hypot((x-a)/w,(y-b)/h))*min(w,h))
@@ -254,6 +308,46 @@ def pasture(x,y,z,n,dist,r,snow,frost):
     return blend(grass,'dac396',smooth(5,3.6,edge)) if edge<5 else grass
 
 
+def ground_mesh(points,lanes,ends,r,base=None):
+    """Re-use pigments on unchanged triangles, even when the CDT renumbers them."""
+    verts,_,faces,_,_,origins = delaunay_2d_cdt(points,[],lanes,0,.0005)
+    original = base is None
+    m = Mesh()
+    for x,y in verts:
+        m.point((x,y,grade(x,y,original=original)))
+
+    def key(mesh,f):
+        return tuple(sorted(tuple(mesh.v[i]) for i in f))
+
+    saved = {} if original else {key(base,f):(base.v[f[0]],c) for f,c in zip(base.f,base.colors)}
+    summits = list(summit_colors(m.v,faces))
+    glow = []
+    for f,ids in zip(faces,origins):
+        x,y,z = sum((m.v[i] for i in f),Vector())/3
+        snow,frost,rose = sum((summits[i] for i in f),Vector())/3
+        if rose>0:
+            glow.append((len(m.f),rose))
+        if not original and (match := saved.get(key(m,f))):
+            # Keep the original first corner too, so ray casts for the
+            # plants and stepping stones round to the same heights.
+            first,color = match
+            i = next(j for j,v in enumerate(f) if m.v[v]==first)
+            m.face(f[i:]+f[:i],color)
+            continue
+        n = m.normal(f).z
+        color = (blend('dbad6a','f2cc89',r.random()) if ids else
+                 pasture(x,y,z,n,shore(x,y,original=original),r,snow,frost))
+        if ids and min(ids) in ends:
+            end,cropped = ends[min(ids)]
+            wear = smooth(0,3.5,hypot(x-end.x,y-end.y))
+            color = blend('7ba04a','82a74b',wear) if cropped else blend('b5be60',color,wear)
+        if rose>0:
+            warmth = blend('bc736e','ffd39f',smooth(.105,.215,z/(y-102)))
+            color = blend(color,warmth,rose)
+        m.face(f,color*r.uniform(.937,1.055))
+    return m,verts,glow
+
+
 class Basin:
     def __init__(self, group, mats):
         r = Random(59)
@@ -292,11 +386,14 @@ class Basin:
         for k in range(201):
             a = k*tau/201
             add((635*cos(a),578*sin(a)))
+        west = []
         for j in range(-202,211):
             for side in (-1,1):
                 for dx in (-.48,.27,1.04,2.7):
                     y = j+r.uniform(-.37,.37)
-                    center,width = river(y)
+                    center,width = channel(y)
+                    if side<0 and setback(y):
+                        west.append(len(points))
                     add((center+side*(width+dx+r.uniform(-.14,.14)), y))
         for x,y,a,b in ISLANDS:
             for j in range(52):
@@ -318,30 +415,17 @@ class Basin:
         # seedlings survive on the original hillside so that grading a single
         # clearing doesn't shift every subsequent random draw in the valley.
         verts,_,faces,*_ = delaunay_2d_cdt(points,[],lanes,0,.0005)
-        original = [(x,y,altitude(x,y,shore(x,y))) for x,y in verts]
+        original = [(x,y,altitude(x,y,shore(x,y,original=True))) for x,y in verts]
         self.hillside = BVHTree.FromPolygons(original,faces,all_triangles=True)
         ends = trails(add,lanes)
-        verts,_,faces,_,_,origins = delaunay_2d_cdt(points,[],lanes,0,.0005)
-        m = Mesh()
-        for x,y in verts:
-            m.point((x,y,grade(x,y)))
-        summits = list(summit_colors(m.v,faces))
-        glow = []
-        for f,ids in zip(faces,origins):
-            x,y,z = sum((m.v[i] for i in f),Vector())/3
-            snow,frost,rose = sum((summits[i] for i in f),Vector())/3
-            n = m.normal(f).z
-            color = (blend('dbad6a','f2cc89',r.random()) if ids else
-                     pasture(x,y,z,n,shore(x,y),r,snow,frost))
-            if ids and min(ids) in ends:
-                end,cropped = ends[min(ids)]
-                wear = smooth(0,3.5,hypot(x-end.x,y-end.y))
-                color = blend('7ba04a','82a74b',wear) if cropped else blend('b5be60',color,wear)
-            if rose>0:
-                glow.append((len(m.f),rose))
-                warmth = blend('bc736e','ffd39f',smooth(.105,.215,z/(y-102)))
-                color = blend(color,warmth,rose)
-            m.face(f,color*r.uniform(.937,1.055))
+        # The riverbed seeds the underwater scatter and the original faces
+        # supply their tints. Only the new facets draw from the landing seed.
+        base,_,_ = ground_mesh(points,lanes,ends,r)
+        self.riverbed = BVHTree.FromPolygons(base.v,base.f,all_triangles=True)
+        for i in west:
+            points[i].x -= setback(points[i].y)
+        landing_path(add,lanes)
+        m,verts,glow = ground_mesh(points,lanes,ends,Random(397),base)
         self.surface = BVHTree.FromPolygons(m.v,m.f,all_triangles=True)
         # Close the underside at the outer horizon, outside the flying area.
         rim = sorted((i for i,(x,y) in enumerate(verts) if hypot(.91*x,y)>571),
@@ -383,7 +467,9 @@ class Basin:
         points = []
         for j in range(floor(CHANNEL[0][0]/step)-8,ceil(CHANNEL[-1][0]/step)+8):
             y = j*step
-            center,width = river(y)
+            # The original 13-cell apron already spans the cut. Keep its
+            # samples fixed so the wave facets elsewhere do not change.
+            center,width = channel(y)
             width = max(width,0)
             for i in range(floor((center-width)/step)-13,ceil((center+width)/step)+13):
                 points.append(Vector(((i+r.random())*step,y+r.random()*step)))

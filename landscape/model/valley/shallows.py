@@ -5,7 +5,7 @@ from random import Random
 from mathutils import Quaternion, Vector
 
 from .geometry import Mesh, UP, blend, collection, place
-from .terrain import ISLANDS, river
+from .terrain import ISLANDS, LANDING, bank_x, channel
 
 
 def pondweed(r, blades, width, green):
@@ -67,11 +67,26 @@ def shallows(scene,basin,mat,rocks):
             enumerate([((1,-1,0),'633929'),((0,-1,1,-1),'875038')])]
     logs = []
 
-    def settle(mesh,x,y,size):
-        p,n,_,_ = basin.surface.ray_cast((x,y,350),(0,0,-1))
+    def settle(mesh,x,y,size,*,local=False):
+        # Test the original slope before drawing sizes and rotations. Moving
+        # a bed must not re-seed the next one, particularly at Mirror Island.
+        u = x if local else bank_x(x,y)
+        bed = basin.surface if local else basin.riverbed
+        p,n,_,_ = bed.ray_cast((x,y,350),(0,0,-1))
         if p.z>-.24 or n.z<.62:
             return
         yaw = r.random()*tau
+        if mesh in wood:
+            yaw = r.choice((0,tau/2))+r.uniform(-.5,.5)
+        elif mesh in rocks:
+            scale = (size,size*r.uniform(.52,.93),size*r.uniform(.39,.8))
+        if not local:
+            p,n,_,_ = basin.surface.ray_cast((u,y,350),(0,0,-1))
+            if p.z>-.24 or n.z<.62:
+                return
+        # Leave the berth and the first sweep of the oars clear.
+        if LANDING[0]-8<u<LANDING[0] and -2<y-LANDING[1]<3.1:
+            return
         if mesh in plants:
             # Keep the leaves upright even on sloping banks.
             size = min(size,-p.z-.08)
@@ -80,10 +95,8 @@ def shallows(scene,basin,mat,rocks):
         else:
             if mesh in wood:
                 # Most fallen limbs settle roughly along a depth contour.
-                yaw = atan2(n.x,-n.y)+r.choice((0,tau/2))+r.uniform(-.5,.5)
+                yaw += atan2(n.x,-n.y)
                 scale = (size,)*3
-            else:
-                scale = (size,size*r.uniform(.52,.93),size*r.uniform(.39,.8))
             rotation = UP.rotation_difference(n) @ Quaternion(UP,yaw)
         # Leave room for the lowest trough, including the upslope end of a log.
         vertical = (rotation.inverted() @ UP)*Vector(scale)
@@ -112,7 +125,7 @@ def shallows(scene,basin,mat,rocks):
 
     for _ in range(265):
         y = r.uniform(-198,204)
-        x,w = river(y)
+        x,w = channel(y)
         patch(x+r.choice((-1,1))*(w-r.uniform(.9,5.2)),y,r.uniform(.31,.94))
     for x,y,w,h in ISLANDS:
         for _ in range(24):
@@ -121,7 +134,7 @@ def shallows(scene,basin,mat,rocks):
     # Leave clear expanses in deeper water between occasional larger outcrops.
     for _ in range(85):
         y = r.choice((r.uniform(-186,-121),r.uniform(65,182)))
-        x,w = river(y)
+        x,w = channel(y)
         patch(x+r.uniform(-.8,.8)*w,y,r.uniform(.6,1.48))
 
     # Driftwood and beds of ribbon leaves near the crossing and the landing.
@@ -134,3 +147,15 @@ def shallows(scene,basin,mat,rocks):
     for x,y,size in [(27.58,93.4,.41),(27.9,93.75,.58),(28.35,94.64,.69),
                      (28.54,94.97,.71),(28.83,95.19,.78),(28.2,91.35,.84)]:
         settle(r.choice(plants),x,y,size)
+
+    # Gravel fans at the toe of the point and opposite the berth. Keep the
+    # taller ribbon leaves out on the margins, clear of the turning water.
+    r = Random(3602)
+    for x,y,s in [(-10.98,32.16,.35),(-11.65,31.55,.42),(-10.23,37.86,.51),
+                  (-28.6,34.15,.58),(-27.35,33.41,.48),(-28.07,31.45,.38)]:
+        for dx,dy,k in [(0,0,1),(.57,-.22,.47),(-.33,.49,.34)]:
+            settle(r.choice(rocks),x+dx,y+dy,k*s,local=True)
+    for x,y,s in [(-11.3,32,.36),(-11.45,31.86,.41),(-10.07,37.6,.64),
+                  (-9.88,37.96,.54),(-10.25,38.13,.46),(-28.82,34.72,.5),
+                  (-28.26,34.56,.6),(-28.64,34.45,.45),(-27.86,31.75,.42)]:
+        settle(r.choice(plants),x,y,s,local=True)
