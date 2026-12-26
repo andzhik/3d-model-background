@@ -73,6 +73,6 @@ async function start() {
 
 start().catch(error => {
   console.error(error)
-  status.textContent = 'Unable to start the flight. Check that WebGL 2 is enabled and reload the page.'
+  status.textContent = 'Unable to load the valley. Check that WebGL 2 is enabled and reload the page.'
   canvas.style.background = 'center / cover url(' + new URL('../images/yoga-lemur.png', import.meta.url) + ')'
 })

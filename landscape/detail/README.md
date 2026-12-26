@@ -1,7 +1,9 @@
 # Valley detail at two heights
 
 Each pair uses the same camera, High preset, sun direction and animation
-time in Three.js. The left column shows [493db7d](https://github.com/andzhik/3d-model-background/commit/493db7d).
+time in Three.js. These snapshots compare `493db7d` (before) with `cc03957`
+(after). The [current valley](../../README.md#places-to-visit) includes
+later changes to Mirror Island, the animated landmarks and sun shadows.
 Open an image for the full 1280 × 720 view.
 
 ## Juniper Crossing
@@ -18,7 +20,7 @@ lanterns follow the arch of the bridge.
 
 ## Mirror Island
 
-Ropes now tie the rowboat to the landing. Look along the far side for
+Ropes tie the rowboat to the landing. Look along the far side for
 the sagging handline and down the end of the jetty for the ladder.
 The aerial pair shows the varied crowns and granite shoulders along the shore.
 
@@ -53,7 +55,7 @@ The camera and lake reflection check visibility independently and share
 one set of transforms. A tree above the screen can still appear in the water.
 The sun always sees the full meshes, including off-screen trees.
 
-## Flight profile
+## Flight profile at `cc03957`
 
 On the flight from Juniper Crossing to the boundary, the renderer submitted
 **13–25% fewer triangles** with the sun paused and **4–13% fewer** with it
@@ -105,8 +107,9 @@ closed edges, pigments, heights, lens changes, approach and retreat,
 small reversals near the switch, reflected crowns and full shadow casters.
 They also count the distant triangles in both aerial views.
 
-To repeat the profile with the same baseline, extract the old renderer and
-export under the ignored reviews folder. This leaves the working files in place.
+The profiler compares the baseline with your working tree. To measure
+the current valley, extract the old renderer and export under the ignored
+reviews folder. Expect different results from the historical table.
 
 ```powershell
 New-Item -ItemType Directory -Force landscape/reviews/baseline
@@ -117,7 +120,8 @@ npm run dev
 
 Open [profile.html](profile.html) at `/landscape/detail/profile.html` on
 the Vite server. Keep the tab visible until all twelve rows appear.
-For the production app, follow the [flight checks](../../README.md#flight-limits-and-settings).
+
+For the production app, follow the [web app checks](../../README.md#check-the-web-app).
 Pause the sun with **P**, approach the woods from **R** with **W**, then
 back away with **S**. Repeat with **Shift** held and use short taps near
 the changeover. At Mirror Island, look down at the water while the crowns

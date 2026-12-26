@@ -5,6 +5,9 @@ The photographs below guide the proportions and markings of the faceted
 model. The upright stance, meditation gesture and oversized scale in the
 valley are deliberate.
 
+To watch the lemur, [visit Lotus Point](../README.md#places-to-visit) or
+[inspect the rig in Blender](README.md#inspect-the-lemur).
+
 ## Photo references
 
 | View | What changed in the model |
@@ -17,7 +20,8 @@ valley are deliberate.
 
 ## Matching views
 
-Each pair uses the same orthographic camera, light, frame and neutral gaze.
+The images compare `ccc4a81` with `493db7d`. Each pair uses the same
+orthographic camera, light, frame and neutral gaze.
 The front view shows the masks and taper of the limbs. The profile shows
 the muzzle, belly and length of the feet. Open either image to inspect it
 at full size.
@@ -37,7 +41,7 @@ foot and its separate big toe.
 
 ## Motion checks
 
-The [Blender checks](README.md#rebuild-and-check-the-flyover) exercise all
+The [Blender checks](README.md#rebuild-and-check-the-scene) exercise all
 336 frames of the flow. They check the elbows, wrists and knees for folds,
 measure each sole against the ground and check the feet against each other
 and the opposite leg. They also test blink closure, gaze tracking and the
@@ -50,14 +54,14 @@ full cycle. In the browser, open the map with **M**, choose **Lotus Point**
 and use the **Lemur** menu to switch between the five holds and the flow.
 
 The web player interpolates between samples three frames apart. In a
-frame-by-frame comparison with neutral gaze, the revised mesh matched
+neutral-gaze comparison at `493db7d`, the web mesh matched
 Blender within 0.18 mm at sampled frames. The largest difference between
 samples was 3.8 cm at the left middle fingertip on frame 137. Both soles
 stayed within 1 cm of the ground in Blender and Three.js.
 
 ## Reproduce the comparison
 
-From `landscape`, use the [Blender setup](README.md#rebuild-and-check-the-flyover)
+From `landscape`, use the [Blender setup](README.md#rebuild-and-check-the-scene)
 and run the following command on the saved scene.
 
 ```powershell

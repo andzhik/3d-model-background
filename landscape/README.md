@@ -1,11 +1,36 @@
 # Alpenglow
 
-## Blender flyover
+## Find a location in Blender
 
-Open [flyover.blend](flyover.blend) in Blender 5.2. Press **Shift + Left Arrow**
-to return to the start and **Space** to play the 70-second flight. The camera
-circles the cottage at Juniper Crossing, follows the river to Mirror Island,
-descends to the seated lemur at Lotus Point, then climbs toward the north pass.
+Open [flyover.blend](flyover.blend) in Blender 5.2. For a quick visit in
+the browser, use the [interactive map guide](../README.md#places-to-visit).
+In Blender, use the timeline for views along the camera route. For other
+places, leave camera view with **Numpad 0**, select the object in the
+Outliner and press **Numpad .** with the pointer over the 3D viewport.
+Press **Space** to play or pause the local animation.
+
+| Map location | Where to look |
+| --- | --- |
+| Juniper Crossing | Frame **1** for the bridge or **181** for the chalet |
+| Bell Meadow | Collection **15**, [Highland cattle & trough](#bell-meadow-cattle) |
+| Honey Hill | Collection **19**, [painted hives](#honey-hill-apiary) |
+| Woodcutter's Bend | Collection **16**, split logs, block & cart |
+| Lakeview Bench | Collection **17**, split pine bench. Look north across Mirror Lake. |
+| Mirror Island | Frame **901** for the jetty or **1081** for the island |
+| Lotus Point | Frame **1261** or the [still camera and pose guide](#inspect-the-lemur) |
+| North Pass | Frame **1681**, looking along the ridge |
+| South Tarn | Collection **14**, [spring, cascade & spray](#south-tarn-falls) |
+| Ember Cove | Collection **18**, [kettle & fire ring](#ember-cove-campfire) |
+
+The mine is off the west lane beyond Woodcutter's Bend. In collection **13**,
+select **Mine | timber portal & stone cheeks**. It has no separate map pin.
+
+## Play the camera tour
+
+With **Flight** active in camera view, press **Shift + Left Arrow** to
+return to the start and **Space** to play the 70-second shot. The camera
+circles the cottage, follows the river to Mirror Island, descends to the
+lemur at Lotus Point and climbs toward North Pass.
 
 Jump to **frame 1261** for the composition based on
 [the yoga reference](../images/yoga-lemur.png). The camera stays with the
@@ -33,16 +58,16 @@ submerged granite, forked branches and clumps of pondweed.
 The bridge is at the origin. North is +Y, up is +Z and water level is zero.
 [`daylight.json`](model/valley/daylight.json) gives the direction toward the
 sun in these coordinates. Blender uses this fixed direction for the sky,
-shadows and water reflections. The [browser flight](../README.md#fly-the-valley-in-threejs)
+shadows and water reflections. The [browser app](../README.md#sun-and-reflections)
 defaults to **South to north**. Choose **Clockwise** to start at the
 Blender sun angle. In Blender the sun is
 about 2.6° above the horizon, so a sunlit 1 m post casts a 22.3 m shadow
 on level ground. At Lotus Point,
 watch the shadows from the lemur's feet stretch toward the camera as it stands.
 
-The main flying area is approximately 380 × 330 m, about four times the
-footprint of the original pair of banks. The lakes and surrounding mountain
-ranges continue beyond this area. The outer edge of the terrain is finite.
+The browser camera travels within an ellipse 380 m east to west and
+410 m north to south, centered on the bridge. The landscape extends
+beyond this boundary.
 See the [overhead map](flyover-map.png) for the full valley.
 
 At **frame 1681**, look along North Pass. The snowline and rose light
@@ -64,22 +89,22 @@ Choose a camera under **Scene Properties → Camera**.
 Trees, rocks and clouds use linked mesh data. Edit a mesh in Edit Mode to
 change its whole family. To change a single copy, make its mesh single-user first.
 
-The [before and after views](detail/README.md) show the new dormer and
+The [before and after views](detail/README.md) show the dormer and
 porch joinery, the braced bridge with lanterns and the jetty ladder and
 mooring ropes. Each location also has a matching aerial view.
 
-### Trails and clearings
+## Location details
 
-Collections **15–19** hold the five new stops. Select the named prop in
-each collection and press **Numpad .** to frame it. At Lakeview Bench, look
-north from just above the bench to see the sun across Mirror Lake.
+### Trails and clearings
 
 [`terrain.py`](model/valley/terrain.py) defines the sites and fits the
 footpath and cart ruts into the watershed triangulation. Planting uses
 the original hillside to choose locations and the finished ground for
 root heights. [`landmarks.py`](model/valley/landmarks.py) clears the
-approaches and builds the props and flower beds. The browser's jump
-views and map labels are in [`flight.js`](../src/flight.js).
+approaches, builds the cart and bench and calls the meadow, campfire
+and apiary builders. Edit the browser camera positions, sightlines and
+map labels in [`flight.js`](../src/flight.js). [`hud.js`](../src/hud.js)
+places the markers on the map and shows the Lemur menu at Lotus Point.
 
 ### South Tarn falls
 
@@ -196,41 +221,11 @@ as the legs cross, curls the tail and keys the actions.
 [`gaze.py`](model/valley/gaze.py) sets the tracking range, timing and limits for
 both Blender and the web export.
 
-### Rebuild and check the flyover
+## Rebuild and check the scene
 
-From this folder, the first command below the variable assignment overwrites
-only `flyover.blend`. Save any hand edits under a different filename first.
-The second command compares the sky direction with the Solid viewport shadows
-and the projection of a 1 m post under the saved Cycles sun.
-It also checks the saved meshes, linked model reuse, tree grounding,
-rest pose, five holds, skin weights, ground contact and motion over a full
-cycle. It tests the arms and legs for self-intersections at every frame,
-measures each sole's height and checks that the feet clear each other and
-the opposite leg. It also checks the moving lemur against the plants and
-stones at Lotus Point throughout the cycle, including the sweep of the tail.
-It moves Scout to both sides of each pose to check blink closure, the neck
-pivot and hand positions. It checks the 20 m threshold, tests an abrupt
-reversal and follows a slow strafe through all 336 frames of the flow.
-It checks framing against the animated mesh for all five seconds
-at Lotus Point and camera clearance at every frame using an enclosing
-sphere for the moving lemur. It also checks
-the North Pass slopes for isolated bright or dark triangles and checks
-the water tint, facet sizes, transparency and looping vertical motion. It
-checks that the underwater objects sit on the bed below the lowest wave
-and that the river, lake and tarn each contain all three kinds of detail. It
-checks the waterfall for folds and contact with the tarn throughout the
-loop, measures downward flow and splash, and checks sightlines from
-above and at water level. It checks that the campfire loops, stays inside
-its stones and leaves the kettle in view on arrival. It follows every bee
-around its loop, checks that they enter the hives only by the doors and
-checks that all four hives are in view on arrival. It checks that the cattle
-loop without jumping, keep off the footpath and face the arriving visitor. It
-casts rays through the mine to check the opening, the floor and the view of
-the lantern from the edge of the flying area. It checks the new props
-against the ground, samples the cart track and the footpath through the
-gate, and traces direct and reflected sunlight from the bench.
-The last command renders the pose lineup and the three detail views without
-changing the saved file.
+Run these commands from `landscape`. **Save hand edits separately** before
+running `flyover.py`. It overwrites `flyover.blend` without making a backup.
+To check the existing scene, set `$blender` and skip the build command.
 
 ```powershell
 $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
@@ -238,6 +233,29 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 & $blender --background --factory-startup --python-exit-code 1 flyover.blend --python model/check_flyover.py
 & $blender --background --factory-startup --python-exit-code 1 flyover.blend --python model/render_poses.py
 ```
+
+[`check_flyover.py`](model/check_flyover.py) checks the saved scene.
+
+- **Terrain and lighting checks** cover mesh reuse, tree grounding, North Pass shading,
+  sky direction, viewport shadows and the shadow of a 1 m post in Cycles.
+- **Lemur and camera checks** cover rest pose, five holds, skin weights, limb
+  intersections, foot contact and clearance from nearby plants and stones
+  over 336 frames. Scout tests blinking, hand positions, the neck pivot and
+  gaze during a strafe and reversal. Flight checks cover camera clearance
+  along the route and framing through the five seconds at Lotus Point.
+- **Water checks** cover tint, facets, transparency, wave loops and submerged details.
+  At South Tarn the checks cover folds, flow, splash, contact with the
+  lake and sightlines from above and at water level.
+- **Trail and landmark checks** cover prop grounding, paths through the gate, cart
+  ruts, mine entrance and lantern visibility, sunlight and reflections at
+  the bench. The checks also cover fire containment, bee routes through
+  hive doors, cattle clearance from the path, animation loops and views
+  of the kettle, hives and cattle on arrival.
+
+The last command renders the pose lineup and three detail views without
+changing the saved scene.
+
+### Model sources
 
 Edit the river sections and lanes in `model/valley/terrain.py`, the buildings
 in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
@@ -259,7 +277,7 @@ The web exporter packs the four pairs of Blender shape keys into two
 four-component attributes per vertex. Rebuild and export after changing
 the waves or the placement in [`shallows.py`](model/valley/shallows.py).
 
-### Export for Three.js
+## Export for Three.js
 
 After checking the saved scene, run this from the `landscape` folder with
 the same Blender executable as above.
@@ -291,4 +309,4 @@ Cycles lighting by blending two cached landscape shadows as the sun moves.
 It uses a separate shadow map for the moving lemur and a lower-resolution
 reflection pass.
 
-See the [flight controls and browser checks](../README.md#fly-the-valley-in-threejs).
+See the [web app checks](../README.md#check-the-web-app).
