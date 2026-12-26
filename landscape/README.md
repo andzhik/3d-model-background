@@ -133,7 +133,9 @@ the mossiest tiles.
 
 [`well.py`](model/valley/well.py) builds it with the stone, timber, tile and
 rose functions from `cottage.py`. `ROOF` sets the sag and slope, `PAIL` the
-bucket below the windlass and `LAMP` the lantern. The well has its own seed.
+bucket below the windlass, `WATER` the level in the shaft and `LAMP` the
+lantern. `dig` opens the ground below the wall, and `nature.py` keeps plants
+out of it. The well has its own seed.
 
 ### South Tarn falls
 

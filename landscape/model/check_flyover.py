@@ -667,7 +667,8 @@ def check_cottage(scene,terrain):
 
 def check_well(scene,terrain):
     """The well stands in the turf with its roof over the coping. The pail hangs
-    clear of the wall above the water, and it and the lantern show on arrival."""
+    clear of the wall, high above the water in an open shaft where nothing grows.
+    It and the lantern show on arrival."""
     site = Vector(well.ORIGIN)
     obj, = (o for o in scene.objects if o.name.startswith('Well |'))
     assert (obj.location-site).length<1e-4
@@ -686,7 +687,19 @@ def check_well(scene,terrain):
                 hit,p,*_ = obj.ray_cast((i*.1,j*.1,20),(0,0,-1))
                 assert hit and p.z>2.25, (i,j,p)
     hit,p,*_ = obj.ray_cast(well.PAIL-Vector((0,0,.01)),(0,0,-1))
-    assert hit and .25<p.z<.4, p
+    assert hit and abs(p.z-well.WATER)<.01 and p.z<well.RIM-2, p
+    # The shaft is open from the coping to the water, with no turf or plants inside.
+    deps = bpy.context.evaluated_depsgraph_get()
+    for r in (0,.2,.4,.55):
+        for i in range(12):
+            start = site+Vector((r*cos(tau*i/12),r*sin(tau*i/12),.85))
+            hit,p,_,_,seen,_ = scene.ray_cast(deps,start,(0,0,-1))
+            assert hit and seen==obj and abs(p.z-site.z-well.WATER)<.01, (seen,p-site)
+    for o in scene.objects:
+        if o.type=='MESH' and o!=obj and o!=terrain and (o.location.xy-site.xy).length<4:
+            for v in o.data.vertices:
+                p = o.matrix_world@v.co-site
+                assert hypot(p.x,p.y)>well.SHAFT or p.z>well.RIM, (o.name,p)
     for h in (.02,.15,.29):
         for i in range(16):
             a = tau*i/16
@@ -695,13 +708,12 @@ def check_well(scene,terrain):
             assert not obj.ray_cast(start,d,distance=.1)[0], (h,i)
     lamps = list(obj.data['Lamps'])
     assert len(lamps)==8 and (Vector(lamps[:3])-well.LAMP).length<1e-4
-    deps = bpy.context.evaluated_depsgraph_get()
     eye = Vector((-13,-21,11))
     for name,p in [('lantern',well.LAMP),('pail',well.PAIL+Vector((0,0,.16)))]:
         aim = site+p
         hit,point,_,_,seen,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
         assert hit and seen==obj and (point-aim).length<.25, (name,seen,point-site)
-    print('Well bedded in the turf under its roof. Pail hangs free. Lantern and pail visible on arrival.')
+    print('Well bedded in the turf under its roof. Shaft open to the water. Pail hangs free. Lantern and pail visible on arrival.')
 
 
 def check_mine(scene,terrain,objects):

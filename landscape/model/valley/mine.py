@@ -10,7 +10,7 @@ from random import Random
 import bpy
 from mathutils import Matrix, Vector
 
-from .geometry import Mesh, UP, blend, collection, place, smooth, tint
+from .geometry import Mesh, UP, blend, carve, collection, place, smooth, tint
 from .homestead import BARK, IRON, STONE, LitMesh, source
 from .terrain import WEST, samples
 
@@ -92,20 +92,7 @@ def excavate(scene,matrix,group,lamplight):
         cutter.data.materials.append(mat)
     for i in glow:
         cutter.data.polygons[i].material_index = len(land.data.materials)-1
-    cut = land.modifiers.new('Mine','BOOLEAN')
-    cut.operation,cut.solver,cut.material_mode = 'DIFFERENCE','EXACT','INDEX'
-    cut.object = cutter
-    bpy.context.view_layer.update()
-    solid = land.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    result = bpy.data.meshes.new_from_object(solid)
-    land.modifiers.clear()
-    old,land.data = land.data,result
-    name = old.name
-    tool = cutter.data
-    bpy.data.objects.remove(cutter)
-    bpy.data.meshes.remove(tool)
-    bpy.data.meshes.remove(old)
-    result.name = name
+    carve(land,cutter)
 
 
 def clear(scene,matrix):

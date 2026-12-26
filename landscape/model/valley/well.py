@@ -12,12 +12,13 @@ from mathutils import Matrix, Vector
 from .campfire import tube, turned
 from .cottage import (HEART, MOSS, OLD_OAK, SILVERED, TEAL, Tiled, closed, knob,
                       loft, masonry, plate, rose, timber)
-from .geometry import blend
+from .geometry import Mesh, blend, carve
 from .homestead import EDGE, IRON, STONE, LitMesh
 from .meadow import within
 
 ORIGIN = (22.5,3.15,1.32)
 SHAFT,CURB,RIM = .61,.86,1.0  # Inner and outer radius of the wall, and its height
+WATER = -1.2  # Some 2.2 m below the coping, just above the level of the lake
 POST,AXLE = 1.07,1.8
 FLAGS = [(-1.42,-.72,.36),(-.86,-1.36,.33),(-.1,-1.5,.33),(.68,-1.28,.31)]
 PAIL = Vector((.04,-.125,1.1))
@@ -30,19 +31,35 @@ def around(r,a,z):
     return Vector((r*cos(a),r*sin(a),z))
 
 
+def dig(scene,group,mats):
+    """Open the ground for the shaft. The wall hides the edge of the pit."""
+    land = next(o for o in scene.objects if o.name.startswith('Watershed'))
+    m = Mesh()
+    m.rng = Random(403)
+    m.solid([around(.78,tau*i/6,WATER-.1) for i in range(6)],(0,0,2),'5d5560')
+    carve(land,m.emit(group,'Well pit',mats['land'],ORIGIN))
+
+
 def curb(m):
-    """Rubble laid in a ring, under a coping worn round by elbows and pails."""
+    """Rubble laid in a ring, under a coping worn round by elbows and pails.
+    The lining darkens on its way down to the water."""
     rand,pick = m.rng.uniform,m.rng.choice
     n = 10
+    # The lining has its own seed. Skip its former draws to keep the stones in place.
+    stones,m.rng = m.rng,Random(404)
+    stones.getrandbits(64*40)
     with closed(m):
         rows = [[m.point(around(r,tau*i/n,z)) for i in range(n)]
-                for r,z in ((CURB,-.16),(CURB,.92),(SHAFT,.92),(SHAFT,-.16))]
-        for k,c in enumerate(('6e5c60','6e5c60','5d5560','6e5c60')):
-            m.join(rows[k],rows[(k+1)%4],c,.12)
+                for r,z in ((CURB,WATER-.2),(CURB,.92),(SHAFT,.92),(SHAFT,.25),(SHAFT,-.45),(SHAFT,WATER))]
+        for k,c in enumerate(('6e5c60','6e5c60','5d5560','4a4650','37363f')):
+            m.join(rows[k],rows[k+1],c,.12)
+        m.face(rows[0][::-1],'37363f')
+        m.face(rows[-1],'2a5f6c')
+    m.rng = stones
     def outside(u,z,d):
         return around(CURB+.07*(1-z)+d,u/CURB,z)
     masonry(m,outside,lambda z: (0,tau*CURB),-.1,.9,.36,.065,STONE)
-    m.pole((0,0,-.13),(0,0,.31),SHAFT+.02,'2c6470',8)
+    stones.getrandbits(64*8)
     a,n = .2,7
     for i in range(n):
         b = tau*(i+1)/n+.2+(rand(-.09,.09) if i<n-1 else 0)
@@ -157,7 +174,8 @@ def climber(m):
          [ROOF.on(-1,-1.47,t,.12) for t in (.35,.65,.92)],36,13)
 
 
-def well(group,mats):
+def well(scene,group,mats):
+    dig(scene,group,mats)
     m = LitMesh()
     m.rng = Random(402)
     for step in (curb,flags,frame,windlass,lantern,lived_in):

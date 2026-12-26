@@ -78,6 +78,24 @@ def cycle(obj, name, samples, step=1):
     obj.data['Frames per key'] = step
 
 
+def carve(land,cutter):
+    """Subtract a closed cutter from the ground, leaving one closed surface."""
+    cut = land.modifiers.new('Carve','BOOLEAN')
+    cut.operation,cut.solver,cut.material_mode = 'DIFFERENCE','EXACT','INDEX'
+    cut.object = cutter
+    bpy.context.view_layer.update()
+    solid = land.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    result = bpy.data.meshes.new_from_object(solid)
+    land.modifiers.clear()
+    old,land.data = land.data,result
+    name = old.name
+    tool = cutter.data
+    bpy.data.objects.remove(cutter)
+    bpy.data.meshes.remove(tool)
+    bpy.data.meshes.remove(old)
+    result.name = name
+
+
 class Mesh:
     def __init__(self):
         self.v, self.f, self.colors = [], [], []

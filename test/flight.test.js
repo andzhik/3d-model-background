@@ -25,7 +25,7 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
   assert.equal(meshes.length, 91)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14792)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14785)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)

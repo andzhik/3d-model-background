@@ -6,7 +6,7 @@ from mathutils import Vector
 
 from .geometry import Mesh, collection, place, blend, col
 from .lotus import POCKETS, granite_top
-from .terrain import bank_x, channel, shore, ISLANDS, POINT
+from .terrain import bank_x, channel, shore, ISLANDS, POINT, WELL
 
 rng = Random(813)
 rand,pick = rng.uniform,rng.choice
@@ -264,6 +264,13 @@ def populate(scene,basin,mats):
         yaw = rand(0,tau)
         if 15.8<x<19.2 and 5.1<y<8.2:
             return
+        # Nothing grows in the well, and bushes stand back from its wall.
+        away = Vector((x,y))-Vector(WELL[-1])
+        if flowers and away.length<.95:
+            return
+        if not flowers and away.length<1.4:
+            x,y = Vector(WELL[-1])+away.normalized()*1.65
+            z = basin.ground(x,y)[0]
         place(field if flowers else grove,mesh,(x,y,z-.043*s),s,yaw)
 
     # Place the orchard and the trees that frame the bridge by hand.

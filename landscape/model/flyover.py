@@ -62,7 +62,7 @@ def build():
     basin = Basin(group,mats)
     crossing = hamlet(scene,mats,basin)
     cottage(scene,crossing,mats)
-    well(crossing,mats)
+    well(scene,crossing,mats)
     rocks = populate(scene,basin,mats)
     skin = lemur(scene,mats['land'])
     shallows(scene,basin,mats['land'],rocks)
