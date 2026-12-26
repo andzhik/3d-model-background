@@ -382,5 +382,7 @@ property. Cycles uses the emissive glass directly in its fixed sunset scene.
 and groups them by 5 m squares. The shader lights nearby surfaces according
 to distance and face direction, including the water and reflected scenery.
 Like the campfire, the lamps have a limited reach and cast no extra shadows.
+The [nighttime shadow notes](nighttime-shadows.md) cover the light count,
+bridge occlusion test and options for adding shadows.
 
 See the [web app checks](../README.md#check-the-web-app).
