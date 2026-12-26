@@ -12,6 +12,7 @@ It replaces reading the exporter, renderer and tests up front.
 | Honey Hill | `apiary.py` | `apiary` | `Bees \|` |
 | Ember Cove | `campfire.py` | `campfire` | `Campfire \| flames` |
 | Lakeview Bench | `lakeview.py` | `lakeview` | `Lakeview \|` |
+| Juniper Crossing cottage | `cottage.py` | `cottage` | `Cottage \|` |
 | Mine | `mine.py` | `mine` | none |
 | South Tarn falls | `waterfall.py` | `waterfall` | `Waterfall \|` |
 

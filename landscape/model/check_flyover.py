@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary, lakeview, meadow, woodlot
+from valley import apiary, cottage, lakeview, meadow, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
@@ -607,6 +607,64 @@ def check_lakeview(scene):
     print(f'Cat, lights, steam and fireflies loop over {period} frames at Lakeview Bench. Sun, tea and throw visible on arrival.')
 
 
+def check_cottage(scene,terrain):
+    """The settled roof covers the walls, the footing reaches the ground and
+    the smoke loops from the pot without touching the chimney or the tiles."""
+    site = Vector(cottage.ORIGIN)
+    group, = (c for c in bpy.data.collections if c.name.startswith('Chalet |'))
+    live, = (o for o in scene.objects if o.name.startswith('Cottage |'))
+    vertices,faces,owner = [],[],[]
+    for o in group.objects:
+        if o==live:
+            continue
+        start = len(vertices)
+        vertices.extend(v.co for v in o.data.vertices)
+        faces.extend(tuple(start+i for i in p.vertices) for p in o.data.polygons)
+        owner.extend([o.name]*len(o.data.polygons))
+    solid = BVHTree.FromPolygons(vertices,faces)
+    cover = ('Mossy clay roof','Dormer','Fieldstone chimney','Porch','Ivy')
+    for i in range(-33,34):
+        for j in range(-24,25):
+            x,y = i*.125,j*.125
+            face = solid.ray_cast(Vector((x,y,20)),Vector((0,0,-1)))[2]
+            assert face is not None and owner[face].startswith(cover), (x,y,face and owner[face])
+    # Footing, porch and steps all start below the turf.
+    base = [(x,y,-.13) for x in (-4.1,-2,0,2,4.1) for y in (-2.9,2.9)]
+    base += [(x,y,-.13) for x in (-4.1,4.1) for y in (-1.4,0,1.4)]
+    base += [(x,-4.53,-.1) for x in (-1.5,0,1.5)]+[(x,-5.38,-.2) for x in (-1.1,0,1.1)]
+    for x,y,low in base:
+        hit,p,*_ = terrain.ray_cast((site.x+x,site.y+y,350),(0,0,-1))
+        assert hit and p.z-site.z>low, (x,y,p.z-site.z)
+    # Puffs swell above the pot and shrink away before they start again.
+    keys = live.data.shape_keys.key_blocks
+    period = (len(keys)-1)*live.data['Frames per key']
+    assert (scene.frame_end-scene.frame_start)%period==0
+    parts = cottage.smoke().parts
+    assert parts[-1][1]==len(live.data.vertices)
+    previous = start = [p.co.copy() for p in keys[0].data]
+    for key in keys[1:]:
+        now = [p.co.copy() for p in key.data]
+        for a,b,_ in parts:
+            points = now[a:b]
+            center = sum(points,Vector())/len(points)
+            size = max((p-center).length for p in points)
+            if size<.04:
+                continue
+            assert max((p-q).length for p,q in zip(previous[a:b],points))<.12, (key.name,a)
+            if center.z>cottage.POTS[0][2]+.25:
+                assert min(solid.find_nearest(p)[3] for p in points)>.01, (key.name,a)
+        previous = now
+    assert max((a-b).length for a,b in zip(start,previous))<1e-4
+    # The front and the chimney pot can be seen on the way in from the bridge.
+    deps = bpy.context.evaluated_depsgraph_get()
+    eye = Vector((-13,-21,11))
+    for name,p,reach in [('chimney',(2.65,.3,6.3),.4),('dormer',(-2.49,-2.55,4.32),.4)]:
+        aim = site+Vector(p)
+        hit,point,_,_,obj,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+        assert hit and obj.name in group.objects and (point-aim).length<reach, (name,obj,point-site)
+    print(f'Cottage roof covers the walls. Footing grounded. Smoke loops over {period} frames.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -765,6 +823,7 @@ def check(scene):
     check_cattle(scene)
     check_woodlot(scene)
     check_lakeview(scene)
+    check_cottage(scene,terrain)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

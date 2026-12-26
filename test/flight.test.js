@@ -24,8 +24,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 87)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14788)
+  assert.equal(meshes.length, 91)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14792)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
@@ -580,7 +580,7 @@ test('the string lights at the bench cast nine colors that match their glass', (
   }
 })
 
-test('only cloud and summit emissions switch off at night, even where lamps share their strength', () => {
+test('only cloud, smoke and summit emissions switch off at night, even where lamps share their strength', () => {
   const daylight = new Set()
   const local = new Set()
   for (const { name, geometry } of meshes) {
@@ -591,8 +591,8 @@ test('only cloud and summit emissions switch off at night, even where lamps shar
       else local.add(name)
     }
   }
-  assert.equal(daylight.size, 6)
-  for (const name of daylight) assert.match(name, /^(Watershed|Cumulus) /)
+  assert.equal(daylight.size, 7)
+  for (const name of daylight) assert.match(name, /^(Watershed|Cumulus|Cottage) /)
   for (const prefix of ['Amber glass', 'Mine', 'Honey Hill', 'Ember Cove', 'Campfire', 'Woodlot', 'Lakeview']) {
     assert.ok([...local].some(name => name.startsWith(prefix)), prefix)
   }
@@ -963,6 +963,51 @@ test('the bench lights sway in a seamless loop, stay over the terrace and rest o
     }
     assert.ok(swing > .0005 && swing < .05, `half step ${step}: ${swing}`)
     previous.set(position.array)
+  }
+  assert.deepEqual(position.array, start)
+})
+
+test('chimney smoke rises from the cottage in a seamless loop and rests out of view', () => {
+  const scene = new Scene()
+  const { smoke, update } = populate(scene, meshes)
+  const { fps, period } = meshes.find(m => m.name.startsWith('Cottage |')).cascade
+  assert.equal(70 * fps % period, 0)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(place) {
+    flight.visit(place)
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look(landmarks.find(place => place.name === 'Lotus Point'))
+  assert.ok(!smoke.mesh.visible)
+  look({ eye: [14, -4, 6], aim: [17.5, 10, 6] })
+  assert.ok(smoke.mesh.visible)
+  const { position } = smoke.mesh.geometry.attributes
+  // The puffs are drawn as one part of the shared scenery, so check that copy too.
+  const batch = scene.children.find(o => o.isBatchedMesh)
+  const drawn = () => {
+    const { array } = batch.geometry.attributes.position
+    for (let id = 0; id < batch.instanceCount; id++) {
+      const { vertexStart, vertexCount } = batch.getGeometryRangeAt(id)
+      if (vertexCount !== position.count) continue
+      if (position.array.every((v, i) => array[3 * vertexStart + i] === v)) return true
+    }
+    return false
+  }
+  smoke.animate(0)
+  const start = position.array.slice()
+  for (let step = 1; step <= 2 * period; step++) {
+    smoke.animate(step / 2 / fps)
+    let top = 0
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = position.array.subarray(3 * i, 3 * i + 3)
+      assert.ok(Math.hypot(x - 2.9, y - 1) < 1.6 && z > 7.2 && z < 10.4, `half step ${step}`)
+      top = Math.max(top, z)
+    }
+    assert.ok(top > 9, `half step ${step}: ${top}`)
+    if (step % 40 === 0) assert.ok(drawn(), `half step ${step}`)
   }
   assert.deepEqual(position.array, start)
 })

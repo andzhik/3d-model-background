@@ -24,7 +24,7 @@ Press **M** again or tap the minimap to visit another place.
 
 | Map label | What to look for |
 | --- | --- |
-| Juniper Crossing | Look across the timber bridge to the chalet. Follow the lane past the well to the meadow gate. |
+| Juniper Crossing | Look across the timber bridge to the old cottage and its smoking chimney. Follow the lane past the well to the meadow gate. |
 | Bell Meadow | A Highland cow chews by the spring with a wagtail on her back. Her calf watches a butterfly in the poppies. |
 | Honey Hill | Follow the bees from the lavender to four painted hives. Look for the raised frame of comb. |
 | Woodcutter's Bend | Watch the red-crowned woodpecker tap at the cart while the lantern sways and leaves drift off the woodshed roof. Follow the west lane to the mine. |
@@ -149,7 +149,7 @@ They also check switching between daylight and moonlight, local light
 emissions, low-angle shadow motion on both paths, pause and
 replay, shadow coverage at the horizon and zenith, off-screen shadow casters,
 waterfall motion and clearance, firelight, bee routes, and the cattle,
-woodlot and bench animation.
+woodlot, bench and chimney smoke animation.
 
 Run `npm run build` and `npm run preview` to serve the production build.
 Open the preview URL, visit **Bell Meadow** and check that the cow moves

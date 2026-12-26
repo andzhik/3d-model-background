@@ -11,7 +11,7 @@ Press **Space** to play or pause the local animation.
 
 | Map location | Where to look |
 | --- | --- |
-| Juniper Crossing | Frame **1** for the bridge or **181** for the chalet |
+| Juniper Crossing | Frame **1** for the bridge or **181** for the [old cottage](#juniper-crossing-cottage) |
 | Bell Meadow | Collection **15**, [Highland cattle & trough](#bell-meadow-cattle) |
 | Honey Hill | Collection **19**, [painted hives](#honey-hill-apiary) |
 | Woodcutter's Bend | Collection **16**, [woodshed, cart and chopping block](#woodcutters-bend) |
@@ -106,6 +106,23 @@ approaches and calls the meadow, woodlot, bench, campfire and apiary
 builders. Edit the browser camera positions, sightlines and
 map labels in [`flight.js`](../src/flight.js). [`hud.js`](../src/hud.js)
 places the markers on the map and shows the Lemur menu at Lotus Point.
+
+### Juniper Crossing cottage
+
+In **02 | Juniper crossing**, open **Chalet | stone, oak & moss** and select
+**Porch, arched door & rocking chair**, then press **Numpad .** to frame the
+front. Orbit east for the ivy and the rain barrel, or north for the woodpile
+and the mossiest tiles. Press **Space** to watch smoke rise from the chimney.
+
+[`cottage.py`](model/valley/cottage.py) builds the house. `ROOF`, `PORCH` and
+`DORMER` set how far each ridge sags, the slopes dip and the eaves wander.
+`moss` chooses the damp tiles. `masonry` lays the rubble in the footing,
+porch and chimney, and `bare` opens a patch of brick in the plaster. Each part
+has its own random seed, so changes there leave the rest of the valley in place.
+
+The smoke is one mesh, **Cottage | chimney smoke**, with 120 absolute shape
+keys two frames apart, like the cattle. `drift` sets the path and size of each
+puff. In the browser it shares a draw with the other props and casts no shadow.
 
 ### South Tarn falls
 
@@ -314,7 +331,7 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
   At South Tarn the checks cover folds, flow, splash, contact with the
   lake and sightlines from above and at water level.
-- **Trail and landmark checks** cover prop grounding, paths through the gate,
+- **Trail and landmark checks** cover the cottage roof, footing and chimney smoke, prop grounding, paths through the gate,
   cart ruts, the view of the woodshed and axe, the woodpecker's taps on the
   cart, falling leaves clear of the props, the mine entrance and its
   lantern, and sunlight and reflections at the bench. There the checks also cover
@@ -327,8 +344,8 @@ changing the saved scene.
 
 ### Model sources
 
-Edit the river sections and lanes in `model/valley/terrain.py`, the buildings
-in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
+Edit the river sections and lanes in `model/valley/terrain.py`, the cottage in
+`cottage.py`, the bridge, well and fences in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
 camera waypoints in `flight.py`.
 
 The west lane ends at a timbered mine in the **13 | West adit** collection.

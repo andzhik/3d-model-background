@@ -32,10 +32,10 @@ export function unpack(buffer) {
       result.computeVertexNormals()
     }
     result.setAttribute('pigment', new THREE.BufferAttribute(new Uint8Array(colors.buffer), 4, true))
-    // Clouds and summit faces carry baked sunlight in the same channel
+    // Clouds, smoke and summit faces carry baked sunlight in the same channel
     // as lamps and flames. Keep that distinction when batching scenery.
     const sunlit = new Uint8Array(vertices)
-    if (/^(Cumulus|Watershed) /.test(name)) sunlit.fill(1)
+    if (/^(Cumulus|Watershed|Cottage) /.test(name)) sunlit.fill(1)
     result.setAttribute('bakedSun', new THREE.BufferAttribute(sunlit, 1))
     result.computeBoundingSphere()
     return result
@@ -90,7 +90,7 @@ function movingMesh({ name, geometry, matrices }, { indices, vertices }, materia
   return { mesh, points, apply }
 }
 
-// Loop the shape keys of the falls, campfire, bees, cattle, woodlot or bench at any frame
+// Loop the shape keys of the falls, campfire, bees, cattle, woodlot, bench or smoke at any frame
 // rate. The last sample looks like the first, but each bee may end a period
 // in the place of another, so blend into it rather than back to the start.
 function looping(source, material) {
@@ -282,18 +282,20 @@ function scenery(parts, material) {
   const vertices = parts.reduce((n, part) => n + part.geometry.attributes.position.count, 0)
   const props = new THREE.BatchedMesh(capacity, vertices, 0, material)
   const transform = new THREE.Matrix4()
+  const ids = new Map()
   props.sortObjects = false
   for (const { geometry, instances, matrices } of parts) {
     const id = props.addGeometry(geometry)
+    ids.set(geometry, id)
     for (let i = 0; i < instances; i++) {
       props.setMatrixAt(props.addInstance(id), transform.fromArray(matrices, i * 16))
     }
   }
-  return props
+  return { props, ids }
 }
 
 export function populate(scene, meshes, land, water, transition) {
-  let lemur, falls, fire, bees, herd, woodlot, lakeside
+  let lemur, falls, fire, bees, herd, woodlot, lakeside, smoke
   const cells = new Map()
   const batches = []
   const fixed = []
@@ -317,6 +319,12 @@ export function populate(scene, meshes, land, water, transition) {
     }
     if (source.cascade) {
       const loop = looping(source, land)
+      if (name.startsWith('Cottage ')) {
+        // A few small puffs. They share the scenery draw and cast no shadow.
+        smoke = loop
+        fixed.push(source)
+        continue
+      }
       if (name.startsWith('Campfire ')) fire = loop
       else if (name.startsWith('Bees ')) bees = loop
       else if (/^(Highland|Woodlot|Lakeview) /.test(name)) {
@@ -362,7 +370,17 @@ export function populate(scene, meshes, land, water, transition) {
     parent.add(mesh)
     if (!surface) landscape.add(mesh.clone())
   }
-  if (fixed.length) scene.add(scenery(fixed, land))
+  if (fixed.length) {
+    const { props, ids } = scenery(fixed, land)
+    scene.add(props)
+    if (smoke) {
+      const { mesh: { geometry }, animate } = smoke
+      smoke.animate = seconds => {
+        animate(seconds)
+        props.setGeometryAt(ids.get(geometry), geometry)
+      }
+    }
+  }
   if (shadows.length) landscape.add(new THREE.Mesh(mergeGeometries(shadows), land))
   function update(camera, detail, sun = initialSun, reflections = false) {
     camera.updateMatrixWorld()
@@ -393,7 +411,7 @@ export function populate(scene, meshes, land, water, transition) {
       for (const batch of batches) batch.upload()
     }
     lemur.cull(camera.position, frustum, sun)
-    for (const loop of [falls, fire, herd, woodlot, lakeside]) {
+    for (const loop of [falls, fire, herd, woodlot, lakeside, smoke]) {
       if (!loop) continue
       loop.mesh.updateMatrixWorld()
       loop.mesh.visible = frustum.intersectsObject(loop.mesh)
@@ -404,5 +422,5 @@ export function populate(scene, meshes, land, water, transition) {
       bees.mesh.visible = camera.position.distanceToSquared(bees.mesh.position) < 75 ** 2 && frustum.intersectsObject(bees.mesh)
     }
   }
-  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, lakeside, update }
+  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, lakeside, smoke, update }
 }

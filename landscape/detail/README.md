@@ -3,7 +3,8 @@
 Each pair uses the same camera, High preset, sun direction and animation
 time in Three.js. These snapshots compare `493db7d` (before) with `cc03957`
 (after). The [current valley](../../README.md#places-to-visit) includes
-later changes to Mirror Island, the animated landmarks and sun shadows.
+later changes to the cottage, Mirror Island, the animated landmarks and sun
+shadows.
 Open an image for the full 1280 × 720 view.
 
 ## Juniper Crossing

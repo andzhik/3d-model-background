@@ -1,9 +1,10 @@
-"""Carpentry for the crossing and the little plaster-and-larch chalet."""
+"""Carpentry for the crossing: the bridge, well, fences, lamps and island jetty."""
 from math import cos, sin, tau
 from random import Random
 
 from mathutils import Vector
 
+from . import geometry
 from .geometry import Mesh, collection
 from .terrain import BELL, EAST, FOOT, WELL, WEST, samples
 
@@ -106,182 +107,6 @@ def roof(m, center, length, span, rise, rows, width, cross=False, random=rng, ti
     m.beam(p(-half-trim,0,rise+trim),p(half+trim,0,rise+trim),trim*1.62,cap,trim)
     for i in (-1,1):
         m.beam(p(i*half,0,rise-.08),p(i*half,0,rise+trim*1.75),trim*1.1,EDGE)
-
-
-def window(m,lights,center,angle=0,scale=1,box=True):
-    """Window assembly, facing local -Y."""
-    x,y,z = center
-    def at(u,v,h):
-        return (x+scale*(u*cos(angle)-v*sin(angle)),
-                y+scale*(u*sin(angle)+v*cos(angle)),z+scale*h)
-    def board(a,b,c,w,d,h,color):
-        m.box(at(a,b,c),(scale*w,scale*d,scale*h),color,angle)
-    board(0,-.035,0,1.31,.12,1.49,BARK)
-    # Place the source outside the frame to catch the shutters and flower box.
-    lights.glass(at(0,-.106,0),(scale*1.09,scale*.041,scale*1.26),4.4*scale,
-                 angle,(.46*sin(angle),-.46*cos(angle),0),'ffb844')
-    for u in (-.57,0,.57):
-        board(u,-.14,0,.068,.07,1.34,CREAM)
-    for h in (-.65,.09,.65):
-        board(0,-.14,h,1.19,.07,.068,CREAM)
-    board(0,-.16,-.8,1.54,.38,.115,OAK)
-    board(0,-.12,.785,1.48,.24,.102,WOOD)
-    for s in (-1,1):
-        for j in range(3):
-            board(s*(.769+.146*j),-.08,0,.139,.093,1.36,pick([TEAL,'327273','39847b']))
-        for h in (-.47,.47):
-            board(s*.91,-.15,h,.5,.07,.082,'193f45')
-    if box:
-        board(0,-.33,-.74,1.41,.4,.285,TEAL)
-        board(0,-.33,-.60,1.46,.43,.069,'5a9c8b')
-        for j in range(10):
-            u = -.58+j*.13
-            m.lump(at(u,-.35,-.57),(.15*scale,)*3,pick(['608836','426c44']),5)
-            m.lump(at(u,-.47,rand(-.57,-.39)),(.093*scale,)*3,
-                   pick(['f44c38','ffbd31','fd674d','fff3bb']),5)
-
-
-def dormer(m,lights):
-    """A small projecting gable over the western flower box."""
-    # Keep the added tile courses independent of the other roofs and planting.
-    m.rng = Random(28)
-    x,y = -2.49,-2.38
-    m.box((x,y+.94,4.12),(1.72,1.88,1.24),OAK)
-    m.solid([(x-.86,y,4.73),(x,y,5.43),(x+.86,y,4.73)],(0,2.16,0),WOOD)
-    m.box((x,y-.06,4.34),(1.43,.14,.92),TEAL)
-    original = lights.rng
-    lights.rng = Random(29)
-    lights.glass((x,y-.14,4.34),(1.19,.045,.69),2.6,offset=(0,-.35,0),color='ffb844')
-    lights.rng = original
-    for u in (-.61,0,.61):
-        m.box((x+u,y-.18,4.34),(.055,.06,.73),CREAM)
-    for z in (4,4.34,4.68):
-        m.box((x,y-.18,z),(1.26,.06,.047),CREAM)
-    m.box((x,y-.15,3.86),(1.91,.4,.13),BARK)
-    m.box((x,y-.08,4.81),(1.86,.2,.105),EDGE)
-    for s in (-1,1):
-        m.box((x+s*.79,y-.06,4.32),(.117,.17,.95),WOOD)
-        m.beam((x+s*.57,y-.14,4.86),(x,y-.14,5.27),.083,EDGE)
-    roof(m,(x,-1.37,4.64),2.77,1.11,.92,5,.4,True,m.rng)
-
-
-def chalet(parent,mats):
-    group = collection('Chalet | plaster & larch',parent)
-    origin = (17.5,10.55,1.32)
-    def finish(m,name):
-        m.emit(group,name,mats['land'],origin)
-    m,lights = Mesh(),LitMesh()
-    m.box((0,0,.18),(8.18,5.84,.55),'6e5c60')
-    m.box((0,0,1.88),(8,5.6,2.98),CREAM)
-    m.solid([(-4,-2.8,3.34),(-4,2.8,3.34),(-4,0,5.47)],(8,0,0),'e6ac66')
-    for s in (-1,1):
-        for i in range(10):
-            m.box((-3.65+.81*i,s*2.92,.19),(.79,.14,rand(.39,.54)),pick(STONE))
-        for i in range(7):
-            m.box((s*4.09,-2.45+.82*i,.19),(.14,.80,rand(.42,.56)),pick(STONE))
-        for z in (.5,3.27):
-            m.box((0,s*2.817,z),(8.35,.2,.21),WOOD)
-            m.box((s*4.03,0,z),(.22,5.95,.21),WOOD)
-        for x in (-3.93,-1.19,1.19,3.93):
-            m.box((x,s*2.84,1.92),(.18,.18,2.99),WOOD)
-        for y in (-2.7,0,2.7):
-            m.box((s*4.042,y,1.89),(.18,.18,2.88),WOOD)
-        for j in range(-4,5):
-            y = j*.55
-            h = 2.04-abs(y)*.756
-            m.box((s*4.04,y,3.35+h/2),(.12,.52,h),pick(['98502b',OAK,'bb6a35']))
-        for y in (-2.69,-1.52,0,1.52,2.69):
-            m.box((s*4.29,y,5.33-abs(y)*.755),(.77,.18,.19),BARK)
-        for i in range(11):
-            x = i*.77-3.85
-            m.beam((x,s*2.65,3.41),(x,s*3.39,2.85),.112,WOOD,.16)
-    finish(m,'Fieldstone foundation & timber frame')
-
-    m = Mesh()
-    roof(m,(0,0,2.83),9.44,3.56,2.81,9,.59)
-    # Masonry stack and a raised rain cap
-    m.box((2.65,.84,5.49),(.8,.78,2.82),'9e7160')
-    for i in range(7):
-        for s in (-1,1):
-            m.box((2.65+s*.201,.84,5.22+i*.246),(.388,.82,.228),pick(STONE))
-    m.box((2.65,.84,6.93),(.99,1,.18),'733e32')
-    m.box((2.65,.84,7.05),(.72,.69,.14),IRON)
-    for a in (-.31,.31):
-        for b in (-.31,.31):
-            m.box((2.65+a,.84+b,7.19),(.082,.083,.36),IRON)
-    m.box((2.65,.84,7.39),(1.06,.99,.112),'9f3823')
-    dormer(m,lights)
-    m.box((2.65,.84,6.76),(.92,.91,.09),'cc9168')
-    for s in (-1,1):
-        m.box((0,s*3.56,2.76),(9.56,.15,.085),OAK)
-        for i in range(11):
-            x = i*.77-3.85
-            m.beam((x,s*3.12,2.91),(x,s*3.63,2.59),.132,WOOD,.16)
-    finish(m,'Fired clay roof & chimney')
-
-    m = Mesh()
-    for s in (-1,1):
-        for x in (-2.55,2.55):
-            window(m,lights,(x,s*2.8,1.91),0 if s<0 else tau/2,1,s<0)
-        for y in (-1.32,1.32):
-            window(m,lights,(s*4,y,1.91),s*tau/4,.89,y<0)
-        window(m,lights,(s*4.11,0,4.07),s*tau/4,.63,False)
-    window(m,lights,(0,2.8,1.91),tau/2,.8,False)
-    finish(m,'Shutters, flower boxes & attic windows')
-
-    m = Mesh()
-    m.box((0,-2.91,1.57),(1.52,.23,2.45),BARK)
-    for i in range(7):
-        m.box((.174*(i-3),-3.043,1.52),(.169,.12,2.21),pick([TEAL,'296267','316d69']))
-    for h in (.67,1.57,2.33):
-        m.box((0,-3.119,h),(1.26,.062,.093),'19474c')
-    lights.glass((0,-3.143,1.96),(.77,.045,.54),1.5,offset=(0,-.3,0),color='ffbf52')
-    for x in (-.388,0,.388):
-        m.box((x,-3.18,1.96),(.049,.04,.57),WOOD)
-    m.pole((.39,-3.1,1.33),(.39,-3.26,1.33),.08,'ffc467')
-    m.box((0,-3.74,.20),(2.99,1.61,.44),WOOD)
-    for j in range(7):
-        m.box((0,-3.03-j*.238,.43),(3.06,.226,.095),pick([OAK,'c2834f']))
-    for i in range(2):
-        m.box((0,-5.07+i*.36,.073+i*.076),(2.36-i*.24,.43,.18+i*.14),pick(STONE))
-    for s in (-1,1):
-        for y in (-3.07,-4.37):
-            m.box((s*1.31,y,1.57),(.167,.167,2.46),WOOD)
-            m.beam((s*1.31,y,2.16),(s*.69,y,2.8),.117,OAK)
-        m.box((s*1.31,-3.72,1.17),(.168,1.4,.123),OAK)
-        m.box((s*1.31,-3.85,2.78),(.18,2.11,.16),BARK)
-        for j in range(4):
-            m.box((s*1.31,-3.29-.28*j,.825),(.072,.081,.69),WOOD)
-        for z in (1.87,2.21):
-            m.box((s*.96,-3.142,z),(.24,.232,.072),IRON)
-        lights.glass((s*.96,-3.142,2.04),(.19,.187,.31),1.7)
-        m.beam((s*1.31,-4.68,2.69),(0,-4.68,3.49),.135,WOOD)
-    m.box((0,-4.67,2.75),(2.81,.138,.136),WOOD)
-    m.box((0,-4.67,3.12),(.113,.12,.74),OAK)
-    roof(m,(0,-3.84,2.61),2.41,1.68,1,5,.4,True)
-    m.rng = Random(30)
-    for s in (-1,1):
-        m.beam((s*1.31,-4.37,2.13),(s*1.31,-4.92,2.75),.12,OAK)
-        m.box((s*1.31,-4.37,.64),(.244,.245,.32),BARK)
-        m.box((s*1.31,-4.37,.83),(.26,.26,.071),EDGE)
-        m.beam((0,-4.75,2.77),(s*.56,-4.75,3.16),.067,EDGE)
-        for u in (-.52,.52):
-            x = s*2.55+u
-            m.beam((x,-2.9,.6),(x,-3.26,1.04),.09,WOOD)
-            m.box((x,-3.34,1.17),(.068,.04,.26),OAK)
-    m.box((0,-4.8,3.01),(.204,.204,.204),TEAL,tau/8)
-    m.pole((0,-4.88,3.01),(0,-4.97,3.01),.062,EDGE,6)
-    finish(m,'Porch, brass lamps & front door')
-    lights.emit_lit(group,'Amber glass',mats,origin)
-    m = Mesh()
-    for layer in range(3):
-        for j in range(6-layer):
-            x = -3.38+layer*.17+j*.337
-            z = .175+.285*layer
-            y = rand(3.81,4.03)
-            m.pole((x,3.02,z),(x,y,z),.17,BARK,9)
-            m.pole((x,y,z),(x,y+.014,z),.137,EDGE,9)
-    finish(m,'Winter woodpile')
 
 
 def well(group,mats):
@@ -455,12 +280,15 @@ def trail_lamps(group,mats,basin):
 
 def hamlet(scene,mats,basin):
     group = collection('02  |  Juniper crossing',scene.collection)
-    chalet(group,mats)
+    # The former chalet drew from both shared streams. Keep everything after it in place.
+    rng.getrandbits(32*2485)
+    geometry.rng.getrandbits(32*18650)
     well(group,mats)
     crossing(group,mats)
     fences(group,mats,basin)
     trail_lamps(group,mats,basin)
     landing(group,mats)
+    return group
 
 
 def hawser(m,a,b,sag):
