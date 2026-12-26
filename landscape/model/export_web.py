@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley.gaze import GAZE
+from valley.fish import released
 from valley.geometry import alone
 
 
@@ -221,8 +222,19 @@ def clearance(groups, output, motion):
 
 
 def moving(scene):
-    return [obj for obj in scene.objects
-            if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |', 'Lakeview |', 'Cottage |'))]
+    """One object for each animated mesh. Fish of a kind share theirs."""
+    return list({obj.data: obj for obj in scene.objects if obj.type == 'MESH' and
+                 obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |', 'Lakeview |', 'Cottage |', 'Fish |'))}.values())
+
+
+def swimming(scene):
+    """Closed routes, and the fish on them in the order of their mesh's instances."""
+    routes, swims = {}, defaultdict(list)
+    for obj, route, line, period, fish in released(scene):
+        if route.name not in routes:
+            routes[route.name] = dict(index=len(routes), period=period, points=[[round(v, 3) for v in p] for p in line])
+        swims[obj.data].append([routes[route.name]['index'], *(round(v, 5) for v in fish[1:])])
+    return [dict(period=r['period'], points=r['points']) for r in routes.values()], swims
 
 
 def linked(scene):
@@ -246,6 +258,8 @@ def export():
     loops = {obj.data: cascade(obj) for obj in moving(bpy.context.scene)}
     groups = linked(bpy.context.scene)
 
+    routes, swims = swimming(bpy.context.scene)
+
     data, meshes = bytearray(), []
     grid = clearance(groups, data, np.vstack([bounds, *(reach for _, _, reach in loops.values())]))
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
@@ -256,6 +270,8 @@ def export():
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
         if 'Lamps' in mesh:
             meshes[-1]['lamps'] = np.array(mesh['Lamps']).reshape(-1,8).round(4).tolist()
+        if mesh in swims:
+            meshes[-1]['swim'] = swims[mesh]
         if water:
             meshes[-1]['waterVertices'] = len(mesh.vertices)
         if mesh.name == skin.data.name:
@@ -264,7 +280,7 @@ def export():
         if mesh in loops:
             meshes[-1]['cascade'], motion, _ = loops[mesh]
             data.extend(motion)
-    header = json.dumps(dict(grid=grid, meshes=meshes), separators=(',', ':')).encode()
+    header = json.dumps(dict(grid=grid, routes=routes, meshes=meshes), separators=(',', ':')).encode()
     # Align the float arrays following the uint16 height grid.
     header += b' ' * (-(len(header) + grid['size']**2 * 2) % 4)
     OUTPUT.parent.mkdir(exist_ok=True)

@@ -22,6 +22,7 @@ Press **Space** to play or pause the local animation.
 | North Pass | Frame **1681**, looking along the ridge |
 | South Tarn | Collection **14**, [spring, cascade & spray](#south-tarn-falls) |
 | Ember Cove | Collection **18**, [kettle & fire ring](#ember-cove-campfire) |
+| River and both lakes | Collection **20**, [trout, char and dace](#fish) |
 
 The mine is off the west lane beyond Woodcutter's Bend. In collection **13**,
 select **Mine | timber portal & stone cheeks**. It has no separate map pin.
@@ -258,6 +259,27 @@ one another 2.5 seconds apart, so each ends the loop where the next began
 and a round trip lasts 10 to 15 seconds. The web export includes the final
 frame to carry each bee on to that position. Edit the stops in `routes`.
 
+### Fish
+
+In **20 | Fish**, select any fish and press **Numpad .** to frame it, then
+press **Space** to watch it swim. Golden trout, red char and silver dace swim
+in schools. Others, including the rainbow trout, swim alone.
+
+[`fish.py`](model/valley/fish.py) builds four kinds of fish and plans their
+routes. Most circle at random spots and repeat within the 70-second flight.
+The travelers share **Fish route | Tour**, a loop through South Tarn, the
+river and the north lake that takes about 14 minutes. In Blender they jump
+back when the timeline restarts. The browser clock keeps running, so there
+they complete the tour.
+
+`TOUR` lists the places the tour passes. The planner finds a way between them
+around the rocks, piles and rowboat. Northbound fish swim above
+the southbound ones, and residents deepest. Each fish follows its route with a **Follow
+Path** constraint and sways a little to either side. The tail beat is a short loop of
+shape keys shared by all fish of a kind. The web export stores each route once
+with the place of every fish on it, and [`src/fish.js`](../src/fish.js) repeats
+the calculation in `locate`.
+
 ### Inspect the lemur
 
 ![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
@@ -344,6 +366,9 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
   At South Tarn the checks cover folds, flow, splash, contact with the
   lake and sightlines from above and at water level.
+- **Fish checks** cover the clearance of every fish from the surface, bed, rocks and
+  other fish along its whole route, and compare the Blender motion with
+  the formula the browser uses.
 - **Trail and landmark checks** cover the cottage roof, footing and chimney smoke, the well's roof, footing and hanging pail, prop grounding, paths through the gate,
   cart ruts, the view of the woodshed and axe, the woodpecker's taps on the
   cart, falling leaves clear of the props, the mine entrance and its

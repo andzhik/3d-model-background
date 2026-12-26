@@ -1,6 +1,6 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
-from math import cos, hypot, isfinite, radians, sin, tau
+from math import ceil, cos, hypot, isfinite, radians, sin, tau
 from pathlib import Path
 import sys
 
@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary, cottage, lakeview, meadow, well, woodlot
+from valley import apiary, cottage, fish, lakeview, meadow, well, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
@@ -607,6 +607,63 @@ def check_lakeview(scene):
     print(f'Cat, lights, steam and fireflies loop over {period} frames at Lakeview Bench. Sun, tea and throw visible on arrival.')
 
 
+def check_fish(scene,terrain):
+    """Every fish stays under the waves and clear of the bed, rocks, piles and
+    each other for its whole route. Residents loop. Travelers cross the valley."""
+    shoal = fish.released(scene)
+    bed = BVHTree.FromPolygons([terrain.matrix_world@v.co for v in terrain.data.vertices],
+                               [tuple(p.vertices) for p in terrain.data.polygons])
+    water = fish.Water(bed,fish.submerged(scene))
+    # The drivers and the shared formula agree, also past the end of the timeline.
+    original = scene.frame_current
+    with alone(shoal[0][0]):
+        deps = bpy.context.evaluated_depsgraph_get()
+        for frame in (1,2,430,901,scene.frame_end,9000):
+            scene.frame_set(frame)
+            for obj,_,line,period,f in shoal:
+                p,heading = fish.locate(line,period,f,(frame-1)/scene.render.fps)
+                matrix = obj.evaluated_get(deps).matrix_world
+                facing = matrix.to_3x3().col[0].normalized()
+                assert (matrix.translation-p).length<.03, (obj.name,frame,matrix.translation,p)
+                assert facing.dot(Vector((cos(heading),sin(heading),0)))>.995, (obj.name,frame)
+        scene.frame_set(original)
+    travelers = [s for s in shoal if s[1].name=='Fish route | Tour']
+    for obj,route,line,period,f in shoal:
+        flight = (scene.frame_end-scene.frame_start)/scene.render.fps
+        length = fish.length_of(line)
+        assert .25<length/period<1.2, (obj.name,length/period)
+        if route.name!='Fish route | Tour':
+            assert abs(flight/period-round(flight/period))<1e-6, obj.name
+        steps = ceil(length/.5)
+        for k in range(steps):
+            p,heading = fish.locate(line,period,f,period*k/steps)
+            assert p.z+.18*f.length<-.05, (obj.name,p)
+            ahead = Vector((cos(heading),sin(heading),0))*f.length
+            for s in (-.4,.4):
+                assert water.gap(p+ahead*s)>.1*f.length, (obj.name,p+ahead*s)
+    ys = [p.y for p in travelers[0][2]]
+    assert min(ys)<-165 and max(ys)>165
+    # Travelers pass over the residents and each other for a whole tour.
+    closest = 9
+    for t in range(0,ceil(travelers[0][3]),3):
+        spots = [fish.locate(line,period,f,t)[0] for _,_,line,period,f in shoal]
+        tree = KDTree(len(spots))
+        for i,p in enumerate(spots):
+            tree.insert(p,i)
+        tree.balance()
+        for i,p in enumerate(spots):
+            for q,j,d in tree.find_range(p,.5):
+                if i<j:
+                    # Side by side, or one body passing over the other.
+                    closest,both = min(closest,d),shoal[i][4].length+shoal[j][4].length
+                    assert d>.17*both or abs(p.z-q.z)>.11*both, (t,shoal[i][0].name,shoal[j][0].name,d)
+    for mesh in {s[0].data for s in shoal}:
+        keys = mesh.shape_keys.key_blocks
+        assert max((a.co-b.co).length for a,b in zip(keys[0].data,keys[-1].data))<1e-5, mesh.name
+    print(f'{len(shoal)} fish swim clear of the bed, the props and each other, at least {closest:.2f} m apart. '
+          f'{len(travelers)} tour from the tarn to the north lake in {travelers[0][3]/60:.0f} minutes.')
+
+
 def check_cottage(scene,terrain):
     """The settled roof covers the walls, the footing reaches the ground and
     the smoke loops from the pot without touching the chimney or the tiles."""
@@ -877,6 +934,7 @@ def check(scene):
     check_cottage(scene,terrain)
     check_well(scene,terrain)
     check_mine(scene,terrain,objects)
+    check_fish(scene,terrain)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)
     for mesh in uses:

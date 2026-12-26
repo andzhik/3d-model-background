@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { initialSun, shadowRange } from './daylight.js'
 import { createGaze } from './gaze.js'
+import { createFish, range as smallest } from './fish.js'
 
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
 // the camera and map. +X is east, +Y north, +Z up. One unit is one metre.
 export function unpack(buffer) {
   const length = new DataView(buffer).getUint32(0, true)
-  const { grid, meshes } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)))
+  const { grid, routes, meshes } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)))
   let offset = 4 + length
   function read(Type, count) {
     const values = new Type(buffer, offset, count)
@@ -43,6 +44,9 @@ export function unpack(buffer) {
   grid.heights = read(Uint16Array, grid.size ** 2)
   for (const mesh of meshes) {
     mesh.geometry = geometry(mesh)
+    // Each fish carries its closed route and its place in the group.
+    mesh.swim = mesh.swim?.map(([route, phase, side, depth, length, sway, period, shift]) =>
+      ({ route: routes[route], phase, side, depth, length, sway, period, shift }))
     if (mesh.distant) {
       const low = new THREE.BufferGeometry()
       low.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
@@ -286,19 +290,24 @@ function scenery(parts, material) {
   props.sortObjects = false
   for (const { geometry, instances, matrices } of parts) {
     const id = props.addGeometry(geometry)
-    ids.set(geometry, id)
+    const copies = []
     for (let i = 0; i < instances; i++) {
-      props.setMatrixAt(props.addInstance(id), transform.fromArray(matrices, i * 16))
+      copies.push(props.addInstance(id))
+      props.setMatrixAt(copies[i], transform.fromArray(matrices, i * 16))
     }
+    ids.set(geometry, { id, copies })
   }
   return { props, ids }
 }
 
 export function populate(scene, meshes, land, water, transition) {
   let lemur, falls, fire, bees, herd, woodlot, lakeside, smoke
+  let fish
+  const shoals = []
   const cells = new Map()
   const batches = []
   const fixed = []
+  const lotuses = []
   const shadows = []
   const frustum = new THREE.Frustum()
   const mirror = new THREE.Frustum()
@@ -319,6 +328,12 @@ export function populate(scene, meshes, land, water, transition) {
     }
     if (source.cascade) {
       const loop = looping(source, land)
+      if (source.swim) {
+        // They swim in the scenery draw too, and the water hides their shadows.
+        shoals.push({ ...source, animate: loop.animate })
+        fixed.push(source)
+        continue
+      }
       if (name.startsWith('Cottage ')) {
         // A few small puffs. They share the scenery draw and cast no shadow.
         smoke = loop
@@ -373,13 +388,22 @@ export function populate(scene, meshes, land, water, transition) {
   if (fixed.length) {
     const { props, ids } = scenery(fixed, land)
     scene.add(props)
+    for (const { name, geometry, instances, matrices } of fixed) {
+      if (!name.startsWith('Lotus |')) continue
+      for (let i = 0; i < instances; i++) {
+        const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix.fromArray(matrices, i * 16))
+        lotuses.push(eye => props.setVisibleAt(ids.get(geometry).copies[i],
+          eye.distanceTo(sphere.center) < 2 * sphere.radius * smallest))
+      }
+    }
     if (smoke) {
       const { mesh: { geometry }, animate } = smoke
       smoke.animate = seconds => {
         animate(seconds)
-        props.setGeometryAt(ids.get(geometry), geometry)
+        props.setGeometryAt(ids.get(geometry).id, geometry)
       }
     }
+    if (shoals.length) fish = createFish(shoals, props, ids, frustum)
   }
   if (shadows.length) landscape.add(new THREE.Mesh(mergeGeometries(shadows), land))
   function update(camera, detail, sun = initialSun, reflections = false) {
@@ -409,6 +433,7 @@ export function populate(scene, meshes, land, water, transition) {
         }
       }
       for (const batch of batches) batch.upload()
+      for (const show of lotuses) show(camera.position)
     }
     lemur.cull(camera.position, frustum, sun)
     for (const loop of [falls, fire, herd, woodlot, lakeside, smoke]) {
@@ -422,5 +447,5 @@ export function populate(scene, meshes, land, water, transition) {
       bees.mesh.visible = camera.position.distanceToSquared(bees.mesh.position) < 75 ** 2 && frustum.intersectsObject(bees.mesh)
     }
   }
-  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, lakeside, smoke, update }
+  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, lakeside, smoke, fish, update }
 }

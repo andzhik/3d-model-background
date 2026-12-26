@@ -6,6 +6,7 @@ import { bounds, Flight, landmarks, locationName, minimumAltitude } from '../src
 import { shadowCameras } from '../src/daylight.js'
 import { lampGrid, lampRadius } from '../src/lamps.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
+import { locate } from '../src/fish.js'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
 import trails from './trail-clearance.json' with { type: 'json' }
@@ -24,8 +25,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 91)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14785)
+  assert.equal(meshes.length, 99)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 15000)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
@@ -1012,6 +1013,58 @@ test('chimney smoke rises from the cottage in a seamless loop and rests out of v
   assert.deepEqual(position.array, start)
 })
 
+test('fish follow the Blender routes, circle at home or tour the whole valley, and hide at a distance', () => {
+  const shoals = meshes.filter(m => m.swim)
+  assert.equal(shoals.length, 8)
+  const point = new Vector3()
+  const matrix = new Matrix4()
+  const tours = []
+  for (const { name, swim, instances, matrices, cascade: { period, fps } } of shoals) {
+    assert.equal(swim.length, instances)
+    assert.equal(70 * fps % period, 0)
+    swim.forEach((fish, i) => {
+      // The exported transforms are Blender's own at frame 1.
+      matrix.fromArray(matrices, 16 * i)
+      const heading = locate(fish, 0, point)
+      const [x, y, z] = matrix.elements.slice(12)
+      assert.ok(Math.hypot(point.x - x, point.y - y, point.z - z) < .03, name)
+      assert.ok((Math.cos(heading) * matrix.elements[0] + Math.sin(heading) * matrix.elements[1]) / fish.length > .995, name)
+      if (fish.route.period > 70) return tours.push(fish)
+      assert.ok(Math.abs(70 / fish.route.period - Math.round(70 / fish.route.period)) < 1e-6)
+    })
+  }
+  assert.ok(tours.length > 30)
+  const reach = [Infinity, -Infinity]
+  const previous = new Vector3()
+  for (let t = 0; t <= tours[0].route.period; t += .5) {
+    locate(tours[0], t, point)
+    if (t) assert.ok(point.distanceTo(previous) < .9, `jump at ${t} s`)
+    previous.copy(point)
+    reach[0] = Math.min(reach[0], point.y)
+    reach[1] = Math.max(reach[1], point.y)
+  }
+  assert.ok(reach[0] < -165 && reach[1] > 165)
+
+  const scene = new Scene()
+  const { fish, update } = populate(scene, meshes)
+  const batch = scene.children.find(o => o.isBatchedMesh)
+  const shown = () => Array.from({ length: batch.instanceCount }, (_, i) => batch.getVisibleAt(i)).filter(Boolean).length
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(height, pitch) {
+    locate(tours[0], 12, point)
+    camera.position.copy(point).setZ(height)
+    camera.rotation.set(pitch, 0, 0)
+    update(camera, 1)
+    fish.animate(12, new Vector3(0, 0, 9999))
+    const others = shown()
+    fish.animate(12, camera.position)
+    return shown() - others
+  }
+  assert.ok(look(4, 0) > 0, 'overhead')
+  assert.equal(look(4, Math.PI), 0, 'behind the camera')
+  assert.equal(look(250, 0), 0, 'too small to see')
+})
+
 test('the clearance grid allows low flight through the gate and along both trails', () => {
   for (const [x, y, ceiling] of trails) assert.ok(minimumAltitude(grid, x, y) < ceiling, [x, y].join())
 })
@@ -1111,21 +1164,35 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
   const valley = populate(scene, meshes)
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
   const flight = new Flight(grid)
+  const view = new Frustum()
   for (const place of landmarks) {
     flight.visit(place)
     camera.position.copy(flight.position)
     camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
     valley.update(camera, 1)
+    // Take the most fish in view at any time during a tour of the valley.
+    let shoal = 0
+    let busiest = 0
+    for (let t = 0; t < 840; t += 20) {
+      valley.fish.animate(t, camera.position)
+      const batch = scene.children.find(o => o.isBatchedMesh)
+      let n = 0
+      for (let i = 0; i < batch.instanceCount; i++) if (batch.getVisibleAt(i)) n++
+      if (n > shoal) [shoal, busiest] = [n, t]
+    }
+    valley.fish.animate(busiest, camera.position)
+    view.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     let draws = 0
     let triangles = 0
-    // Loops out of view are hidden and cost nothing.
+    // Loops out of view are hidden and cost nothing. The renderer skips the lemur the same way.
     scene.traverseVisible(obj => {
       if (!obj.isMesh || obj.count === 0) return
+      if (obj.frustumCulled && !obj.isBatchedMesh && !view.intersectsObject(obj)) return
       draws++
       if (obj.isBatchedMesh) {
         // Upper bound before the renderer culls individual props and clouds.
         for (let i = 0; i < obj.instanceCount; i++) {
-          triangles += obj.getGeometryRangeAt(obj.getGeometryIdAt(i)).count / 3
+          if (obj.getVisibleAt(i)) triangles += obj.getGeometryRangeAt(obj.getGeometryIdAt(i)).count / 3
         }
         return
       }

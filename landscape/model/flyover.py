@@ -22,6 +22,7 @@ from valley.mine import mine
 from valley.waterfall import waterfall
 from valley.landmarks import landmarks
 from valley.lotus import garden
+from valley.fish import fish
 
 
 def workspace(scene):
@@ -70,6 +71,7 @@ def build():
     waterfall(scene,mats,rocks)
     landmarks(scene,basin,mats)
     garden(basin,mats['land'])
+    fish(scene,basin,mats['land'])
     cameras(scene)
     tracking(scene,skin)
     bpy.context.view_layer.update()

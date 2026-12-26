@@ -35,6 +35,10 @@ Press **M** again or tap the minimap to visit another place.
 | South Tarn | Find the falls on the left. Pass the island on its right, turn left toward the spray and climb over the lip to find the spring. |
 | Ember Cove | Watch sparks rise past the kettle, then look across the tarn toward the falls. |
 
+Look into the water for schools of trout, char and dace. Most stay near
+one spot. Others tour the river and both lakes in about 14 minutes. Juniper Crossing,
+Lakeview Bench, Mirror Island, South Tarn and Ember Cove all overlook them.
+
 At **Lotus Point**, hold Mountain, Upward salute, either side bend or Lotus.
 The lemur breathes and blinks in every pose. Click the landscape and strafe
 with **A** or **D** to see its eyes lead a gentle head turn. Tracking starts
@@ -149,7 +153,7 @@ They also check switching between daylight and moonlight, local light
 emissions, low-angle shadow motion on both paths, pause and
 replay, shadow coverage at the horizon and zenith, off-screen shadow casters,
 waterfall motion and clearance, firelight, bee routes, and the cattle,
-woodlot, bench and chimney smoke animation.
+woodlot, bench, chimney smoke and fish animation.
 
 Run `npm run build` and `npm run preview` to serve the production build.
 Open the preview URL, visit **Bell Meadow** and check that the cow moves

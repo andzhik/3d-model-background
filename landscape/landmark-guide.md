@@ -16,6 +16,7 @@ It replaces reading the exporter, renderer and tests up front.
 | Juniper Crossing well | `well.py` | `well` | none |
 | Mine | `mine.py` | `mine` | none |
 | South Tarn falls | `waterfall.py` | `waterfall` | `Waterfall \|` |
+| Fish, throughout the water | `fish.py` | `fish` | `Fish \|` |
 
 - `landmarks.py` places the five trail stops. Site coordinates such as `BEND`
   are in `terrain.py`.
@@ -71,6 +72,9 @@ in `moving` (`export_web.py`), `populate` (`src/valley.js`) and `draw`
 - **Rendering:** at most 58 draws and 450,000 triangles from any landmark. Hidden
   loops don't count. Props count in every view, and South Tarn is within 100
   triangles of the limit. The web test log lists the count for each landmark. A new moving mesh adds one draw while in view.
+- **Fish routes:** the fish are planned last, around everything below the water.
+  Moving a rock, pile or hull reroutes them. The build stops with `The tour is
+  too tight` or `No way through the water` if it closes a passage.
 - **Contact:** moving parts stay more than 1 cm from the props unless they are
   meant to touch them. Give each deliberate contact its own check.
 
