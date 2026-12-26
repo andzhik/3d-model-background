@@ -112,6 +112,7 @@ def landmarks(scene,basin,mats):
             meadow.release(scene,group,mats,site)
         if site==BEND:
             woodlot.release(scene,group,mats,site)
+            woodlot.track_lamps(group,basin,mats)
         if glow:
             material = {EMBER:'flame', HONEY:'lamplight'}[site]
             obj.data.materials.append(mats[material])

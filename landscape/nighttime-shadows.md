@@ -19,7 +19,7 @@ own moving shadow would need a separate pass.
 
 These are engineering estimates. Frame time and memory use still need
 measurement. A conventional point-light shadow map has six faces, so the
-current 64 sources would need 384 views for a full refresh.
+current 70 sources would need 420 views for a full refresh.
 
 ## Current lights
 
@@ -34,13 +34,17 @@ calculation and is outside this count.
 | Paddock and west fence | 13 |
 | Well | 1 |
 | **Juniper Crossing subtotal** | **35** |
-| Bell Meadow and Lakeview footpath | 18 |
-| Mirror Island jetty | 6 |
-| Lakeview Landing | 5 |
-| **Valley total** | **64** |
+| Bell Meadow and Lakeview footpath | 14 |
+| Lakeview Bench lantern and string lights | 10 |
+| West lane, cart track and handcart | 5 |
+| Woodcutter's Bend lantern | 1 |
+| Mine entrance | 1 |
+| Mirror Island jetty | 2 |
+| Lakeview Landing | 2 |
+| **Valley total** | **70** |
 
-[`LitMesh`](model/valley/homestead.py) records each source's position and
-power. [`lampGrid`](../src/lamps.js) transforms the sources into world space
+[`LitMesh`](model/valley/homestead.py) records each source's position,
+power, color and focus. [`lampGrid`](../src/lamps.js) transforms the sources into world space
 and groups them into 5 m cells. [`lamplight`](../src/shaders.js) uses distance
 and surface orientation within a 5 m radius. It currently has no way to tell
 whether a wall or railing lies between the source and the surface.

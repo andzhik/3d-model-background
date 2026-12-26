@@ -11,7 +11,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from .geometry import Mesh, UP, blend, collection, place, smooth, tint
-from .homestead import BARK, IRON, STONE
+from .homestead import BARK, IRON, STONE, LitMesh, source
 from .terrain import WEST, samples
 
 rng = Random(1871)
@@ -22,6 +22,7 @@ POST, BEAM, END = '74543f','946b4c','cda271'
 BOARDS = ['7d5b45','8b674c','6e5040']
 
 LAMP = Vector((.55,.3,1.86))
+PORCH_LAMP = Vector((2.28,0,2.74))
 WARM = Vector((1,.76,.46))
 # Half width and height of the timbered porch, then of the bare rock behind.
 PORCH, ROCK = (1.45,2.95), (1.25,2.5)
@@ -118,7 +119,7 @@ def clear(scene,matrix):
 
 
 def portal():
-    m,glass = Mesh(),Mesh()
+    m,glass = LitMesh(),Mesh()
     # Dry stone cheeks. The north side stands on lower ground.
     for s,low in ((-1,-.25),(1,-2.1)):
         z,row = low,0
@@ -193,6 +194,21 @@ def portal():
         p = LAMP+(u*cos(a)+v*sin(a))*.19
         m.beam(p-UP*.26,p+UP*.26,.034,IRON)
     glass.pole((x,y,z-.24),(x,y,z+.24),.17,'ff9238',6)
+    # Its twin outside, on an arm from the lintel below the crossed tools.
+    m.rng = Random(815)
+    x,y,z = PORCH_LAMP
+    for a,b in [((1.88,y,2.72),(2.05,y,3.0)),((2.05,y,3.0),(x,y,3.05)),((x,y,3.06),(x,y,z+.2))]:
+        m.pole(a,b,.024,IRON,6)
+    m.pole((x,y,z+.12),(x,y,z+.23),.19,IRON,6,.045)
+    m.pole((x,y,z-.17),(x,y,z-.12),.135,IRON,6)
+    for i in range(6):
+        a = (i+.5)*tau/6
+        p = PORCH_LAMP+Vector((cos(a),sin(a),0))*.117
+        m.beam(p-UP*.13,p+UP*.13,.018,IRON)
+    first = len(m.f)
+    m.pole((x,y,z-.12),(x,y,z+.12),.1,'ffa437',6)
+    m.glass_faces.extend(range(first,len(m.f)))
+    m.lamps.extend(source(PORCH_LAMP,6))
     return m,glass
 
 
@@ -214,6 +230,10 @@ def mine(scene,basin,mats,rocks):
     frame.data.materials.append(mats['lamplight'])
     for i in inside:
         frame.data.polygons[i].material_index = 1
+    frame.data.materials.append(mats['light'])
+    for i in m.glass_faces:
+        frame.data.polygons[i].material_index = 2
+    frame.data['Lamps'] = m.lamps
     lantern = glass.emit(group,'Mine | lantern glass',mats['light'])
     for obj in (frame,lantern):
         obj.matrix_world = matrix

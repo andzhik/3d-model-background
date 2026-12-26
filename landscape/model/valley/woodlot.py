@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 from .apiary import at, disc, leaf, plate
 from .campfire import tube, turned
 from .geometry import UP, blend, col, cycle, place, smooth
-from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD, roof
+from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD, LitMesh, roof, source
 from .meadow import PERIOD, STEP, Herd, flutter, orb, pulse, rigid, wave, wings
 from .terrain import BEND, CART, samples
 
@@ -34,6 +34,11 @@ FLIGHTS = [
     (('5b84e8','a9c4ff'),(3.18,-.62,.98),(.36,.3,.14),(1,2,3),.4),
     (('f08a1c','ffc04a'),(2.3,-2.05,.78),(.5,.3,.13),(2,1,3),2.2),
 ]
+# Lamps in world space: two on the west lane, one at the turning, one by the ruts.
+TRACK = [(-29.1,-4.8),(-35.7,-10.9),(-44.85,-17.5),(-45.3,-13.95)]
+# Lights the cart, out of reach of the lantern on the shed. Stands to the left
+# of the woodpecker as seen on arrival.
+CART_LAMP = (BEND[0]-3.35,BEND[1]-2)
 # Aspen leaves blow off the front of the roof. Start and landing (x, y). Keep
 # clear of the ridge and the ruts, where they would raise the camera's floor.
 LEAVES = [((.95,.22),(.5,-.5)),((-.95,.2),(-.3,-.78)),((1.4,.22),(.3,-1.62)),
@@ -407,8 +412,20 @@ def release(scene,group,mats,site):
     obj.data.materials.append(mats['light'])
     for i in glow:
         obj.data.polygons[i].material_index = 1
+    obj.data['Lamps'] = source(HOOK-UP*.53,4.4)
     step = STEP/scene.render.fps
     cycle(obj,'Breeze',[yard.at(i*step%PERIOD) for i in range(1,round(PERIOD/step)+1)],STEP)
+
+
+def track_lamps(group,basin,mats):
+    """Low lanterns up the west lane from the last fence post, then beside the ruts."""
+    m = LitMesh()
+    m.rng = Random(814)
+    for x,y in TRACK:
+        m.lamp_post(x,y,basin.ground(x,y)[0],.69)
+    x,y = CART_LAMP
+    m.lamp_post(x,y,basin.ground(x,y)[0],.95,3.2)
+    m.emit_lit(group,"Cart track | Woodcutter's Bend lamps",mats)
 
 
 def chopping_block(m):

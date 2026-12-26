@@ -637,6 +637,11 @@ def check_mine(scene,terrain,objects):
         eye.z = terrain.ray_cast((eye.x,y,350),(0,0,-1))[1].z+5
         seen += cast(place.inverted()@eye,lamp)[1]==glass
     assert seen>=4, seen
+    # The lamp outside hangs above the opening, under the eaves, and lights the lane.
+    x,y,z,*_ = frame.data['Lamps']
+    assert len(frame.data['Lamps'])==8 and 1.95<x<2.4 and abs(y)<.1 and 2.5<z<3, (x,y,z)
+    assert min(v.co.z for v in frame.data.vertices if 2.1<v.co.x<2.45 and abs(v.co.y)<.25 and v.co.z>1)>2.46
+    assert cast((6,0,1.5),(x,y,z))[1]==frame
     print(f'Mine is open past the second timber set. Lantern seen from {seen} of 10 boundary points.')
 
 

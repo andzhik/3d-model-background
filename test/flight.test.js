@@ -24,8 +24,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 86)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14787)
+  assert.equal(meshes.length, 87)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14788)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
@@ -531,7 +531,8 @@ test('night lights follow the glass into world space and cover both sides of cel
   const sources = meshes.filter(m => m.lamps)
   const areas = [
     ['Amber glass', 15], ['Juniper crossing', 6], ['Well', 1], ['Split rail', 13],
-    ['Footpath', 18], ['East jetty', 6], ['Lakeview Landing', 5],
+    ['Footpath', 14], ['East jetty', 2], ['Lakeview Landing', 2], ['Cart track', 5],
+    ['Lakeview | cat', 10], ['Woodlot', 1], ['Mine | timber', 1],
   ]
   assert.equal(sources.length, areas.length)
   for (const [prefix, count] of areas) {
@@ -545,7 +546,7 @@ test('night lights follow the glass into world space and cover both sides of cel
     for (let i = 0; i < pigment.count; i++) {
       if (pigment.getW(i)) glass.push(new Vector3().fromBufferAttribute(position, i))
     }
-    for (const [x, y, z, power] of lamps) {
+    for (const [x, y, z, power, r, g, b, focus] of lamps) {
       const p = new Vector3(x, y, z)
       const reach = name === 'Amber glass' ? 1.1 : .23
       assert.ok(power > 0 && glass.some(v => v.distanceTo(p) < reach), name)
@@ -555,11 +556,27 @@ test('night lights follow the glass into world space and cover both sides of cel
         const row = Math.floor(p.y / lampRadius + dy) - bounds.y
         const offset = (row * bounds.z + column) * width * 4
         const cells = data.subarray(offset, offset + width * 4)
-        assert.ok(cells.some((v, i) => i % 4 === 0 && v === Math.fround(p.x) &&
+        assert.ok(cells.some((v, i) => i % 8 === 0 && v === Math.fround(p.x) &&
           cells[i+1] === Math.fround(p.y) && cells[i+2] === Math.fround(p.z) &&
-          cells[i+3] === Math.fround(power)), name)
+          cells[i+3] === Math.fround(power) &&
+          [r, g, b, focus].every((v, j) => cells[i+4+j] === Math.fround(v))), name)
       }
     }
+  }
+})
+
+test('the string lights at the bench cast nine colors that match their glass', () => {
+  const { lamps, geometry: { attributes: { position, pigment } } } = meshes.find(m => m.name.startsWith('Lakeview | cat'))
+  const bulbs = lamps.slice(1)
+  assert.equal(new Set(bulbs.map(l => l.slice(4, 7).join())).size, 9)
+  for (const [x, y, z, , ...light] of bulbs) {
+    assert.ok(light.pop() > 0)
+    let near = Infinity, glass
+    for (let i = 0; i < position.count; i++) {
+      const d = Math.hypot(position.getX(i) - x, position.getY(i) - y, position.getZ(i) - z)
+      if (pigment.getW(i) && d < near) [near, glass] = [d, [pigment.getX(i), pigment.getY(i), pigment.getZ(i)]]
+    }
+    assert.equal(glass.indexOf(Math.max(...glass)), light.indexOf(Math.max(...light)), String(glass))
   }
 })
 
@@ -588,7 +605,7 @@ test('the mine at the end of the west lane has a glowing lantern and lamplit wal
   const emission = ({ geometry: { attributes: { pigment } } }) =>
     new Set(Array.from({ length: pigment.count }, (_, i) => pigment.array[4 * i + 3]))
   assert.deepEqual([...emission(lantern)], [208])
-  assert.deepEqual([...emission(frame)].sort(), [0, 40])
+  assert.deepEqual([...emission(frame)].sort((a, b) => a - b), [0, 40, 208])
   assert.ok(emission(meshes.find(m => m.name.startsWith('Watershed'))).has(40))
 })
 

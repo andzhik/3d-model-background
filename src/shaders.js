@@ -173,8 +173,8 @@ export const fragmentShader = atmosphere + /* glsl */ `
     vec2 cell = floor(point.xy / radius) - lampBounds.xy;
     if (any(lessThan(cell, vec2(0.))) || any(greaterThanEqual(cell, lampBounds.zw))) return vec3(0.);
     int row = int(cell.y * lampBounds.z + cell.x);
-    float strength = 0.;
-    for (int i = 0; i < textureSize(lamps, 0).x; ++i) {
+    vec3 total = vec3(0.);
+    for (int i = 0; i < textureSize(lamps, 0).x; i += 2) {
       vec4 lamp = texelFetch(lamps, ivec2(i, row), 0);
       if (lamp.w == 0.) break;
       vec3 delta = lamp.xyz - point;
@@ -182,9 +182,16 @@ export const fragmentShader = atmosphere + /* glsl */ `
       if (d2 >= radius * radius) continue;
       float fade = 1. - d2 / (radius * radius);
       float facing = max(dot(normal, delta) * inversesqrt(d2 + .01), 0.);
-      strength += lamp.w * facing * fade * fade / (1. + d2);
+      vec4 color = texelFetch(lamps, ivec2(i + 1, row), 0);
+      float shape = 1.;
+      if (color.a > 0.) {
+        // A capped bulb drops most of its light in a pool and washes the rest around.
+        float down = max(delta.z * inversesqrt(d2 + .01), 0.);
+        shape = .25 + 2. * pow(down, color.a);
+      }
+      total += color.rgb * lamp.w * shape * facing * fade * fade / (1. + d2);
     }
-    return vec3(1., .45, .12) * strength;
+    return total;
   }
 
   float landscapeVisibility(sampler2DShadow map, vec3 p) {

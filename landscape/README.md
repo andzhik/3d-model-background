@@ -152,6 +152,9 @@ These share one mesh, **Woodlot | woodpecker, lantern & leaves**, with
 and `peer` pose the bird and `TAPS` times its pecking. `LEAVES` sets where each
 leaf starts and lands. The lantern uses the chalet's glowing material.
 
+`TRACK` places the low lamps along the west lane and the ruts, and `CART_LAMP`
+the one beside the handcart.
+
 ### Lakeview Landing
 
 Follow the footpath from Juniper Crossing and take the left fork just before
@@ -192,7 +195,8 @@ sway, steam curl from the cup and fireflies drift over the flowers. These
 share one mesh, **Lakeview | cat, lights & fireflies**, with 120 absolute
 shape keys two frames apart, like the cattle. `gaze` turns the cat's head and
 `FIREFLIES` sets each path. The bulbs, lantern and fireflies use the
-chalet's glowing material.
+chalet's glowing material. `BULBS` pairs the color of each bulb with the light
+it casts in the browser at night.
 
 ### Ember Cove campfire
 
@@ -331,7 +335,8 @@ The west lane ends at a timbered mine in the **13 | West adit** collection.
 [`mine.py`](model/valley/mine.py) cuts the tunnel out of the
 finished terrain, which leaves every tree and rock elsewhere in place. The
 lamplight and the darkness further in are baked into the face colors, so
-Cycles and the browser need no extra light.
+Cycles and the browser need no extra light. The lamp above the entrance,
+at `PORCH_LAMP`, is a light source like those at the chalet.
 
 The river and both lakes share one irregular triangulated surface.
 [`terrain.py`](model/valley/terrain.py) scatters the vertices with a fixed
@@ -376,8 +381,9 @@ It uses a separate shadow map for the moving lemur and a lower-resolution
 reflection pass.
 
 For the browser's night view, `LitMesh` in [homestead.py](model/valley/homestead.py)
-records each source's local position and strength in the mesh's `Lamps`
-property. Cycles uses the emissive glass directly in its fixed sunset scene.
+records each source's local position, strength, color and focus in the mesh's
+`Lamps` property. `PATH` sets the strength of the lamps beside the paths. A focus
+above zero gathers the light into a pool below, as with the string lights. Cycles uses the emissive glass directly in its fixed sunset scene.
 [lamps.js](../src/lamps.js) transforms the exported sources into world space
 and groups them by 5 m squares. The shader lights nearby surfaces according
 to distance and face direction, including the water and reflected scenery.

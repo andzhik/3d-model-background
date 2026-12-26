@@ -38,6 +38,10 @@ It replaces reading the exporter, renderer and tests up front.
   after it. Give new parts their own `Random(seed)` through `m.rng`. When
   removing draws, skip the same number with `rng.getrandbits(32*n)`.
 
+- **Night lights:** glowing glass doesn't light its surroundings in the browser.
+  Build with `LitMesh` (`homestead.py`), or set `obj.data['Lamps']` from
+  `source(position, power, color, focus)`. Add the count to the night lights test.
+
 ## Animate
 
 Copy `bustle` and `release` in `woodlot.py`. All moving parts at a site share

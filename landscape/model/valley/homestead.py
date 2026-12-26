@@ -5,7 +5,7 @@ from random import Random
 from mathutils import Vector
 
 from .geometry import Mesh, collection
-from .terrain import BELL, FOOT
+from .terrain import BELL, EAST, FOOT, WELL, WEST, samples
 
 WOOD, OAK, EDGE, BARK = '884728','be7840','eab562','52302b'
 IRON, CREAM, TEAL = '323344','ffdfa2','206265'
@@ -13,6 +13,16 @@ TILES = ['b33623','c64a27','d95329','ba3d23','df5b2b','c04125']
 STONE = ['928083','847377','ae9482','c3ae99','948784']
 rng = Random(127)
 pick, rand = rng.choice, rng.uniform
+
+
+# Light sources for the web's night view: position, power, linear RGB color and
+# focus. A focus above zero gathers the light into a pool below, tighter as it rises.
+AMBER = (1,.45,.12)
+PATH = 1.6  # Lamps beside a path stay dimmer than those at the places it reaches.
+
+
+def source(p,power,color=AMBER,focus=0):
+    return (*p,power,*color,focus)
 
 
 class LitMesh(Mesh):
@@ -27,8 +37,7 @@ class LitMesh(Mesh):
         start = len(self.f)
         self.box(center,size,color,yaw)
         self.glass_faces.extend(range(start,len(self.f)))
-        source = Vector(center)+Vector(offset)
-        self.lamps.extend((*source,power))
+        self.lamps.extend(source(Vector(center)+Vector(offset),power))
 
     def lantern(self,x,y,z,power=2.4):
         """Small iron lantern with brass trim, seated on a flat post cap."""
@@ -43,6 +52,14 @@ class LitMesh(Mesh):
         self.pole((x,y,z+.273),(x,y,z+.36),.148,IRON,4,.032)
         self.pole((x,y,z+.357),(x,y,z+.388),.032,EDGE,6,.018)
         self.rng = original
+
+    def lamp_post(self,x,y,z,h,power=PATH):
+        """A lantern on a short timber post, h above the ground at z."""
+        z += h
+        self.box((x,y,z-h/2-.08),(.13,.13,h+.16),WOOD)
+        self.box((x,y,z-.1),(.143,.143,.046),IRON)
+        self.box((x,y,z-.021),(.18,.18,.042),OAK)
+        self.lantern(x,y,z,power)
 
     def emit_lit(self,group,name,mats,at=(0,0,0)):
         obj = self.emit(group,name,mats['land'],at)
@@ -371,6 +388,7 @@ def crossing(group,mats):
 def fences(group,mats,basin):
     m = LitMesh()
     posts = set()
+    lanes = [p for line in (WEST,EAST,WELL,FOOT) for p in samples(line,.5)]
     def rail(a,b):
         a,b = Vector(a),Vector(b)
         steps = round((a-b).length/1.91)
@@ -385,7 +403,8 @@ def fences(group,mats,basin):
                 m.box((x,y,z+.52),(.152,.152,1.24),WOOD)
                 m.box((x,y,z+1.14),(.185,.185,.067),OAK)
                 if i%4==0 or i==steps and steps%4>=2:
-                    m.lantern(x,y,z+1.173)
+                    beside = min((p.xy-q).length for q in lanes)<3.5
+                    m.lantern(x,y,z+1.173,1.2 if beside else 2.4)
             if prev is not None:
                 for h in (.434,.898):
                     rise = Vector((0,0,h))
@@ -419,12 +438,8 @@ def fences(group,mats,basin):
 def trail_lamps(group,mats,basin):
     m = LitMesh()
     m.rng = Random(813)
-    def post(x,y,h):
-        z = basin.ground(x,y)[0]+h
-        m.box((x,y,z-h/2-.08),(.13,.13,h+.16),WOOD)
-        m.box((x,y,z-.1),(.143,.143,.046),IRON)
-        m.box((x,y,z-.021),(.18,.18,.042),OAK)
-        m.lantern(x,y,z,3.2)
+    def post(x,y,h,*power):
+        m.lamp_post(x,y,basin.ground(x,y)[0],h,*power)
 
     # Alternate sides on the walk out of the meadow, leaving the fork clear.
     for i in range(9,len(FOOT)-1):
@@ -433,10 +448,8 @@ def trail_lamps(group,mats,basin):
         x,y = Vector(FOOT[i])+Vector((-d.y,d.x))*side*1.14
         post(x,y,.69)
     # Leave both the approach to the cattle and the path past the sign open.
-    post(BELL[0]-1.05,BELL[1]-1.74,.69)
-    for x,y in [(-4.45,-5.47),(-4.45,-.95),(-2.08,3.14),(1.98,3.22),
-                (3.24,-.55),(2.16,-2.78)]:
-        post(BELL[0]+x,BELL[1]+y,1.03)
+    for x,y,h in [(-1.05,-1.74,.69),(-2.08,3.14,1.03),(3.24,-.55,1.03)]:
+        post(BELL[0]+x,BELL[1]+y,h,3.2)
     m.emit_lit(group,'Footpath | Bell Meadow & Lakeview lamps',mats)
 
 
@@ -479,10 +492,9 @@ def landing(group,mats):
     m.rng = Random(32)
     for j,x,y,top in posts:
         m.pole((x,y,top-.01),(x,y,top+.019),.104,OAK)
-        if j in (0,3):
+        # One at each end, on opposite sides.
+        if (j==0 and y<0) or (j==3 and y>0):
             m.lantern(x,y,top+.019,1.75)
-        elif (j==1 and y>0) or (j==2 and y<0):
-            m.lantern(x,y,top+.019,1.35)
         m.pole((x,y,.36),(x,y,.49),.155,IRON)
         if x>1:
             m.beam((x,y,.02),(x-.72,y,.78),.119,WOOD)

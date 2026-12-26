@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 from .apiary import at, leaf, plate
 from .campfire import tube, turned
 from .geometry import Mesh, UP, blend, clamp, cycle, place, smooth, tint
-from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD, LitMesh
+from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD, LitMesh, source
 from .meadow import PERIOD, STEP, Herd, about, orb, pulse, rigid, wave, within
 from .terrain import BENCH, FOOT, LANDING, samples
 
@@ -26,7 +26,14 @@ POSTS = [Vector((-1.85,.2,2.6)),Vector((2.2,.36,2.6))]  # Tops of the light post
 HOOK = Vector((1.89,.36,1.86))
 CUP = Vector((1.68,-.05,STUMP.z))
 CAT = Matrix.Translation((-1.31,.17,ARM+.006)) @ Matrix.Scale(1.06,4)
-BULBS = 9  # On arrival the low sun sits between two of them.
+# Glass, then the light it casts at night. In order of hue, so that neighbours
+# blend into bands of color instead of white. On arrival the low sun sits
+# between two of the nine.
+BULBS = [
+    ('d01410',(1,.02,.01)),('e0420c',(1,.12,0)),('f07c08',(1,.42,0)),
+    ('5cb010',(.25,1,0)),('149c38',(0,1,.12)),('0e94a0',(0,.6,1)),
+    ('1c40e0',(.02,.12,1)),('6a24d8',(.35,.02,1)),('d0187c',(1,.02,.4)),
+]
 
 
 def crest(x):
@@ -442,16 +449,21 @@ def wire(u):
     return a.lerp(b,u)-UP*(.68*u*(1-u))
 
 
+def bulb(i):
+    """Where a bulb hangs from the cable."""
+    return wire((i+.5)/len(BULBS))
+
+
 def strand(m):
-    """Warm bulbs on a sagging cable. Returns the faces that glow."""
+    """Colored bulbs on a sagging cable. Returns the faces that glow."""
     n = 30
     tube(m,[wire(i/n) for i in range(n+1)],[.0085]*(n+1),['2f2a33']*n,4,side=(0,1,0),vary=0)
     glow = []
-    for i in range(BULBS):
-        x,y,z = wire((i+.5)/BULBS)
+    for i,(glass,_) in enumerate(BULBS):
+        x,y,z = bulb(i)
         turned(m,x,y,[(z-.062,.021,IRON),(z-.05,.024,BRASS),(z-.012,.018,IRON),(z+.012,.011,IRON)],7)
         first = len(m.f)
-        turned(m,x,y,[(z-.148,.013,'ff9a38'),(z-.132,.034,'ffa544'),(z-.102,.042,'ffb65c'),(z-.062,.02,'ffa544')],8)
+        turned(m,x,y,[(z-.148,.013,glass),(z-.132,.034,glass),(z-.102,.042,blend(glass,CREAM,.12)),(z-.062,.02,glass)],8)
         glow += range(first,len(m.f))
     return glow
 
@@ -653,6 +665,10 @@ def release(scene,group,mats,site):
     obj.data.materials.append(mats['light'])
     for i in glow:
         obj.data.polygons[i].material_index = 1
+    lamps = source(HOOK-UP*.3,1.2)
+    for i,(_,color) in enumerate(BULBS):
+        lamps += source(bulb(i)-UP*.1,2.7,color,24)
+    obj.data['Lamps'] = lamps
     step = STEP/scene.render.fps
     cycle(obj,'Evening',[live.at(i*step%PERIOD) for i in range(1,round(PERIOD/step)+1)],STEP)
 
@@ -710,7 +726,8 @@ def pier(group,basin,mats):
             m.pole((x,y,top-.115),(x,y,top-.048),.112,IRON)
             m.pole((x,y,top-.004),(x,y,top+.016),.101,OAK,8,.084)
             m.pole((x,y,top+.014),(x,y,top+.018),.064,EDGE)
-            if row!=1 or s>0:
+            # One at each end, on opposite sides.
+            if (row,s) in ((0,1),(2,-1)):
                 m.lantern(x,y,top+.018,1.6)
             m.pole((x,y,-.321),(x,y+s*.124,-.321),.031,IRON,6)
             if top>.2:

@@ -107,8 +107,10 @@ Choose **Resume** or press **P** to set the moon in motion. Open the
 own position, path and pause state while you switch. The moon keeps its phase.
 
 At night, follow the warm pools of light from the bridge past the cottage,
-fences and well to Bell Meadow and along the footpath to Lakeview Bench.
-Lanterns also mark both ends of the Lakeview and Mirror Island piers.
+fences and well to Bell Meadow and along the footpath to Lakeview Bench,
+where colored bulbs scatter a rainbow over the terrace.
+A lantern marks each end of the Lakeview and Mirror Island piers. On the west
+lane, low lamps lead to Woodcutter's Bend and another hangs over the mine entrance.
 These lights stay equally bright under every moon phase.
 
 Both the sun and moon have two **Path** options. A full 180° arc takes
