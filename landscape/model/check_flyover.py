@@ -11,9 +11,9 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary
+from valley import apiary, meadow
 from valley.daylight import SUN
-from valley.terrain import BENCH, CART, EMBER, FOOT, HONEY, SITES, samples
+from valley.terrain import BELL, BENCH, CART, EMBER, FOOT, HONEY, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -438,6 +438,60 @@ def check_apiary(scene):
     print(f'{count} bees loop over {period} frames, entering only by the doors. All four hives visible on arrival.')
 
 
+def check_cattle(scene):
+    herd, = (o for o in scene.objects if o.name.startswith('Highland |'))
+    props, = (o for o in scene.objects if o.name.startswith('Bell Meadow |'))
+    deps = bpy.context.evaluated_depsgraph_get()
+    original = scene.frame_current
+    keys = herd.data.shape_keys.key_blocks
+    period = (len(keys)-1)*herd.data['Frames per key']
+    assert (scene.frame_end-scene.frame_start)%period==0
+    route = [p-Vector(BELL).xy for p in samples(FOOT,.2)]
+    route = [p for p in route if p.length<9]
+    previous = start = [p.co.copy() for p in keys[0].data]
+    moved = [0]*len(start)
+    for key in keys[1:]:
+        now = [p.co.copy() for p in key.data]
+        for i,(p,q) in enumerate(zip(previous,now)):
+            step = (q-p).length
+            moved[i] = max(moved[i],step)
+            # Ripples and splashes shrink away before they start again.
+            assert step<(.36 if p.z<.9 and p.y>2 else .24), (key.name,i,p,q)
+            # Neither the horns nor the butterflies fly out over the path.
+            assert min((r-q.xy).length for r in route)>.55, (key.name,q)
+        previous = now
+    assert max((a-b).length for a,b in zip(start,previous))<1e-5
+    assert sum(m>.004 for m in moved)>.6*len(moved)
+    # Butterflies pass the faces, the coat and the timber without touching.
+    solid = BVHTree.FromPolygons([v.co for v in props.data.vertices],
+                                 [tuple(p.vertices) for p in props.data.polygons])
+    small = meadow.CALF@meadow.CALF_HEAD
+    noses = [meadow.HEAD@Vector((0,.8,0)),small@Vector((0,.5,0))]
+    for i in range(len(meadow.FLIGHTS)):
+        for k in range(len(keys)-1):
+            p = meadow.butterfly(i,k*meadow.PERIOD/(len(keys)-1))[0]
+            assert solid.find_nearest(p)[3]>.12 and min((p-q).length for q in noses)>.3, (i,k,p)
+    # The timeline plays the same loop from the first frame to the last.
+    ends = []
+    for frame in (1,period+1):
+        scene.frame_set(frame)
+        ends.append([v.co.copy() for v in herd.evaluated_get(deps).data.vertices])
+    assert max((a-b).length for a,b in zip(*ends))<1e-4
+    # Both noses and the sign can be seen from the browser's landing view.
+    eye,site = Vector((32.45,6.7,5.09)),Vector(BELL)
+    for frame in (1,1+period//3,1+2*period//3):
+        scene.frame_set(frame)
+        t = (frame-1)/scene.render.fps
+        for name,p,target,reach in [('cow',meadow.nod(t)@meadow.HEAD@Vector((0,.82,.02)),herd,.15),
+                                    ('calf',meadow.look(t)@small@Vector((0,.5,.02)),herd,.15),
+                                    ('sign',Vector((-2.44,.56,.9)),props,.2)]:
+            aim = site+p
+            hit,point,_,_,obj,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+            assert hit and obj==target and (point-aim).length<reach, (name,frame,obj,point-site)
+    scene.frame_set(original)
+    print(f'Cow, calf and spring loop over {period} frames clear of the footpath. Both faces visible on arrival.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -547,6 +601,7 @@ def check(scene):
     check_waterfall(scene,terrain)
     check_campfire(scene)
     check_apiary(scene)
+    check_cattle(scene)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

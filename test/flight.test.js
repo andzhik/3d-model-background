@@ -22,8 +22,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 78)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14093)
+  assert.equal(meshes.length, 82)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14249)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
@@ -133,7 +133,9 @@ test('approach, retreat and hover pack one copy and switch only at matching geom
 
 test('changing the view keeps off-screen landscape casters available for the next sun angle', () => {
   const { landscape, update } = populate(new Scene(), meshes)
-  const casters = meshes.filter(m => !m.yoga && !m.cascade && !m.waterVertices && !m.name.startsWith('Cumulus '))
+  // Of the animated loops only the cattle cast a shadow, from a still copy.
+  const casters = meshes.filter(m => !m.yoga && (!m.cascade || m.name.startsWith('Highland ')) &&
+    !m.waterVertices && !m.name.startsWith('Cumulus '))
   const expected = casters.reduce((n, m) => n + m.count * m.instances, 0)
   const camera = new PerspectiveCamera()
   for (const direction of [1, -1]) {
@@ -756,6 +758,60 @@ test('bees fly on without jumping back when their loop restarts, and only near t
   assert.ok(corners(period).every(p => first.some(q => near(p, q))))
   bees.animate(period / fps)
   assert.deepEqual(sorted(), start)
+})
+
+test('the cattle graze in a seamless loop, cast a shadow and rest out of view', () => {
+  const { herd, landscape, update } = populate(new Scene(), meshes)
+  const source = meshes.find(m => m.name.startsWith('Highland'))
+  const { fps, period, samples, vertices, scale } = source.cascade
+  assert.equal(70 * fps % period, 0)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(name) {
+    flight.visit(landmarks.find(place => place.name === name))
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look('Lotus Point')
+  assert.ok(!herd.mesh.visible)
+  look('Bell Meadow')
+  assert.ok(herd.mesh.visible)
+  // One merged caster holds every single prop. Look for the tip of a horn.
+  const horn = new Vector3()
+  const { position } = herd.mesh.geometry.attributes
+  for (let i = 0, top = 0; i < position.count; i++) {
+    if (position.getZ(i) > top && position.getX(i) < -1.9) {
+      top = position.getZ(i)
+      horn.fromBufferAttribute(position, i)
+    }
+  }
+  horn.applyMatrix4(herd.mesh.matrix)
+  const point = new Vector3()
+  assert.ok(landscape.children.some(({ geometry: { attributes }, isInstancedMesh }) => {
+    if (isInstancedMesh) return false
+    for (let i = 0; i < attributes.position.count; i++) {
+      if (point.fromBufferAttribute(attributes.position, i).distanceToSquared(horn) < 1e-6) return true
+    }
+    return false
+  }))
+  // The samples have been summed back into positions, ending where they began.
+  const last = 3 * vertices * period
+  for (let i = 0; i < 3 * vertices; i++) {
+    assert.ok(Math.abs(samples[i] - samples[last + i]) <= 1)
+    assert.ok(Math.abs(samples[last + i]) < 8 * scale)
+  }
+  herd.animate(0)
+  const start = position.array.slice()
+  const previous = start.slice()
+  for (let step = 1; step <= 2 * period; step++) {
+    herd.animate(step / 2 / fps)
+    let moved = 0
+    for (let i = 0; i < position.array.length; i++) moved = Math.max(moved, Math.abs(position.array[i] - previous[i]))
+    assert.ok(moved > .005 && moved < .2, `half step ${step}: ${moved}`)
+    previous.set(position.array)
+  }
+  assert.deepEqual(position.array, start)
 })
 
 test('the clearance grid allows low flight through the gate and along both trails', () => {

@@ -104,7 +104,7 @@ def packed_motion(mesh, samples, scale):
 
 def cascade(obj):
     mesh = obj.data
-    # Absolute keys at the scene frame rate. The final key matches the basis,
+    # Absolute keys, evenly spaced in frames. The final key matches the basis,
     # though each bee may have taken the place of another. Export both ends.
     keys = mesh.shape_keys.key_blocks
     period, count, scale = len(keys)-1, len(mesh.vertices), 1024
@@ -113,7 +113,9 @@ def cascade(obj):
         keys[i].data.foreach_get('co', points.ravel())
     matrix = np.array(obj.matrix_world)
     bounds = samples.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
-    info = dict(fps=bpy.context.scene.render.fps, period=period, vertices=count, scale=scale)
+    info = dict(fps=bpy.context.scene.render.fps/mesh['Frames per key'], period=period, vertices=count, scale=scale)
+    # Steps from one key to the next compress far better than positions.
+    samples = np.diff(np.rint(samples*scale), axis=0, prepend=0)/scale
     return info, packed_motion(mesh, samples, scale), bounds
 
 
@@ -206,7 +208,7 @@ def export():
     skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
     info, samples, bounds = yoga(skin)
     loops = {obj.data: cascade(obj) for obj in bpy.context.scene.objects
-             if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |'))}
+             if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |'))}
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:

@@ -59,8 +59,9 @@ The gold dots mark the sights. Each label takes you to a view nearby.
 
 - Follow the wheel ruts off the west lane to **Woodcutter's Bend**. The
   half-loaded cart carries the same firewood you can see behind the chalet.
-- Skirt the well and fly through the open gate to **Bell Meadow**. Look for
-  the cow's brass bell and the strip of short grass leading to the trough.
+- Skirt the well and fly through the open gate to **Bell Meadow**. A Highland
+  cow chews by the spring with a wagtail on her back. Her calf lies in the
+  poppies and watches a butterfly.
 - Stay on the path as it winds north to **Lakeview Bench**.
   Choose **Clockwise**, then press **P** to hold the sun just above the
   pass and see it reflected in Mirror Lake.
@@ -118,8 +119,8 @@ labels, trail clearance, flight limits and rendering budgets.
 The tests also check low-angle shadow motion on both sun paths, pause and
 replay, shadow coverage at the horizon and zenith, a visible shadow that
 keeps moving when the lemur leaves the view, and motion and camera
-clearance at the falls, the flicker of the campfire and the bees' flights
-to and from the hives.
+clearance at the falls, the flicker of the campfire, the bees' flights
+to and from the hives and the cattle at Bell Meadow.
 Run `npm run build` and `npm run preview` to test the production build.
 To check performance locally, enable the frame rate in
 Settings, close it and click the landscape. Press **R** and hold **Shift + W**

@@ -47,8 +47,8 @@ def place(group, data, loc=(0, 0, 0), scale=1, yaw=0, name=None):
     return obj
 
 
-def cycle(obj, name, samples):
-    """Loop through absolute shape keys, one per frame. The last repeats the first."""
+def cycle(obj, name, samples, step=1):
+    """Loop through absolute shape keys, spaced by a step in frames. The last repeats the first."""
     obj.shape_key_add(name='Basis')
     keys = obj.data.shape_keys
     keys.use_relative = False
@@ -59,7 +59,8 @@ def cycle(obj, name, samples):
     for key in keys.key_blocks:
         key.interpolation = 'KEY_LINEAR'
     clock = keys.driver_add('eval_time').driver
-    clock.expression = f'((frame-1) % {len(samples)}) * {keys.key_blocks[1].frame}'
+    clock.expression = f'((frame-1) % {len(samples)*step}) * {keys.key_blocks[1].frame/step}'
+    obj.data['Frames per key'] = step
 
 
 class Mesh:

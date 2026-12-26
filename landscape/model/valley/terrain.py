@@ -336,7 +336,7 @@ class Basin:
             if ids and min(ids) in ends:
                 end,cropped = ends[min(ids)]
                 wear = smooth(0,3.5,hypot(x-end.x,y-end.y))
-                color = blend('a4b54e','cccf64',wear) if cropped else blend('b5be60',color,wear)
+                color = blend('7ba04a','82a74b',wear) if cropped else blend('b5be60',color,wear)
             if rose>0:
                 glow.append((len(m.f),rose))
                 warmth = blend('bc736e','ffd39f',smooth(.105,.215,z/(y-102)))

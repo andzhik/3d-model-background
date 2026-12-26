@@ -5,104 +5,13 @@ from random import Random
 import bpy
 from mathutils.kdtree import KDTree
 
-from . import apiary, campfire
+from . import apiary, campfire, geometry, meadow
 from .geometry import Mesh, col, collection, place
 from .homestead import BARK, CREAM, EDGE, IRON, OAK, TEAL, WOOD
 from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
 
 rng = Random(238)
 pick, rand = rng.choice, rng.uniform
-BRASS = 'ffb823'
-
-
-def cow(m):
-    """Highland cow, with the muzzle turned out of profile to graze."""
-    coat = ['a9441e','c35821','dc7027','b84b1d']
-    forelock = ['e77b2c','ed9136','d86522']
-    hoof = '41292a'
-    # Cross-sections from the withers to the rump. Longer locks fall
-    # past the belly, with a shorter second layer over the shoulders.
-    prev = None
-    for x,w,h,r in [(-1.04,.27,1.13,.39),(-.78,.5,1.19,.59),(-.4,.57,1.14,.62),
-                    (.17,.6,1.1,.61),(.72,.56,1.14,.6),(1,.48,1.16,.56),(1.19,.26,1.2,.37)]:
-        row = [m.point((x,w*cos(i*tau/10),h+r*sin(i*tau/10))) for i in range(10)]
-        if prev is None:
-            m.face(row[::-1],coat[0])
-        else:
-            m.join(prev,row,'c45622',.098,True)
-        prev = row
-    m.face(row,coat[0])
-    for side in (-1,1):
-        for j in range(17):
-            x = -.9+.124*j
-            w = .57-.13*x*x
-            z = rand(.43,.71)
-            m.pole((x,w*side,1.13),(x+rand(-.04,.18),(w-.054)*side,z),
-                   rand(.115,.165),pick(coat),5,.036)
-            m.pole((x,w*side*.76,rand(1.29,1.51)),(x+rand(.045,.22),(w+.106)*side,rand(.68,1.02)),
-                   .144,pick(coat),5,.022)
-        for fore in (-1,1):
-            x = fore*.74+side*(.16 if fore<0 else -.08)
-            y = side*.32
-            knee = (x-.065*fore,y,.43)
-            m.pole((x,y,.95),knee,.205,pick(coat),7,.127)
-            m.pole(knee,(x,y,.14),.117,'f4cc89',7,.094)
-            for i in (-1,1):
-                m.pole((x-.04,y+i*.057,-.025),(x,y+i*.057,.16),.09,hoof,6,.072)
-    # Swishing tail with a dark brush.
-    m.pole((1.04,0,1.51),(1.38,-.12,.89),.09,'b54a1c',7,.05)
-    m.pole((1.38,-.12,.89),(1.53,-.34,.66),.055,WOOD,6,.048)
-    m.pole((1.5,-.31,.7),(1.64,-.47,.36),.113,'793422',6,.028)
-
-    m.pole((-.7,0,1.3),(-1.37,-.19,.81),.484,'ab4120',9,.34)
-    m.pole((-.95,-.075,1.125),(-1.12,-.12,1.005),.493,'206562',10,.47)
-    # Brass cowbell on the near side of the leather collar.
-    m.beam((-1.05,-.56,1.11),(-1.02,-.565,.827),.09,'602b1c')
-    m.pole((-1.04,-.606,1.03),(-1.04,-.63,1.03),.042,BRASS)
-    m.pole((-1.02,-.585,.56),(-1.02,-.585,.825),.178,BRASS,8,.097)
-    m.pole((-1.02,-.585,.532),(-1.02,-.585,.595),.21,'ffdc63',8,.163)
-    m.pole((-1.02,-.585,.615),(-1.02,-.585,.648),.17,'a85416',8,.162)
-    m.lump((-1.02,-.585,.522),(.068,.068,.085),BARK,6)
-
-    # Local X spans the face, Y points back towards the neck.
-    def face(x,y,z):
-        return (-1.51+.6*x+.8*y,-.33-.8*x+.6*y,z)
-    m.lump(face(0,0,.746),(.454,.434,.438),'c35821',9,.06)
-    m.pole(face(0,-.085,.706),face(0,-.36,.272),.334,'df742e',8,.252)
-    m.lump(face(0,-.408,.214),(.305,.288,.174),'f5be91',9,.045)
-    for s in (-1,1):
-        m.lump(face(s*.122,-.647,.219),(.052,.048,.039),'4a2723',6)
-        m.lump(face(s*.293,-.254,.683),(.066,.068,.081),'261924',7,.02)
-        m.lump(face(s*.297,-.307,.708),(.021,)*3,CREAM,5)
-        m.pole(face(s*.255,0,.86),face(s*.676,.057,.799),.155,'9e3c18',6,.078)
-        m.pole(face(s*.36,-.096,.872),face(s*.611,-.04,.816),.082,'ef9867',5,.043)
-        horn = [(.248,0,1.015,.119),(.56,.03,1.098,.095),(.778,-.03,1.238,.062),
-                (.88,-.139,1.49,.009)]
-        for a,b in zip(horn,horn[1:]):
-            m.pole(face(s*a[0],*a[1:3]),face(s*b[0],*b[1:3]),a[3],
-                   '734133' if b==horn[-1] else 'ffebbe',7,b[3])
-    for i in range(-4,5):
-        x = i*.076
-        m.pole(face(x,-.115,1.129-.12*abs(x)),face(x*.9-.043,-.437,.58+.69*abs(x)),
-               .135,pick(forelock),5,.009)
-    # A mouthful of grass.
-    for i in range(6):
-        m.pole(face(.04,-.51,.106),face(rand(-.33,.33),-.77,rand(.02,.16)),.018,'94b238',4,.003)
-
-
-def meadow(m):
-    cow(m)
-    # Water below the inner lip, iron straps and a notched inlet.
-    for s in (-1,1):
-        m.box((-.6+s*.87,2.47,.168),(.24,.97,.42),BARK)
-        m.box((-.6,2.47+s*.394,.53),(2.89,.098,.56),OAK)
-        m.box((-.6+s*1.34,2.47,.53),(.126,.77,.56),WOOD)
-        for i in (-1,1):
-            m.box((-.6+s*1.15,2.47+i*.444,.52),(.101,.028,.57),IRON)
-    m.box((-.6,2.47,.287),(2.83,.77,.14),WOOD)
-    m.box((-.6,2.47,.617),(2.6,.71,.065),'4caeb5')
-    m.pole((.47,3.077,-.05),(.47,3.077,1.374),.107,BARK)
-    m.pole((.47,3.139,1.231),(.47,2.496,1.151),.067,EDGE)
 
 
 def stump(m,x,y,r,h):
@@ -242,25 +151,15 @@ def clear(basin):
 
 
 def flowers(group,basin,mat):
-    # The camp and the hives have their own seeds. Skip the draws they once
-    # took from this one to keep the flowers along the trails in place.
-    rng.getrandbits(32*518)
+    # The camp, the hives and the cattle have their own seeds. Skip the draws
+    # they once took from this one to keep the flowers along the trails in place.
+    rng.getrandbits(32*2074)
     grass = [bpy.data.meshes[f'Meadow {i:02}'] for i in range(1,6)]
     def plant(x,y,model,h):
         z,n = basin.ground(x,y)
         if n>.76:
             place(group,model,(x,y,z-.031*h),h,rand(0,tau))
 
-    for _ in range(138):
-        a,d = rand(0,tau),rand(1.68,5.8)
-        x,y = d*cos(a),d*sin(a)
-        if x< -2.39 or 1<y<3.35 and -2.25<x<1 or hypot(x+1.8,y+.6)<.72:
-            continue
-        plant(BELL[0]+x,BELL[1]+y,pick(grass),rand(.23,.57))
-    for _ in range(52):
-        plant(BELL[0]+rand(-1.5,.23),BELL[1]+rand(.7,2.09),pick(grass[:2]),rand(.08,.17))
-
-    # Honey Hill is planted from its own seed too.
     apiary.garden(group,basin,mat,grass)
     rng.getrandbits(32*2483)
     for line in (CART,FOOT):
@@ -273,12 +172,17 @@ def flowers(group,basin,mat):
                 p = a.lerp(b,rng.random())
                 scale = pick([-1,1])*rand(1.05,1.76)
                 plant(p.x-d.y*scale,p.y+d.x*scale,pick(grass),rand(.14,.36))
+    # Last, to thin the trail planting around the cattle.
+    meadow.garden(group,basin,mat,grass)
 
 
 def landmarks(scene,basin,mats):
     clear(basin)
+    # Likewise the draws of the first cow, before the woodpile takes its turn.
+    rng.getrandbits(32*610)
+    geometry.rng.getrandbits(32*3420)
     for i,(name,site,details,build) in enumerate([
-        ('Bell Meadow',BELL,'Highland cow & trough',meadow),
+        ('Bell Meadow',BELL,'Highland cattle & trough',meadow.meadow),
         ("Woodcutter's Bend",BEND,'split logs, block & cart',woodlot),
         ('Lakeview Bench',BENCH,'split pine bench',bench),
         ('Ember Cove',EMBER,'kettle & fire ring',camp),
@@ -288,6 +192,8 @@ def landmarks(scene,basin,mats):
         m = Mesh()
         glow = build(m)
         obj = m.emit(group,f'{name} | {details}',mats['land'],site)
+        if site==BELL:
+            meadow.release(scene,group,mats,site)
         if site==EMBER:
             obj.data.materials.append(mats['flame'])
             for j in glow:

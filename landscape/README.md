@@ -94,6 +94,21 @@ continuous mesh that reaches below the lowest wave. The sheet, white streaks,
 spray and spreading foam use 42 frames of absolute shape keys. The web
 export stores those frames and includes their motion in the clearance grid.
 
+### Bell Meadow cattle
+
+In **15 | Bell Meadow**, select **Bell Meadow | Highland cattle & trough** and
+press **Numpad .** to frame the clearing. Press **Space** to watch the cow
+chew, blink and shake off a fly while her calf follows a butterfly.
+
+[`meadow.py`](model/valley/meadow.py) builds the cattle, the hollowed trough
+and its spring, the hay rack, the sign and the planting from its own random
+seed. `BODY` and `NECK` set the build of the cow. `lock` lays each tuft of
+hair over the finished body, so the coat follows if you change them.
+
+The heads, tail, bell, butterflies, wagtail and falling water share one mesh,
+**Highland | cow, calf & spring**, with 120 absolute shape keys two frames
+apart. The rest of both bodies is still. `nod` and `look` turn the heads.
+
 ### Ember Cove campfire
 
 In **18 | Ember Cove**, select **Ember Cove | kettle & fire ring** and press
@@ -208,7 +223,8 @@ loop, measures downward flow and splash, and checks sightlines from
 above and at water level. It checks that the campfire loops, stays inside
 its stones and leaves the kettle in view on arrival. It follows every bee
 around its loop, checks that they enter the hives only by the doors and
-checks that all four hives are in view on arrival. It
+checks that all four hives are in view on arrival. It checks that the cattle
+loop without jumping, keep off the footpath and face the arriving visitor. It
 casts rays through the mine to check the opening, the floor and the view of
 the lantern from the edge of the flying area. It checks the new props
 against the ground, samples the cart track and the footpath through the
@@ -265,6 +281,9 @@ stores the index of each corner's destination in the `Distant vertex` point
 attribute. The exporter writes those positions and the indices of the
 triangles that survive the transition. Rebuild the scene before exporting
 if you change those meshes or their vertex order.
+
+Animated loops are stored as the change from one key to the next, which
+compresses to about a third of the size.
 
 The exporter also samples camera clearance every half metre. The web camera
 uses the same axes and scale as the Blender scene. The browser approximates
