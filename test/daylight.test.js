@@ -4,6 +4,30 @@ import { Vector3 } from 'three'
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
 import { Lighting, Sun, shadowCameras } from '../src/daylight.js'
 
+test('phase controls night brightness independently of the path and survives daylight', () => {
+  const lighting = new Lighting()
+  lighting.night = true
+  assert.equal(lighting.moonlight, 1)
+  const direction = lighting.active.direction.clone()
+  for (const [phase, name, fraction] of [
+    [0, 'New moon', 0], [45, 'Waxing crescent', .146447], [90, 'First quarter', .5],
+    [135, 'Waxing gibbous', .853553], [180, 'Full moon', 1],
+    [225, 'Waning gibbous', .853553], [270, 'Last quarter', .5],
+    [315, 'Waning crescent', .146447], [360, 'New moon', 0],
+  ]) {
+    lighting.moonPhase = phase
+    assert.equal(lighting.phaseName, name)
+    assert.ok(Math.abs(lighting.moonlight - fraction) < 1e-6)
+    assert.deepEqual(lighting.active.direction, direction)
+  }
+  lighting.moonPhase = 45
+  lighting.active.setPath('south-north')
+  lighting.night = false
+  lighting.active.advance(10)
+  lighting.night = true
+  assert.equal(lighting.moonPhase, 45)
+})
+
 test('full moon starts above the northern horizon and keeps a separate path and pause state', () => {
   const lighting = new Lighting()
   assert.equal(lighting.active.path, 'south-north')

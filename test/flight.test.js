@@ -4,6 +4,7 @@ import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { bounds, Flight, landmarks, locationName, minimumAltitude } from '../src/flight.js'
 import { shadowCameras } from '../src/daylight.js'
+import { lampGrid, lampRadius } from '../src/lamps.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
@@ -23,8 +24,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 85)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14786)
+  assert.equal(meshes.length, 86)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14787)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
@@ -524,6 +525,42 @@ test('North Pass ridge light fades across facets and stays flat within each tria
     levels.add(strength)
   }
   assert.ok(levels.has(0) && Math.max(...levels) > .4 && levels.size > 10)
+})
+
+test('night lights follow the glass into world space and cover both sides of cell boundaries', () => {
+  const sources = meshes.filter(m => m.lamps)
+  const areas = [
+    ['Amber glass', 15], ['Juniper crossing', 6], ['Well', 1], ['Split rail', 13],
+    ['Footpath', 18], ['East jetty', 6], ['Lakeview Landing', 5],
+  ]
+  assert.equal(sources.length, areas.length)
+  for (const [prefix, count] of areas) {
+    assert.equal(sources.find(m => m.name.startsWith(prefix))?.lamps.length, count, prefix)
+  }
+  const { texture, bounds } = lampGrid(meshes)
+  const { data, width } = texture.image
+  for (const { lamps, name, geometry, matrices } of sources) {
+    const { pigment, position } = geometry.attributes
+    const glass = []
+    for (let i = 0; i < pigment.count; i++) {
+      if (pigment.getW(i)) glass.push(new Vector3().fromBufferAttribute(position, i))
+    }
+    for (const [x, y, z, power] of lamps) {
+      const p = new Vector3(x, y, z)
+      const reach = name === 'Amber glass' ? 1.1 : .23
+      assert.ok(power > 0 && glass.some(v => v.distanceTo(p) < reach), name)
+      p.applyMatrix4(new Matrix4().fromArray(matrices))
+      for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const column = Math.floor(p.x / lampRadius + dx) - bounds.x
+        const row = Math.floor(p.y / lampRadius + dy) - bounds.y
+        const offset = (row * bounds.z + column) * width * 4
+        const cells = data.subarray(offset, offset + width * 4)
+        assert.ok(cells.some((v, i) => i % 4 === 0 && v === Math.fround(p.x) &&
+          cells[i+1] === Math.fround(p.y) && cells[i+2] === Math.fround(p.z) &&
+          cells[i+3] === Math.fround(power)), name)
+      }
+    }
+  }
 })
 
 test('only cloud and summit emissions switch off at night, even where lamps share their strength', () => {

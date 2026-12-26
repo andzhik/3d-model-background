@@ -375,4 +375,12 @@ Cycles lighting by blending two cached landscape shadows as the sun moves.
 It uses a separate shadow map for the moving lemur and a lower-resolution
 reflection pass.
 
+For the browser's night view, `LitMesh` in [homestead.py](model/valley/homestead.py)
+records each source's local position and strength in the mesh's `Lamps`
+property. Cycles uses the emissive glass directly in its fixed sunset scene.
+[lamps.js](../src/lamps.js) transforms the exported sources into world space
+and groups them by 5 m squares. The shader lights nearby surfaces according
+to distance and face direction, including the water and reflected scenery.
+Like the campfire, the lamps have a limited reach and cast no extra shadows.
+
 See the [web app checks](../README.md#check-the-web-app).

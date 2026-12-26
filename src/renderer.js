@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { populate } from './valley.js'
 import { fragmentShader, sky, vertexShader } from './shaders.js'
 import { shadowCameras } from './daylight.js'
+import { lampGrid } from './lamps.js'
 import waterSettings from '../landscape/model/valley/water.json'
 
 function shadowMap(renderer, scene, light, width, height) {
@@ -72,9 +73,14 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   camera.layers.enable(1) // Layer 0 is shared scenery. Layers 1 and 2 hold each view's instances.
   const mirror = new THREE.PerspectiveCamera()
   const reflection = new THREE.WebGLRenderTarget(1, 1)
+  const lamps = lampGrid(meshes)
   const uniforms = {
     sun: { value: new THREE.Vector3() },
     night: { value: false },
+    moonlight: { value: 1 },
+    waxing: { value: 0 },
+    lamps: { value: lamps.texture },
+    lampBounds: { value: lamps.bounds },
     mirrored: { value: false },
     lakeView: { value: reflection.texture },
     reflections: { value: true },
@@ -183,8 +189,12 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   function selectPose(name) {
     pose = name
   }
-  function draw(time, { active: { direction, shadows }, night }, flight) {
+  function draw(time, { active: { direction, shadows }, night, moonPhase, moonlight }, flight) {
     const lightChanged = uniforms.night.value !== night || !uniforms.sun.value.equals(direction)
+    const waxing = Math.sin(THREE.MathUtils.degToRad(moonPhase))
+    const phaseChanged = night && (uniforms.moonlight.value !== moonlight || uniforms.waxing.value !== waxing)
+    uniforms.moonlight.value = moonlight
+    uniforms.waxing.value = waxing
     uniforms.night.value = night
     if (lightChanged) uniforms.sun.value.copy(direction)
     if (flight) {
@@ -203,7 +213,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     glow.w = 1 + .1 * Math.sin(9.4 * time) + .06 * Math.sin(22 * time + 2) + .04 * Math.sin(37 * time)
     // Both passes must see the same light, pose and shadow maps, even in a hover.
     updateShadows(shadows, lightChanged, lemur.animate(time, pose))
-    if ((flight || lightChanged || falls.mesh.visible || flickering) && uniforms.reflections.value) reflect()
+    if ((flight || lightChanged || phaseChanged || falls.mesh.visible || flickering) && uniforms.reflections.value) reflect()
     // Drive the same sine/cosine shape key pairs as the Blender timeline.
     for (const [i, { amplitude, period }] of waterSettings.waves.entries()) {
       const phase = time * 2 * Math.PI / period

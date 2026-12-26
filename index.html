@@ -64,7 +64,12 @@
       </div>
       <div id="lighting" role="radiogroup" aria-label="Time of day">
         <label><input type="radio" name="lighting" value="day" checked><svg aria-hidden="true"><use href="#sun"/></svg>Daylight</label>
-        <label><input type="radio" name="lighting" value="night" aria-label="Night with full moon"><svg aria-hidden="true"><use href="#moon"/></svg>Full moon</label>
+        <label><input type="radio" name="lighting" value="night"><svg aria-hidden="true"><use href="#moon"/></svg>Night</label>
+      </div>
+      <div id="moon-controls" hidden>
+        <label for="moon-phase">Moon phase <span id="phase-name" aria-hidden="true"></span></label>
+        <input type="range" id="moon-phase" min="0" max="360" step="5" value="180">
+        <div class="cardinals" aria-hidden="true"><span>New</span><span>Full</span><span>New</span></div>
       </div>
       <label>Path
         <select id="sun-path">
@@ -78,7 +83,7 @@
         <div class="cardinals" aria-hidden="true"><span>N</span><span>E</span><span>S</span><span>W</span><span>N</span></div>
         <label for="elevation">Elevation <span id="angle" aria-hidden="true"></span></label>
         <input type="range" id="elevation" min="2" max="80" step=".1">
-        <p>Move either slider to hold the light in place.</p>
+        <p>Adjust direction or elevation to pause the light.</p>
       </div>
       <div id="northbound-controls">
         <label for="sun-arc">Elevation <span id="arc-angle" aria-hidden="true"></span></label>

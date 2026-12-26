@@ -124,6 +124,21 @@ export class Lighting {
   sun = new Sun()
   moon = new Sun()
   night = false
+  moonPhase = 180  // Degrees through the lunar cycle, independent of the path.
+
+  get moonlight() {
+    return (1 - Math.cos(MathUtils.degToRad(this.moonPhase))) / 2
+  }
+
+  get phaseName() {
+    const phase = this.moonPhase
+    if (phase === 0 || phase === 360) return 'New moon'
+    if (phase === 90) return 'First quarter'
+    if (phase === 180) return 'Full moon'
+    if (phase === 270) return 'Last quarter'
+    const shape = phase < 90 || phase > 270 ? 'crescent' : 'gibbous'
+    return (phase < 180 ? 'Waxing ' : 'Waning ') + shape
+  }
 
   constructor(narrowView = false) {
     this.moon.setPath('clockwise')

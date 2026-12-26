@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector
 from .apiary import at, leaf, plate
 from .campfire import tube, turned
 from .geometry import Mesh, UP, blend, clamp, cycle, place, smooth, tint
-from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD
+from .homestead import BARK, CREAM, EDGE, IRON, OAK, STONE, TEAL, WOOD, LitMesh
 from .meadow import PERIOD, STEP, Herd, about, orb, pulse, rigid, wave, within
 from .terrain import BENCH, FOOT, LANDING, samples
 
@@ -677,9 +677,9 @@ def nook(m,basin):
     bracket(m)
 
 
-def pier(group,basin,mat):
+def pier(group,basin,mats):
     """An empty berth running west. All heights relative to the walking surface."""
-    m = Mesh()
+    m = LitMesh()
     m.rng = r = Random(3906)
     pitch = .244
     length = 25*pitch
@@ -700,7 +700,7 @@ def pier(group,basin,mat):
 
     # Crossheads, diagonal braces and driven piles. Sink each foot well into
     # the sampled bed, including on the deeper, lake-facing side.
-    for x,top in [(-length+.23,.53),(-3.52,.32),(-1.18,.16)]:
+    for row,(x,top) in enumerate([(-length+.23,.53),(-3.52,.32),(-1.18,.16)]):
         m.box((x,0,-.321),(.18,1.86,.146),WOOD)
         for s in (-1,1):
             y = s*.899
@@ -710,13 +710,15 @@ def pier(group,basin,mat):
             m.pole((x,y,top-.115),(x,y,top-.048),.112,IRON)
             m.pole((x,y,top-.004),(x,y,top+.016),.101,OAK,8,.084)
             m.pole((x,y,top+.014),(x,y,top+.018),.064,EDGE)
+            if row!=1 or s>0:
+                m.lantern(x,y,top+.018,1.6)
             m.pole((x,y,-.321),(x,y+s*.124,-.321),.031,IRON,6)
             if top>.2:
                 m.beam((x,s*.823,-.81),(x+.68,s*.632,-.212),.105,WOOD)
                 for j in range(3):
                     z = top-.17-.025*j
                     m.pole((x,y,z),(x,y,z+.023),.117,'d7a867')
-    m.emit(group,'Lakeview Landing | planks & mooring posts',mat,LANDING)
+    m.emit_lit(group,'Lakeview Landing | planks & mooring posts',mats,LANDING)
 
 
 def garden(group,basin,grass):

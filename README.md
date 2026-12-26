@@ -91,7 +91,12 @@ Settings to reset the view while keeping those preferences.
 
 ### Sun and reflections
 
-Select the **sun icon** beside Settings and choose **Full moon** for night.
+Press **Esc** to use the menus, select the **sun icon** beside Settings
+and choose **Night**. Use **Moon phase** to move from new moon through
+full moon and back. The full moon is the default. The lit fraction sets
+the brightness of the sky, landscape and water. Changing phase leaves
+the moon's position and motion alone.
+
 The moon starts still above the ridges at Juniper Crossing. Visit **Lakeview
 Bench** to see its reflection or use **Direction** and **Elevation** to
 place it in your view. On tall phones it starts a little higher and farther
@@ -99,8 +104,12 @@ east to fit the narrower view.
 
 Choose **Resume** or press **P** to set the moon in motion. Open the
 **moon icon** and choose **Daylight** to return to the sun. Each keeps its
-own position, path and pause state while you switch. The lamps, fireflies
-and campfire keep their existing light in both views.
+own position, path and pause state while you switch. The moon keeps its phase.
+
+At night, follow the warm pools of light from the bridge past the cottage,
+fences and well to Bell Meadow and along the footpath to Lakeview Bench.
+Lanterns also mark both ends of the Lakeview and Mirror Island piers.
+These lights stay equally bright under every moon phase.
 
 Both the sun and moon have two **Path** options. A full 180° arc takes
 eight minutes.
@@ -117,7 +126,8 @@ eight minutes.
   **Elevation** ranges from 2° to 80°. The light stops when it falls back to 2°.
   Resume to start another rise from the same bearing.
 
-Moving a slider pauses the sun or moon. Select **Resume** or press **P** to
+Moving a direction or elevation slider pauses the sun or moon.
+Select **Resume** or press **P** to
 continue from that position. The pause badge on the icon means the
 light is held. Flight, waves and yoga continue.
 

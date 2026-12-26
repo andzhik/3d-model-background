@@ -254,6 +254,8 @@ def export():
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
+        if 'Lamps' in mesh:
+            meshes[-1]['lamps'] = np.array(mesh['Lamps']).reshape(-1,4).round(4).tolist()
         if water:
             meshes[-1]['waterVertices'] = len(mesh.vertices)
         if mesh.name == skin.data.name:

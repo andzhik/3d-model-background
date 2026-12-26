@@ -5,6 +5,7 @@ from random import Random
 from mathutils import Vector
 
 from .geometry import Mesh, collection
+from .terrain import BELL, FOOT
 
 WOOD, OAK, EDGE, BARK = '884728','be7840','eab562','52302b'
 IRON, CREAM, TEAL = '323344','ffdfa2','206265'
@@ -12,6 +13,44 @@ TILES = ['b33623','c64a27','d95329','ba3d23','df5b2b','c04125']
 STONE = ['928083','847377','ae9482','c3ae99','948784']
 rng = Random(127)
 pick, rand = rng.choice, rng.uniform
+
+
+class LitMesh(Mesh):
+    """Pair emissive panes in Cycles with local light sources for the web."""
+    def __init__(self):
+        super().__init__()
+        self.glass_faces = []
+        self.lamps = []
+        self.lamp_rng = Random(812)
+
+    def glass(self,center,size,power,yaw=0,offset=(0,0,0),color='ffa437'):
+        start = len(self.f)
+        self.box(center,size,color,yaw)
+        self.glass_faces.extend(range(start,len(self.f)))
+        source = Vector(center)+Vector(offset)
+        self.lamps.extend((*source,power))
+
+    def lantern(self,x,y,z,power=2.4):
+        """Small iron lantern with brass trim, seated on a flat post cap."""
+        original,self.rng = self.rng,self.lamp_rng
+        self.box((x,y,z+.022),(.202,.202,.046),IRON)
+        self.box((x,y,z+.05),(.177,.177,.018),EDGE)
+        self.glass((x,y,z+.156),(.15,.15,.2),power)
+        for u in (-.074,.074):
+            for v in (-.074,.074):
+                self.box((x+u,y+v,z+.157),(.018,.018,.21),IRON)
+        self.box((x,y,z+.264),(.214,.214,.026),IRON)
+        self.pole((x,y,z+.273),(x,y,z+.36),.148,IRON,4,.032)
+        self.pole((x,y,z+.357),(x,y,z+.388),.032,EDGE,6,.018)
+        self.rng = original
+
+    def emit_lit(self,group,name,mats,at=(0,0,0)):
+        obj = self.emit(group,name,mats['land'],at)
+        obj.data.materials.append(mats['light'])
+        for face in self.glass_faces:
+            obj.data.polygons[face].material_index = 1
+        obj.data['Lamps'] = self.lamps
+        return obj
 
 
 def roof(m, center, length, span, rise, rows, width, cross=False, random=rng, tiles=TILES, cap='9f3423'):
@@ -58,10 +97,12 @@ def window(m,lights,center,angle=0,scale=1,box=True):
     def at(u,v,h):
         return (x+scale*(u*cos(angle)-v*sin(angle)),
                 y+scale*(u*sin(angle)+v*cos(angle)),z+scale*h)
-    def board(a,b,c,w,d,h,color,mesh=m):
-        mesh.box(at(a,b,c),(scale*w,scale*d,scale*h),color,angle)
+    def board(a,b,c,w,d,h,color):
+        m.box(at(a,b,c),(scale*w,scale*d,scale*h),color,angle)
     board(0,-.035,0,1.31,.12,1.49,BARK)
-    board(0,-.106,0,1.09,.041,1.26,'ffb844',lights)
+    # Place the source outside the frame to catch the shutters and flower box.
+    lights.glass(at(0,-.106,0),(scale*1.09,scale*.041,scale*1.26),4.4*scale,
+                 angle,(.46*sin(angle),-.46*cos(angle),0),'ffb844')
     for u in (-.57,0,.57):
         board(u,-.14,0,.068,.07,1.34,CREAM)
     for h in (-.65,.09,.65):
@@ -93,7 +134,7 @@ def dormer(m,lights):
     m.box((x,y-.06,4.34),(1.43,.14,.92),TEAL)
     original = lights.rng
     lights.rng = Random(29)
-    lights.box((x,y-.14,4.34),(1.19,.045,.69),'ffb844')
+    lights.glass((x,y-.14,4.34),(1.19,.045,.69),2.6,offset=(0,-.35,0),color='ffb844')
     lights.rng = original
     for u in (-.61,0,.61):
         m.box((x+u,y-.18,4.34),(.055,.06,.73),CREAM)
@@ -110,9 +151,9 @@ def dormer(m,lights):
 def chalet(parent,mats):
     group = collection('Chalet | plaster & larch',parent)
     origin = (17.5,10.55,1.32)
-    def finish(m,name,material='land'):
-        m.emit(group,name,mats[material],origin)
-    m,lights = Mesh(),Mesh()
+    def finish(m,name):
+        m.emit(group,name,mats['land'],origin)
+    m,lights = Mesh(),LitMesh()
     m.box((0,0,.18),(8.18,5.84,.55),'6e5c60')
     m.box((0,0,1.88),(8,5.6,2.98),CREAM)
     m.solid([(-4,-2.8,3.34),(-4,2.8,3.34),(-4,0,5.47)],(8,0,0),'e6ac66')
@@ -177,7 +218,7 @@ def chalet(parent,mats):
         m.box((.174*(i-3),-3.043,1.52),(.169,.12,2.21),pick([TEAL,'296267','316d69']))
     for h in (.67,1.57,2.33):
         m.box((0,-3.119,h),(1.26,.062,.093),'19474c')
-    lights.box((0,-3.143,1.96),(.77,.045,.54),'ffbf52')
+    lights.glass((0,-3.143,1.96),(.77,.045,.54),1.5,offset=(0,-.3,0),color='ffbf52')
     for x in (-.388,0,.388):
         m.box((x,-3.18,1.96),(.049,.04,.57),WOOD)
     m.pole((.39,-3.1,1.33),(.39,-3.26,1.33),.08,'ffc467')
@@ -196,7 +237,7 @@ def chalet(parent,mats):
             m.box((s*1.31,-3.29-.28*j,.825),(.072,.081,.69),WOOD)
         for z in (1.87,2.21):
             m.box((s*.96,-3.142,z),(.24,.232,.072),IRON)
-        lights.box((s*.96,-3.142,2.04),(.19,.187,.31),'ffa437')
+        lights.glass((s*.96,-3.142,2.04),(.19,.187,.31),1.7)
         m.beam((s*1.31,-4.68,2.69),(0,-4.68,3.49),.135,WOOD)
     m.box((0,-4.67,2.75),(2.81,.138,.136),WOOD)
     m.box((0,-4.67,3.12),(.113,.12,.74),OAK)
@@ -214,7 +255,7 @@ def chalet(parent,mats):
     m.box((0,-4.8,3.01),(.204,.204,.204),TEAL,tau/8)
     m.pole((0,-4.88,3.01),(0,-4.97,3.01),.062,EDGE,6)
     finish(m,'Porch, brass lamps & front door')
-    finish(lights,'Amber glass','light')
+    lights.emit_lit(group,'Amber glass',mats,origin)
     m = Mesh()
     for layer in range(3):
         for j in range(6-layer):
@@ -226,8 +267,8 @@ def chalet(parent,mats):
     finish(m,'Winter woodpile')
 
 
-def well(group,mat):
-    m = Mesh()
+def well(group,mats):
+    m = LitMesh()
     for row in range(4):
         radius = .95 if row==3 else .872
         for j in range(12):
@@ -258,11 +299,12 @@ def well(group,mat):
         m.pole((.31,-.71,h),(.31,-.71,h+.036),.216,IRON,9)
     m.pole((.31,-.71,1.21),(.31,-.71,1.256),.14,'462927',9)
     roof(m,(0,0,2.28),2.83,1.09,.73,4,.354)
-    m.emit(group,'Well | stone courses, windlass & pail',mat,(22.5,3.15,1.32))
+    m.lantern(-.44,-.64,.925)
+    m.emit_lit(group,'Well | stone courses, windlass & pail',mats,(22.5,3.15,1.32))
 
 
-def crossing(group,mat):
-    m = Mesh()
+def crossing(group,mats):
+    m = LitMesh()
     def height(x):
         return 1.079+.63*(1-(x/6.34)**2)
     for j in range(39):
@@ -296,7 +338,11 @@ def crossing(group,mat):
         for i in range(-3,4):
             x = i*2.05
             z = height(x)
-            m.pole((x,y,z+1.28),(x,y,z+1.42),.18,WOOD,4,.042)
+            if i==0:
+                m.lantern(x,y,z+1.285,3.6)
+                m.rng.getrandbits(32*8)  # Four faces of the former cap.
+            else:
+                m.pole((x,y,z+1.28),(x,y,z+1.42),.18,WOOD,4,.042)
             m.box((x,y,z+.26),(.215,.22,.162),IRON)
             m.pole((x,y,z+.26),(x,y+side*.13,z+.26),.047,EDGE,6)
             if i>-3:
@@ -313,17 +359,17 @@ def crossing(group,mat):
                     m.pole((x,y,h),(x,y,h+.11),.198,IRON)
             if abs(i)==3:
                 m.beam((x,y,z+1.37),(x,y,z+1.79),.115,WOOD)
-                m.box((x,y,z+1.67),(.24,.24,.28),CREAM)
+                m.glass((x,y,z+1.67),(.24,.24,.28),4.6)
                 m.box((x,y,z+1.51),(.29,.29,.067),IRON)
                 for dx in (-.114,.114):
                     for dy in (-.114,.114):
                         m.box((x+dx,y+dy,z+1.67),(.028,.028,.305),IRON)
                 m.pole((x,y,z+1.81),(x,y,z+1.98),.263,IRON,4,.051)
-    m.emit(group,'Juniper crossing | cambered timber footbridge',mat)
+    m.emit_lit(group,'Juniper crossing | cambered timber footbridge',mats)
 
 
-def fences(group,mat,basin):
-    m = Mesh()
+def fences(group,mats,basin):
+    m = LitMesh()
     posts = set()
     def rail(a,b):
         a,b = Vector(a),Vector(b)
@@ -338,6 +384,8 @@ def fences(group,mat,basin):
                 posts.add(site)
                 m.box((x,y,z+.52),(.152,.152,1.24),WOOD)
                 m.box((x,y,z+1.14),(.185,.185,.067),OAK)
+                if i%4==0 or i==steps and steps%4>=2:
+                    m.lantern(x,y,z+1.173)
             if prev is not None:
                 for h in (.434,.898):
                     rise = Vector((0,0,h))
@@ -358,23 +406,48 @@ def fences(group,mat,basin):
                 ((27.3,-1.14),(11.1,-1.14)),
                 ((-10,2.4),(-16,1.87)),((-16,1.87),(-22,-.9))]:
         rail(a,b)
-    m.emit(group,'Split rail paddock & west fence',mat)
+    m.emit_lit(group,'Split rail paddock & west fence',mats)
     m = Mesh()
     m.box((0,0,.92),(.169,.165,2.02),BARK)
     for s,z in ((1,1.62),(-1,1.21)):
         m.box((s*.21,-.128,z),(1.33,.129,.288),OAK)
         for k in (-1,1):
             m.beam((s*.57,-.212,z+k*.072),(s*.73,-.212,z),.029,CREAM)
-    m.emit(group,'Trail marker',mat,(-7.95,-1.88,basin.ground(-7.95,-1.88)[0]))
+    m.emit(group,'Trail marker',mats['land'],(-7.95,-1.88,basin.ground(-7.95,-1.88)[0]))
+
+
+def trail_lamps(group,mats,basin):
+    m = LitMesh()
+    m.rng = Random(813)
+    def post(x,y,h):
+        z = basin.ground(x,y)[0]+h
+        m.box((x,y,z-h/2-.08),(.13,.13,h+.16),WOOD)
+        m.box((x,y,z-.1),(.143,.143,.046),IRON)
+        m.box((x,y,z-.021),(.18,.18,.042),OAK)
+        m.lantern(x,y,z,3.2)
+
+    # Alternate sides on the walk out of the meadow, leaving the fork clear.
+    for i in range(9,len(FOOT)-1):
+        side = 1 if i%2 else -1
+        d = (Vector(FOOT[i+1])-Vector(FOOT[i-1])).normalized()
+        x,y = Vector(FOOT[i])+Vector((-d.y,d.x))*side*1.14
+        post(x,y,.69)
+    # Leave both the approach to the cattle and the path past the sign open.
+    post(BELL[0]-1.05,BELL[1]-1.74,.69)
+    for x,y in [(-4.45,-5.47),(-4.45,-.95),(-2.08,3.14),(1.98,3.22),
+                (3.24,-.55),(2.16,-2.78)]:
+        post(BELL[0]+x,BELL[1]+y,1.03)
+    m.emit_lit(group,'Footpath | Bell Meadow & Lakeview lamps',mats)
 
 
 def hamlet(scene,mats,basin):
     group = collection('02  |  Juniper crossing',scene.collection)
     chalet(group,mats)
-    well(group,mats['land'])
-    crossing(group,mats['land'])
-    fences(group,mats['land'],basin)
-    landing(group,mats['land'])
+    well(group,mats)
+    crossing(group,mats)
+    fences(group,mats,basin)
+    trail_lamps(group,mats,basin)
+    landing(group,mats)
 
 
 def hawser(m,a,b,sag):
@@ -388,9 +461,9 @@ def hawser(m,a,b,sag):
         prev = p
 
 
-def landing(group,mat):
+def landing(group,mats):
     """An island landing to pick out on the long leg over the lake."""
-    m = Mesh()
+    m = LitMesh()
     for i in range(29):
         m.box((.317*i,0,.91),(.308,rand(2.04,2.18),.135),pick(['ae714a','cc9764',OAK]))
     posts = []
@@ -400,12 +473,16 @@ def landing(group,mat):
             x = .33+2.75*j
             y = .89*s
             top = 1.68 if s>0 else 1.32
-            posts.append((x,y,top))
+            posts.append((j,x,y,top))
             m.pole((x,y,-3.6),(x,y,top),.137,WOOD)
             m.pole((x,y,top-.17),(x,y,top-.07),.15,'ddb463')
     m.rng = Random(32)
-    for x,y,top in posts:
+    for j,x,y,top in posts:
         m.pole((x,y,top-.01),(x,y,top+.019),.104,OAK)
+        if j in (0,3):
+            m.lantern(x,y,top+.019,1.75)
+        elif (j==1 and y>0) or (j==2 and y<0):
+            m.lantern(x,y,top+.019,1.35)
         m.pole((x,y,.36),(x,y,.49),.155,IRON)
         if x>1:
             m.beam((x,y,.02),(x-.72,y,.78),.119,WOOD)
@@ -424,7 +501,7 @@ def landing(group,mat):
         m.box((9.2,0,.79-i*.32),(.18,.85,.071),OAK)
     hawser(m,(8.58,-.98,1.21),(8.49,-1.96,.58),.15)
     hawser(m,(3.08,-.98,1.21),(4.23,-1.8,.56),.14)
-    m.emit(group,'East jetty | Mirror Island',mat,(25.45,97,0))
+    m.emit_lit(group,'East jetty | Mirror Island',mats,(25.45,97,0))
     m = Mesh()
     hull = [(-2.04,-.21),(-1.4,-.57),(.07,-.72),(1.31,-.49),(2.27,0),
             (1.31,.49),(.07,.72),(-1.4,.57),(-2.04,.21)]
@@ -442,4 +519,4 @@ def landing(group,mat):
     for s in (-1,1):
         m.pole((-1.02,.28*s,.425),(.97,.22*s,.425),.045,BARK)
         m.box((1.13,.22*s,.43),(.49,.16,.06),OAK)
-    m.emit(group,'Rowboat & oars',mat,(31.7,95.04,0))
+    m.emit(group,'Rowboat & oars',mats['land'],(31.7,95.04,0))

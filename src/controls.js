@@ -8,6 +8,17 @@ export function bindLighting(lighting) {
   const tool = find('#sun-tool')
   const panel = find('#sun-panel')
   const toggle = find('#sun-toggle')
+  const phase = find('#moon-phase')
+  function syncPhase() {
+    phase.valueAsNumber = lighting.moonPhase
+    find('#phase-name').textContent = lighting.phaseName
+    phase.setAttribute('aria-valuetext', `${lighting.phaseName}, ${Math.round(lighting.moonlight * 100)}% illuminated`)
+  }
+  phase.addEventListener('input', () => {
+    lighting.moonPhase = phase.valueAsNumber
+    syncPhase()
+  })
+  syncPhase()
   const path = find('#sun-path')
   const arc = find('#sun-arc')
   const arcAngle = find('#arc-angle')
@@ -47,6 +58,7 @@ export function bindLighting(lighting) {
     elevation.setAttribute('aria-valuetext', elevationAngle.textContent + ' above the horizon')
   }
   function syncPath() {
+    find('#moon-controls').hidden = !lighting.night
     path.value = lighting.active.path
     find('#clockwise-controls').hidden = path.value !== 'clockwise'
     find('#northbound-controls').hidden = path.value !== 'south-north'

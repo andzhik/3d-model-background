@@ -122,7 +122,7 @@ def landmarks(scene,basin,mats):
         if site==HONEY:
             apiary.release(scene,group,mats,site)
         if site==BENCH:
-            lakeview.pier(group,basin,mats['land'])
+            lakeview.pier(group,basin,mats)
             lakeview.release(scene,group,mats,site)
             for x,y,h in [(-6.32,37.2,4.25),(1.72,41.51,5.56)]:
                 place(group,bpy.data.meshes['Fir 03'],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))
