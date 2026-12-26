@@ -6,11 +6,18 @@ export const range = 250
 
 // The same calculation as locate in landscape/model/valley/fish.py. The browser
 // clock never restarts, so a traveler goes on to finish its tour of the valley.
-export function locate({ route: { points, period }, phase, side, depth, sway, period: swing, shift }, seconds, position) {
+export function locate({ route: { points, period }, phase, ahead, string, side, depth, sway, period: swing, shift }, seconds, position) {
   const n = points.length
-  const s = (seconds / period + phase) % 1 * n
-  const i = Math.floor(s) % n
-  const mix = s - Math.floor(s)
+  // The room around the middle of a school sets its shape. It strings out where
+  // the way is narrow and gathers again in open water.
+  let s = (seconds / period + phase) % 1 * n
+  let i = Math.floor(s) % n
+  let mix = s - Math.floor(s)
+  const room = MathUtils.lerp(points[i][3], points[(i + 1) % n][3], mix)
+  // One more lap keeps this positive for the fish behind the middle.
+  s = (seconds / period + phase + ahead + string * (1 - room) ** 2 + 1) % 1 * n
+  i = Math.floor(s) % n
+  mix = s - Math.floor(s)
   const a = points[i], b = points[(i + 1) % n]
   const before = points[(i + n - 1) % n], after = points[(i + 2) % n]
   // Blend the directions at both points for a steady turn.
@@ -18,7 +25,7 @@ export function locate({ route: { points, period }, phase, side, depth, sway, pe
   const x = MathUtils.lerp((b[0] - before[0]) / u, (after[0] - a[0]) / v, mix)
   const y = MathUtils.lerp((b[1] - before[1]) / u, (after[1] - a[1]) / v, mix)
   const heading = Math.atan2(y, x)
-  const offset = side + sway * Math.sin(2 * Math.PI * (seconds / swing + shift))
+  const offset = side * room + sway * Math.sin(2 * Math.PI * (seconds / swing + shift))
   position.set(
     MathUtils.lerp(a[0], b[0], mix) - Math.sin(heading) * offset,
     MathUtils.lerp(a[1], b[1], mix) + Math.cos(heading) * offset,

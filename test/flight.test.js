@@ -26,7 +26,7 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
   assert.equal(meshes.length, 99)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 15000)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14983)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
@@ -1044,6 +1044,17 @@ test('fish follow the Blender routes, circle at home or tour the whole valley, a
     reach[1] = Math.max(reach[1], point.y)
   }
   assert.ok(reach[0] < -165 && reach[1] > 165)
+  // The traveling schools stay in a cluster and never trail out into a long chain.
+  const schools = Map.groupBy(tours, fish => fish.phase)
+  for (const [phase, school] of schools) if (school.length === 1) schools.delete(phase)
+  assert.equal(schools.size, 4)
+  for (const school of schools.values()) {
+    for (let t = 0; t < school[0].route.period; t += 5) {
+      const spots = school.map(fish => (locate(fish, t, point), point.clone()))
+      const across = Math.max(...spots.flatMap(a => spots.map(b => a.distanceTo(b))))
+      assert.ok(across < school.length * school[0].length, `${across.toFixed(1)} m across at ${t} s`)
+    }
+  }
 
   const scene = new Scene()
   const { fish, update } = populate(scene, meshes)

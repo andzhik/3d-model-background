@@ -620,33 +620,49 @@ def check_fish(scene,terrain):
         deps = bpy.context.evaluated_depsgraph_get()
         for frame in (1,2,430,901,scene.frame_end,9000):
             scene.frame_set(frame)
-            for obj,_,line,period,f in shoal:
-                p,heading = fish.locate(line,period,f,(frame-1)/scene.render.fps)
+            for obj,_,route,f in shoal:
+                p,heading = fish.locate(route,f,(frame-1)/scene.render.fps)
                 matrix = obj.evaluated_get(deps).matrix_world
                 facing = matrix.to_3x3().col[0].normalized()
                 assert (matrix.translation-p).length<.03, (obj.name,frame,matrix.translation,p)
                 assert facing.dot(Vector((cos(heading),sin(heading),0)))>.995, (obj.name,frame)
         scene.frame_set(original)
     travelers = [s for s in shoal if s[1].name=='Fish route | Tour']
-    for obj,route,line,period,f in shoal:
+    for obj,curve,route,f in shoal:
+        line,_,period = route
         flight = (scene.frame_end-scene.frame_start)/scene.render.fps
         length = fish.length_of(line)
         assert .25<length/period<1.2, (obj.name,length/period)
-        if route.name!='Fish route | Tour':
+        if curve.name!='Fish route | Tour':
             assert abs(flight/period-round(flight/period))<1e-6, obj.name
         steps = ceil(length/.5)
         for k in range(steps):
-            p,heading = fish.locate(line,period,f,period*k/steps)
+            p,heading = fish.locate(route,f,period*k/steps)
             assert p.z+.18*f.length<-.05, (obj.name,p)
             ahead = Vector((cos(heading),sin(heading),0))*f.length
             for s in (-.4,.4):
                 assert water.gap(p+ahead*s)>.1*f.length, (obj.name,p+ahead*s)
-    ys = [p.y for p in travelers[0][2]]
+    ys = [p.y for p in travelers[0][2].line]
     assert min(ys)<-165 and max(ys)>165
+    # Schools stay in a cluster, except on the way through a narrow gap.
+    schools = {}
+    for _,curve,route,f in shoal:
+        schools.setdefault((curve.name,f.phase),(route,[]))[1].append(f)
+    schools = {k:v for k,v in schools.items() if len(v[1])>1}
+    assert len(schools)==17
+    together = {}
+    for name,(route,group) in schools.items():
+        shapes = []
+        for k in range(200):
+            spots = [fish.locate(route,f,route.period*k/200)[0].xy for f in group]
+            across = max((a-b).length for a in spots for b in spots)
+            shapes.append(across/sum(f.length for f in group))
+        together[name] = sum(s<.75 for s in shapes)/len(shapes)
+        assert together[name]>.9 and max(shapes)<1, (name,together[name],max(shapes))
     # Travelers pass over the residents and each other for a whole tour.
     closest = 9
-    for t in range(0,ceil(travelers[0][3]),3):
-        spots = [fish.locate(line,period,f,t)[0] for _,_,line,period,f in shoal]
+    for t in range(0,ceil(travelers[0][2].period),3):
+        spots = [fish.locate(route,f,t)[0] for _,_,route,f in shoal]
         tree = KDTree(len(spots))
         for i,p in enumerate(spots):
             tree.insert(p,i)
@@ -655,13 +671,14 @@ def check_fish(scene,terrain):
             for q,j,d in tree.find_range(p,.5):
                 if i<j:
                     # Side by side, or one body passing over the other.
-                    closest,both = min(closest,d),shoal[i][4].length+shoal[j][4].length
+                    closest,both = min(closest,d),shoal[i][3].length+shoal[j][3].length
                     assert d>.17*both or abs(p.z-q.z)>.11*both, (t,shoal[i][0].name,shoal[j][0].name,d)
     for mesh in {s[0].data for s in shoal}:
         keys = mesh.shape_keys.key_blocks
         assert max((a.co-b.co).length for a,b in zip(keys[0].data,keys[-1].data))<1e-5, mesh.name
     print(f'{len(shoal)} fish swim clear of the bed, the props and each other, at least {closest:.2f} m apart. '
-          f'{len(travelers)} tour from the tarn to the north lake in {travelers[0][3]/60:.0f} minutes.')
+          f'{len(schools)} schools stay gathered for at least {min(together.values()):.0%} of the way. '
+          f'{len(travelers)} tour from the tarn to the north lake in {travelers[0][2].period/60:.0f} minutes.')
 
 
 def check_cottage(scene,terrain):

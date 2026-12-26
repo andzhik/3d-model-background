@@ -274,7 +274,11 @@ they complete the tour.
 
 `TOUR` lists the places the tour passes. The planner finds a way between them
 around the rocks, piles and rowboat. Northbound fish swim above
-the southbound ones, and residents deepest. Each fish follows its route with a **Follow
+the southbound ones, and residents deepest. `school` arranges a rounded
+cluster. `leeway` measures the free water along each route, and the school
+draws in and lengthens to pass a narrow gap, then gathers again. `WIDE` sets
+the widest cluster and `FUNNEL` how gradually it changes. The curve radius
+stores the room at each point. Each fish follows its route with a **Follow
 Path** constraint and sways a little to either side. The tail beat is a short loop of
 shape keys shared by all fish of a kind. The web export stores each route once
 with the place of every fish on it, and [`src/fish.js`](../src/fish.js) repeats
@@ -367,7 +371,7 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
   At South Tarn the checks cover folds, flow, splash, contact with the
   lake and sightlines from above and at water level.
 - **Fish checks** cover the clearance of every fish from the surface, bed, rocks and
-  other fish along its whole route, and compare the Blender motion with
+  other fish along its whole route, check that schools stay in a cluster, and compare the Blender motion with
   the formula the browser uses.
 - **Trail and landmark checks** cover the cottage roof, footing and chimney smoke, the well's roof, footing and hanging pail, prop grounding, paths through the gate,
   cart ruts, the view of the woodshed and axe, the woodpecker's taps on the

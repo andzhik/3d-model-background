@@ -228,11 +228,11 @@ def moving(scene):
 
 
 def swimming(scene):
-    """Closed routes, and the fish on them in the order of their mesh's instances."""
+    """Closed routes with the room at each point, and the fish on them in the order of their mesh's instances."""
     routes, swims = {}, defaultdict(list)
-    for obj, route, line, period, fish in released(scene):
+    for obj, route, (line, room, period), fish in released(scene):
         if route.name not in routes:
-            routes[route.name] = dict(index=len(routes), period=period, points=[[round(v, 3) for v in p] for p in line])
+            routes[route.name] = dict(index=len(routes), period=period, points=[[round(v, 3) for v in (*p, share)] for p, share in zip(line, room)])
         swims[obj.data].append([routes[route.name]['index'], *(round(v, 5) for v in fish[1:])])
     return [dict(period=r['period'], points=r['points']) for r in routes.values()], swims
 

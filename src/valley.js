@@ -45,8 +45,8 @@ export function unpack(buffer) {
   for (const mesh of meshes) {
     mesh.geometry = geometry(mesh)
     // Each fish carries its closed route and its place in the group.
-    mesh.swim = mesh.swim?.map(([route, phase, side, depth, length, sway, period, shift]) =>
-      ({ route: routes[route], phase, side, depth, length, sway, period, shift }))
+    mesh.swim = mesh.swim?.map(([route, phase, ahead, string, side, depth, length, sway, period, shift]) =>
+      ({ route: routes[route], phase, ahead, string, side, depth, length, sway, period, shift }))
     if (mesh.distant) {
       const low = new THREE.BufferGeometry()
       low.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
