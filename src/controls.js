@@ -4,7 +4,7 @@ const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyC'
   'Space', 'ShiftLeft', 'ShiftRight'])
 const find = selector => document.querySelector(selector)
 
-export function bindSun(sun) {
+export function bindLighting(lighting) {
   const tool = find('#sun-tool')
   const panel = find('#sun-panel')
   const toggle = find('#sun-toggle')
@@ -17,58 +17,70 @@ export function bindSun(sun) {
   const elevationAngle = find('#angle')
   let action
   function sync() {
-    const northbound = sun.path === 'south-north'
-    const replay = northbound && sun.phase === 180
-    const next = replay ? 'Replay' : sun.paused ? 'Resume' : 'Pause'
+    const light = lighting.active
+    const northbound = light.path === 'south-north'
+    const replay = northbound && light.phase === 180
+    const next = replay ? 'Replay' : light.paused ? 'Resume' : 'Pause'
     if (action !== next) {
       action = next
-      tool.classList.toggle('paused', sun.paused)
-      tool.title = sun.paused ? `Sun paused (P to ${action.toLowerCase()})` : 'Sun controls (P to pause)'
-      toggle.title = `${action} the sun (P)`
+      const disc = lighting.night ? 'Moon' : 'Sun'
+      tool.classList.toggle('paused', light.paused)
+      tool.title = light.paused ? `${disc} paused (P to ${action.toLowerCase()})` : `${disc} controls (P to pause)`
+      toggle.title = `${action} the ${disc.toLowerCase()} (P)`
       toggle.querySelector('span').textContent = action
-      toggle.querySelector('use').setAttribute('href', sun.paused ? '#play' : '#pause')
+      toggle.querySelector('use').setAttribute('href', light.paused ? '#play' : '#pause')
     }
     if (!panel.matches(':popover-open')) return
     if (northbound) {
-      arc.valueAsNumber = sun.phase
-      const angle = Math.round(sun.elevation * 10) / 10
-      const side = angle === 90 ? 'Zenith' : sun.azimuth === 180 ? 'South' : 'North'
+      arc.valueAsNumber = light.phase
+      const angle = Math.round(light.elevation * 10) / 10
+      const side = angle === 90 ? 'Zenith' : light.azimuth === 180 ? 'South' : 'North'
       arcAngle.textContent = `${angle}° · ${side}`
       arc.setAttribute('aria-valuetext', angle === 90 ? '90° overhead' : `${angle}° above the horizon, ${side}`)
       return
     }
-    azimuth.valueAsNumber = sun.azimuth
-    elevation.valueAsNumber = sun.elevation
+    azimuth.valueAsNumber = light.azimuth
+    elevation.valueAsNumber = light.elevation
     bearing.textContent = azimuth.value + '°'
     elevationAngle.textContent = elevation.value + '°'
     azimuth.setAttribute('aria-valuetext', bearing.textContent + ' clockwise from north')
     elevation.setAttribute('aria-valuetext', elevationAngle.textContent + ' above the horizon')
   }
+  function syncPath() {
+    path.value = lighting.active.path
+    find('#clockwise-controls').hidden = path.value !== 'clockwise'
+    find('#northbound-controls').hidden = path.value !== 'south-north'
+    sync()
+  }
+  find('#lighting').addEventListener('change', event => {
+    lighting.night = event.target.value === 'night'
+    tool.querySelector('use').setAttribute('href', lighting.night ? '#moon' : '#sun')
+    action = null
+    syncPath()
+  })
   panel.addEventListener('toggle', sync)
   toggle.addEventListener('click', () => {
-    sun.toggle()
+    lighting.active.toggle()
     sync()
   })
   path.addEventListener('change', () => {
-    sun.setPath(path.value)
-    find('#clockwise-controls').hidden = sun.path !== 'clockwise'
-    find('#northbound-controls').hidden = sun.path !== 'south-north'
+    lighting.active.setPath(path.value)
     path.blur()
-    sync()
+    syncPath()
   })
   arc.addEventListener('input', () => {
-    sun.seek(arc.valueAsNumber)
+    lighting.active.seek(arc.valueAsNumber)
     sync()
   })
   azimuth.addEventListener('input', () => {
-    sun.place(azimuth.valueAsNumber, sun.elevation)
+    lighting.active.place(azimuth.valueAsNumber, lighting.active.elevation)
     sync()
   })
   elevation.addEventListener('input', () => {
-    sun.place(sun.azimuth, elevation.valueAsNumber)
+    lighting.active.place(lighting.active.azimuth, elevation.valueAsNumber)
     sync()
   })
-  sync()
+  syncPath()
   return sync
 }
 

@@ -15,7 +15,7 @@ export function unpack(buffer) {
     offset = Math.ceil((offset + values.byteLength) / 4) * 4
     return values
   }
-  function geometry(count, waterVertices) {
+  function geometry({ name, count, waterVertices }) {
     const result = new THREE.BufferGeometry()
     const vertices = waterVertices || 3 * count
     if (waterVertices) result.setIndex(new THREE.BufferAttribute(read(Uint32Array, 3 * count), 1))
@@ -32,16 +32,22 @@ export function unpack(buffer) {
       result.computeVertexNormals()
     }
     result.setAttribute('pigment', new THREE.BufferAttribute(new Uint8Array(colors.buffer), 4, true))
+    // Clouds and summit faces carry baked sunlight in the same channel
+    // as lamps and flames. Keep that distinction when batching scenery.
+    const sunlit = new Uint8Array(vertices)
+    if (/^(Cumulus|Watershed) /.test(name)) sunlit.fill(1)
+    result.setAttribute('bakedSun', new THREE.BufferAttribute(sunlit, 1))
     result.computeBoundingSphere()
     return result
   }
   grid.heights = read(Uint16Array, grid.size ** 2)
   for (const mesh of meshes) {
-    mesh.geometry = geometry(mesh.count, mesh.waterVertices)
+    mesh.geometry = geometry(mesh)
     if (mesh.distant) {
       const low = new THREE.BufferGeometry()
       low.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
       low.setAttribute('pigment', mesh.geometry.attributes.pigment)
+      low.setAttribute('bakedSun', mesh.geometry.attributes.bakedSun)
       // Compute flat normals for the transition before dropping collapsed faces.
       low.computeVertexNormals()
       low.setIndex(new THREE.BufferAttribute(read(Uint32Array, mesh.distant * 3), 1))

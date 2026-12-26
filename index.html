@@ -18,6 +18,11 @@
         <circle cx="12" cy="12" r="4.5"/>
         <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
       </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"/>
+        <circle cx="9" cy="9" r="2"/>
+        <path d="M14 15h.1M16 10h.1M8 15h.1" stroke-width="2.5"/>
+      </symbol>
       <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
       <symbol id="play" viewBox="0 0 24 24"><path d="M6 4l13 8-13 8Z" fill="currentColor"/></symbol>
       <symbol id="settings" viewBox="0 0 24 24">
@@ -45,17 +50,21 @@
       <div class="compass hud" aria-hidden="true"><div id="dial"></div></div>
       <nav class="hud" aria-label="Valley tools">
         <button class="round" data-dialog="guide" aria-label="Valley controls" title="Valley controls (H)"><svg><use href="#keyboard"/></svg></button>
-        <button class="round" id="sun-tool" popovertarget="sun-panel" aria-label="Sun controls" title="Sun controls"><svg><use href="#sun"/></svg></button>
+        <button class="round" id="sun-tool" popovertarget="sun-panel" aria-label="Sun and moon controls" title="Sun and moon controls"><svg><use href="#sun"/></svg></button>
         <button class="round" data-dialog="preferences" aria-label="Settings" title="Settings"><svg><use href="#settings"/></svg></button>
         <button class="round" id="fullscreen" aria-label="Enter fullscreen" title="Enter fullscreen (F)"><svg><use href="#expand"/></svg></button>
       </nav>
     </header>
     <section id="sun-panel" popover aria-labelledby="sun-title">
       <div>
-        <h2 id="sun-title">Sun</h2>
+        <h2 id="sun-title">Lighting</h2>
         <button id="sun-toggle" aria-keyshortcuts="P">
           <svg aria-hidden="true"><use href="#pause"/></svg><span>Pause</span>
         </button>
+      </div>
+      <div id="lighting" role="radiogroup" aria-label="Time of day">
+        <label><input type="radio" name="lighting" value="day" checked><svg aria-hidden="true"><use href="#sun"/></svg>Daylight</label>
+        <label><input type="radio" name="lighting" value="night" aria-label="Night with full moon"><svg aria-hidden="true"><use href="#moon"/></svg>Full moon</label>
       </div>
       <label>Path
         <select id="sun-path">
@@ -69,7 +78,7 @@
         <div class="cardinals" aria-hidden="true"><span>N</span><span>E</span><span>S</span><span>W</span><span>N</span></div>
         <label for="elevation">Elevation <span id="angle" aria-hidden="true"></span></label>
         <input type="range" id="elevation" min="2" max="80" step=".1">
-        <p>Move either slider to hold the sun in place.</p>
+        <p>Move either slider to hold the light in place.</p>
       </div>
       <div id="northbound-controls">
         <label for="sun-arc">Elevation <span id="arc-angle" aria-hidden="true"></span></label>
@@ -133,7 +142,7 @@
         <div>Resume flight<span><svg><use href="#mouse"/></svg> Click landscape</span></div>
         <div>Ascend / descend<span><kbd>Space</kbd> or <kbd>E</kbd> / <kbd>Q</kbd></span></div>
         <div>Boost<span><kbd>Shift</kbd></span></div>
-        <div>Pause / resume sun<span><kbd>P</kbd></span></div>
+        <div>Pause / resume sun or moon<span><kbd>P</kbd></span></div>
         <div>Return to start<span><kbd>R</kbd></span></div>
         <div>Toggle fullscreen<span><kbd>F</kbd></span></div>
         <div>Valley controls<span><kbd>H</kbd></span></div>

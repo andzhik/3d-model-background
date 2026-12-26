@@ -74,6 +74,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   const reflection = new THREE.WebGLRenderTarget(1, 1)
   const uniforms = {
     sun: { value: new THREE.Vector3() },
+    night: { value: false },
     mirrored: { value: false },
     lakeView: { value: reflection.texture },
     reflections: { value: true },
@@ -98,7 +99,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   const updateShadows = sunlight(renderer, valley.landscape, lemur.mesh, uniforms)
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
-    new THREE.ShaderMaterial({ ...sky, uniforms: { sun: uniforms.sun }, side: THREE.BackSide, depthWrite: false }))
+    new THREE.ShaderMaterial({ ...sky, uniforms, side: THREE.BackSide, depthWrite: false }))
   dome.frustumCulled = false
   dome.renderOrder = 1
   scene.add(dome)
@@ -182,8 +183,9 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   function selectPose(name) {
     pose = name
   }
-  function draw(time, { direction, shadows }, flight) {
-    const lightChanged = !uniforms.sun.value.equals(direction)
+  function draw(time, { active: { direction, shadows }, night }, flight) {
+    const lightChanged = uniforms.night.value !== night || !uniforms.sun.value.equals(direction)
+    uniforms.night.value = night
     if (lightChanged) uniforms.sun.value.copy(direction)
     if (flight) {
       camera.position.copy(flight.position)

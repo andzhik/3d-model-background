@@ -1,10 +1,10 @@
 import { Flight } from './flight.js'
 import { rememberFlight } from './session.js'
-import { Sun } from './daylight.js'
+import { Lighting } from './daylight.js'
 import { loadValley } from './valley.js'
 import { createRenderer } from './renderer.js'
 import { createHud } from './hud.js'
-import { bindControls, bindSun } from './controls.js'
+import { bindControls, bindLighting } from './controls.js'
 
 const status = document.querySelector('#status')
 const stats = document.querySelector('#stats')
@@ -14,7 +14,7 @@ async function start() {
   const { grid, meshes } = await loadValley()
   const flight = new Flight(grid)
   const session = rememberFlight(flight)
-  const sun = new Sun()
+  const lighting = new Lighting(matchMedia('(max-aspect-ratio: 3/5)').matches)
   const renderer = createRenderer(canvas, meshes, session.settings.quality)
   const hud = createHud(visit)
   let viewDirty = true
@@ -39,7 +39,7 @@ async function start() {
     if (!moving && now - last < 1000 / 30 - 1) return
     const dt = last ? (now - last) / 1000 : 0
     last = now
-    if (sun.advance(dt)) syncSun()
+    if (lighting.active.advance(dt)) syncLighting()
     renderer.measure(moving ? dt : 0)
     if (moving) {
       flight.advance(Math.min(dt, .08))
@@ -47,7 +47,7 @@ async function start() {
       session.schedule()
       viewDirty = false
     }
-    renderer.draw(now / 1000, sun, moving ? flight : null)
+    renderer.draw(now / 1000, lighting, moving ? flight : null)
     if (!stats.hidden) {
       if (dt) {
         seconds += dt
@@ -59,7 +59,7 @@ async function start() {
       }
     }
   }
-  const syncSun = bindSun(sun)
+  const syncLighting = bindLighting(lighting)
   bindControls(flight, renderer, redraw, visit, session)
   window.addEventListener('resize', () => {
     renderer.resize()

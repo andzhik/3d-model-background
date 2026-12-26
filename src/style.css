@@ -285,7 +285,25 @@ input[type=range] { width: 42% }
 #sun-toggle svg { width: 15px; height: 15px }
 #sun-panel label { margin-top: 16px }
 #sun-panel label span { color: var(--gold); font-variant-numeric: tabular-nums }
-#sun-panel input { margin: 0; width: 100%; height: 32px }
+#sun-panel input[type=range] { margin: 0; width: 100%; height: 32px }
+#lighting { display: flex; margin-top: 16px; padding: 3px; background: #08161c99; border-radius: 12px }
+#sun-panel #lighting label {
+  position: relative;
+  flex: 1;
+  margin: 0;
+  padding: 9px 0;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: #c3d0da;
+  cursor: pointer;
+}
+#lighting svg { width: 17px; height: 17px }
+#lighting input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0 }
+#sun-panel #lighting label:has(:checked) { color: var(--gold); background: #3c3d33 }
+#sun-panel #lighting label:has([value=night]:checked) { color: #d6e8ff; background: #284265 }
+#lighting label:has(:focus-visible) { outline: 2px solid var(--gold) }
 .cardinals { margin: -2px 3px 0; font-size: 11px; color: #d3dde1 }
 #sun-panel p { margin-top: 8px; font-size: 12px }
 body:has(#sun-panel:popover-open) #stats { left: var(--pad); right: auto }

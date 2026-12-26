@@ -49,7 +49,7 @@ Your first movement key or landscape click locks the pointer so you can
 keep turning past the edges of the window. If the browser blocks pointer
 lock, you can still look within the window and click to retry.
 
-Press **Esc** to stop and use the map, Lemur menu, sun controls or Settings.
+Press **Esc** to stop and use the map, Lemur menu, lighting controls or Settings.
 Opening the map with **M**, showing the controls with **H** or switching
 windows also frees the cursor. **Click the landscape** to resume looking
 and flying. Closing a menu leaves the cursor free.
@@ -67,7 +67,7 @@ to fly.
 | Space or E | Ascend |
 | Q or C | Descend |
 | Shift | Boost from 11 to 32 m/s |
-| P | Pause or resume the sun |
+| P | Pause or resume the sun or moon |
 | M | Open or close the map |
 | R | Return to Juniper Crossing |
 | H / F | Show controls / toggle fullscreen |
@@ -91,27 +91,38 @@ Settings to reset the view while keeping those preferences.
 
 ### Sun and reflections
 
-Select the **sun icon** beside Settings and choose a **Path**. A full
-180° arc takes eight minutes.
+Select the **sun icon** beside Settings and choose **Full moon** for night.
+The moon starts still above the ridges at Juniper Crossing. Visit **Lakeview
+Bench** to see its reflection or use **Direction** and **Elevation** to
+place it in your view. On tall phones it starts a little higher and farther
+east to fit the narrower view.
 
-- **South to north** is the default. The sun starts on the southern horizon
+Choose **Resume** or press **P** to set the moon in motion. Open the
+**moon icon** and choose **Daylight** to return to the sun. Each keeps its
+own position, path and pause state while you switch. The lamps, fireflies
+and campfire keep their existing light in both views.
+
+Both the sun and moon have two **Path** options. A full 180° arc takes
+eight minutes.
+
+- **South to north** is the daylight default. The disc starts on the southern horizon
   (0°), passes directly overhead at four minutes (90°) and stops on the
   northern horizon (0°).
   Drag the slider to preview any point along the arc. At the end, select
   **Replay** or press **P** to start again in the south. The mountains can
-  hide the sun near either horizon.
-- **Clockwise** starts at the Blender scene's low angle and moves clockwise
+  hide the sun or moon near either horizon.
+- **Clockwise** starts at the Blender scene's low angle when selected and moves clockwise
   as it rises and falls. **Direction** runs from north (0°)
   through east (90°), south (180°) and west (270°).
-  **Elevation** ranges from 2° to 80°. At dusk the sun stops at 2°.
+  **Elevation** ranges from 2° to 80°. The light stops when it falls back to 2°.
   Resume to start another rise from the same bearing.
 
-Moving a slider pauses the sun. Select **Resume** or press **P** to
-continue from that position. The pause badge on the sun icon means the
+Moving a slider pauses the sun or moon. Select **Resume** or press **P** to
+continue from that position. The pause badge on the icon means the
 light is held. Flight, waves and yoga continue.
 
 While hovering, the lake keeps rippling at up to 30 FPS. The sky, shadows
-and water reflections follow the sun every frame. The renderer blends the
+and water reflections follow the sun or moon every frame. The renderer blends the
 shade from two landscape shadow maps taken a tenth of a second apart.
 Pausing holds the blend and reuses both maps. The reflection also stays
 cached until the view changes, except when the waterfall or a nearby
@@ -122,7 +133,8 @@ campfire is in view.
 Run `npm test` to check the asset, yoga and gaze animation, water mesh,
 mouse look, menus, movement, saved views and settings, landmark views and
 labels, trail clearance, flight limits and rendering budgets.
-They also check low-angle shadow motion on both sun paths, pause and
+They also check switching between daylight and moonlight, local light
+emissions, low-angle shadow motion on both paths, pause and
 replay, shadow coverage at the horizon and zenith, off-screen shadow casters,
 waterfall motion and clearance, firelight, bee routes, and the cattle,
 woodlot and bench animation.

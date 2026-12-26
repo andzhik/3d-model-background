@@ -526,6 +526,24 @@ test('North Pass ridge light fades across facets and stays flat within each tria
   assert.ok(levels.has(0) && Math.max(...levels) > .4 && levels.size > 10)
 })
 
+test('only cloud and summit emissions switch off at night, even where lamps share their strength', () => {
+  const daylight = new Set()
+  const local = new Set()
+  for (const { name, geometry } of meshes) {
+    const { pigment, bakedSun } = geometry.attributes
+    for (let i = 0; i < pigment.count; i += 3) {
+      if (!pigment.getW(i)) continue
+      if (bakedSun.getX(i)) daylight.add(name)
+      else local.add(name)
+    }
+  }
+  assert.equal(daylight.size, 6)
+  for (const name of daylight) assert.match(name, /^(Watershed|Cumulus) /)
+  for (const prefix of ['Amber glass', 'Mine', 'Honey Hill', 'Ember Cove', 'Campfire', 'Woodlot', 'Lakeview']) {
+    assert.ok([...local].some(name => name.startsWith(prefix)), prefix)
+  }
+})
+
 test('the mine at the end of the west lane has a glowing lantern and lamplit walls', () => {
   const [frame, lantern] = ['timber', 'lantern'].map(part => meshes.find(m => m.name.startsWith('Mine | ' + part)))
   assert.deepEqual(frame.matrices, lantern.matrices)

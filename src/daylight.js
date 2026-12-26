@@ -118,6 +118,24 @@ export class Sun {
   }
 }
 
+// Only the selected path advances. Keep the other disc and its shadow
+// samples exactly where the visitor left them.
+export class Lighting {
+  sun = new Sun()
+  moon = new Sun()
+  night = false
+
+  constructor(narrowView = false) {
+    this.moon.setPath('clockwise')
+    // Frame the moon above the pass from Juniper Crossing. Tall phones
+    // crop out the lake, so start a little higher and farther east.
+    if (narrowView) this.moon.place(17, 11)
+    else this.moon.place(7.5, 7.5)
+  }
+
+  get active() { return this.night ? this.moon : this.sun }
+}
+
 // Each shadow map extends this far on either side of its target.
 export const shadowRange = 640
 

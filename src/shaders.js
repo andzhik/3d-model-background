@@ -2,12 +2,56 @@
 // shading the exported sRGB pigments so the reflection uses the same palette.
 const atmosphere = /* glsl */ `
   uniform vec3 sun;
+  uniform bool night;
   // Keep the Blender sunset palette near the horizon. Above the ridges
   // the light gets less amber and the distant haze follows the sky.
   float daylight() { return smoothstep(.07, .72, sun.z); }
-  vec3 horizon() { return mix(vec3(1., .81, .68), vec3(.82, .89, .97), daylight()); }
+  vec3 horizon() {
+    if (night) return vec3(.22, .31, .47);
+    return mix(vec3(1., .81, .68), vec3(.82, .89, .97), daylight());
+  }
+
+  vec3 scatter(vec2 cell) {
+    vec3 p = fract(cell.xyx * vec3(.1031, .1030, .0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.xxy + p.yzz) * p.zyx);
+  }
+
+  vec3 nightSky(vec3 ray, float h) {
+    vec3 sky = mix(horizon(), vec3(.055, .105, .235), smoothstep(.01, .38, h));
+    sky = mix(sky, vec3(.012, .023, .081), smoothstep(.32, .95, h));
+    float d = distance(ray, sun);
+    // Project the sky onto a plane from the nadir. The star field stays
+    // fixed in world space across the compass seam and in reflections.
+    vec2 field = ray.xy * 48. / (1. + h);
+    vec3 star = scatter(floor(field));
+    float r = length(fract(field) - (.14 + .72 * star.xy));
+    float size = .035 + .04 * star.z;
+    float sparkle = smoothstep(.72, 1., star.z) * (1. - smoothstep(.0, size, r));
+    sky += vec3(.78, .87, 1.) * sparkle * smoothstep(.08, .28, h) * smoothstep(.06, .22, d);
+    sky += vec3(.19, .28, .37) * exp(-8. * d) + vec3(.36, .43, .46) * exp(-52. * d);
+
+    // A full disc with cool, mottled lunar seas and a soft silver rim.
+    const float radius = .026;
+    float edge = clamp(.55 * fwidth(d), .0004, .002);
+    if (d < radius + edge) {
+      // Reflect the east axis onto the tangent plane, including at the zenith.
+      vec3 right = reflect(vec3(1., 0., 0.), normalize(sun + vec3(0., 0., 1.)));
+      vec2 p = vec2(dot(ray, right), dot(ray, cross(right, sun))) / radius;
+      vec3 grain = scatter(floor(p * 11.));
+      p += .18 * (grain.xy - .5) + .21 * (scatter(floor(p * 4.)).xy - .5);
+      float sea = min(length(p - vec2(-.25, .36)) - .32, length(p - vec2(-.6, -.03)) - .29);
+      sea = min(sea, min(length(p - vec2(.26, .13)) - .2, length(p - vec2(.48, -.16)) - .18));
+      sea = min(sea, min(length(p - vec2(.7, .24)) - .12, length(p - vec2(-.29, -.35)) - .13));
+      vec3 moon = mix(vec3(.75, .84, .95), vec3(1., 1., .97), smoothstep(-.16, .1, sea));
+      moon -= .065 * grain.z;
+      sky = mix(moon, sky, smoothstep(radius - edge, radius + edge, d));
+    }
+    return sky;
+  }
   vec3 skyColor(vec3 ray) {
     float h = max(0., ray.z);
+    if (night) return nightSky(ray, h);
     vec3 sky = mix(horizon(), vec3(.53, .69, .92), smoothstep(.02, .28, h));
     sky = mix(sky, vec3(.22, .49, .83), smoothstep(.24, .88, h));
     float d = distance(ray, sun);
@@ -51,6 +95,8 @@ export const vertexShader = /* glsl */ `
     uniform vec4 cosWeights;
   #endif
   attribute vec4 pigment;
+  attribute float bakedSun;
+  uniform bool night;
   varying vec4 tint;
   varying vec3 point;
   varying vec3 landNormal;
@@ -81,6 +127,7 @@ export const vertexShader = /* glsl */ `
       landNormal = normalize(axes * (n / scale2));
     #endif
     tint = pigment;
+    if (night && bakedSun > .5) tint.a = 0.;
     shadowCoord = (lightMatrix * vec4(point, 1.)).xyz * .5 + .5;
     nextShadowCoord = (nextLightMatrix * vec4(point, 1.)).xyz * .5 + .5;
     gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.);
@@ -153,6 +200,10 @@ export const fragmentShader = atmosphere + /* glsl */ `
     // Diffuse sky and ground bounce in the shade of the mountains.
     vec3 ambient = mix(vec3(.17, .14, .18), vec3(.69, .68, .82), faceNormal.z * .5 + .5);
     vec3 direct = mix(vec3(2.86, 1.97, 1.35), vec3(1.55, 1.46, 1.32), daylight()) * light;
+    if (night) {
+      ambient = mix(vec3(.018, .025, .065), vec3(.064, .107, .29), faceNormal.z * .5 + .5);
+      direct = vec3(.34, .56, 1.08) * light;
+    }
     #ifndef WATER
       // The shadow map omits water. Filter sunlight reaching the bed here.
       if (point.z < 0.) direct *= vec3(.22, .68, .84);
@@ -184,11 +235,12 @@ export const fragmentShader = atmosphere + /* glsl */ `
       alpha = mix(waterOpacity, 1., fresnel);
       // Catch sunlight on upturned facets, even when looking straight down.
       float glint = smoothstep(.0, .05, dot(faceNormal.xy, sun.xy));
-      rgb += vec3(.21, .29, .32) * glint * light;
+      rgb += (night ? vec3(.045, .09, .16) : vec3(.21, .29, .32)) * glint * light;
       rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, .115 + .81 * fresnel);
-      rgb += vec3(.85, .57, .29) * visible * exp(-47. * distance(reflected, sun));
+      vec3 highlight = night ? vec3(.68, .86, 1.) : vec3(.85, .57, .29);
+      rgb += highlight * visible * exp(-47. * distance(reflected, sun));
     #endif
-    vec3 haze = mix(vec3(.46, .55, .78), horizon(), smoothstep(180., 520., range));
+    vec3 haze = mix(night ? vec3(.09, .16, .31) : vec3(.46, .55, .78), horizon(), smoothstep(180., 520., range));
     float fog = min(1., .00049 * range + .77 * smoothstep(155., 570., range));
     gl_FragColor = vec4(mix(rgb, haze, fog), alpha);
   }

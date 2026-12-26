@@ -2,7 +2,34 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
-import { Sun, shadowCameras } from '../src/daylight.js'
+import { Lighting, Sun, shadowCameras } from '../src/daylight.js'
+
+test('full moon starts above the northern horizon and keeps a separate path and pause state', () => {
+  const lighting = new Lighting()
+  assert.equal(lighting.active.path, 'south-north')
+  lighting.active.advance(37.25)
+  const day = lighting.active.direction.clone()
+  const mix = lighting.active.shadows.mix
+  lighting.night = true
+  const moon = lighting.active
+  assert.equal(moon.path, 'clockwise')
+  assert.ok(moon.direction.y > .95 && moon.direction.z > .1)
+  assert.equal(moon.advance(20), false)
+  assert.deepEqual(moon.shadows.from, moon.direction)
+  moon.place(270, 30)
+  moon.toggle()
+  assert.ok(moon.advance(1))
+  assert.ok(moon.azimuth > 270 && moon.elevation > 30)
+  moon.toggle()
+  const held = moon.direction.clone()
+  lighting.night = false
+  assert.deepEqual(lighting.active.direction, day)
+  assert.equal(lighting.active.shadows.mix, mix)
+  assert.ok(lighting.active.advance(1))
+  lighting.night = true
+  assert.ok(lighting.active.paused)
+  assert.deepEqual(lighting.active.direction, held)
+})
 
 test('manual placement holds a compass bearing and resumes from that direction', () => {
   const sun = new Sun()
