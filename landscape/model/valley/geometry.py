@@ -1,4 +1,5 @@
 """Small, closed primitives and flat, per-face sRGB pigments."""
+from contextlib import contextmanager
 from functools import lru_cache
 from math import cos, sin, tau
 from random import Random
@@ -45,6 +46,20 @@ def place(group, data, loc=(0, 0, 0), scale=1, yaw=0, name=None):
     obj.rotation_euler.z = yaw
     obj.scale = scale if isinstance(scale, tuple) else (scale,)*3
     return obj
+
+
+@contextmanager
+def alone(*objects):
+    """Leave out collections without these objects. Changing frames then skips the scenery."""
+    layers = [c for c in bpy.context.view_layer.layer_collection.children
+              if not c.exclude and not any(o.name in c.collection.all_objects for o in objects)]
+    for layer in layers:
+        layer.exclude = True
+    try:
+        yield
+    finally:
+        for layer in layers:
+            layer.exclude = False
 
 
 def cycle(obj, name, samples, step=1):

@@ -240,6 +240,10 @@ both Blender and the web export.
 
 ## Rebuild and check the scene
 
+To rebuild, check and export everything in one step, run `npm run verify` from
+the repository root. The [landmark guide](landmark-guide.md#check) covers its
+options. The separate commands below do the same work one step at a time.
+
 Run these commands from `landscape`. **Save hand edits separately** before
 running `flyover.py`. It overwrites `flyover.blend` without making a backup.
 To check the existing scene, set `$blender` and skip the build command.

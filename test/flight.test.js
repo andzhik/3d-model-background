@@ -7,6 +7,7 @@ import { shadowCameras } from '../src/daylight.js'
 import { unpack, populate, decodeValley } from '../src/valley.js'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
+import trails from './trail-clearance.json' with { type: 'json' }
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
 
 const compressed = readFileSync(new URL('../public/valley.bin.gz', import.meta.url))
@@ -854,11 +855,7 @@ test('the woodlot stirs in a seamless loop, stays near the shed and rests out of
 })
 
 test('the clearance grid allows low flight through the gate and along both trails', () => {
-  for (const [x, y, ceiling] of [
-    [27.3, 6.3, 2.6], [32, 10, 4.1], [30, 17.6, 3.4], [26, 22.35, 3.6],
-    [15, 23.4, 3.6], [6, 23.8, 3.3], [1.6, 30.5, 3.1], [-3.1, 35.7, 2.7],
-    [-43, -19, 10.2], [-46.3, -14.7, 11], [-47, -11.8, 10.5], [-48.9, -9.2, 10.2],
-  ]) assert.ok(minimumAltitude(grid, x, y) < ceiling, [x, y].join())
+  for (const [x, y, ceiling] of trails) assert.ok(minimumAltitude(grid, x, y) < ceiling, [x, y].join())
 })
 
 test('every landmark has ground clearance and the flight ceiling clears the valley', () => {

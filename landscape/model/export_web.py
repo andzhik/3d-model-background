@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley.gaze import GAZE
+from valley.geometry import alone
 
 
 OUTPUT = Path(__file__).resolve().parents[2] / 'public' / 'valley.bin.gz'
@@ -163,11 +164,13 @@ def yoga(skin):
     return info, output, bounds
 
 
-def clearance(groups, output, motion):
-    """Half-metre grid. The camera climbs ahead of roofs, tree crowns and steep banks."""
-    radius, step = 216, .5
-    size = int(2 * radius / step) + 1
-    points, faces, canopy = [], [], [motion]
+RADIUS, CELL, REACH = 216, .5, 24  # Metres, metres per cell and cells
+SLOPES = 1.35, 1.91  # Climb per cell width along an axis and a diagonal
+
+
+def obstacles(groups):
+    """Solid faces to cast rays at, and named vertices for thin branches and rails."""
+    points, faces, names, canopy = [], [], [], []
     for mesh, objects in groups.items():
         if mesh.name.startswith(('Cumulus ', 'Meadow ', 'Mirror Lake')):
             continue
@@ -176,46 +179,72 @@ def clearance(groups, output, motion):
             base = len(points)
             points.extend(matrix @ v.co for v in mesh.vertices)
             faces.extend(tuple(base + i for i in t.vertices) for t in mesh.loop_triangles)
+            names.append((mesh.name, len(mesh.vertices)))
         else:
             # Sample linked plants and rocks at their actual transformed vertices.
             xyz = np.array([(*v.co, 1) for v in mesh.vertices], dtype=np.float32)
             transforms = np.array([o.matrix_world for o in objects], dtype=np.float32)
-            canopy.append((transforms[:, :3] @ xyz.T).transpose(0, 2, 1).reshape(-1, 3))
-
+            canopy.append((mesh.name, (transforms[:, :3] @ xyz.T).transpose(0, 2, 1).reshape(-1, 3)))
     bvh = BVHTree.FromPolygons(points, faces, all_triangles=True)
-    axis = np.linspace(-radius, radius, size)
+    solid = np.split(np.array(points, dtype=np.float32), np.cumsum([n for _, n in names])[:-1])
+    return bvh, [*zip((name for name, _ in names), solid), *canopy]
+
+
+def heights(bvh, vertices, columns, rows):
+    """Flight floor in centimetres for a range of grid columns and rows. Cells
+    closer than REACH to the edge of a smaller range may be too low."""
+    axis = np.linspace(-RADIUS, RADIUS, int(2 * RADIUS / CELL) + 1)
     floor = np.array([[bvh.ray_cast((x, y, 350), (0, 0, -1))[0].z
-                       for x in axis] for y in axis], dtype=np.float32)
+                       for x in axis[columns.start:columns.stop]]
+                      for y in axis[rows.start:rows.stop]], dtype=np.float32)
     np.maximum(floor, 0, out=floor)
     # Include narrow branches, rails and chimneys between vertical rays.
-    vertices = np.vstack([np.array(points, dtype=np.float32), *canopy])
-    x, y = np.rint((vertices[:, :2] + radius) / step).astype(int).T
-    inside = (x >= 0) & (x < size) & (y >= 0) & (y < size)
+    x, y = np.rint((vertices[:, :2] + RADIUS) / CELL).astype(int).T
+    x, y = x - columns.start, y - rows.start
+    inside = (x >= 0) & (x < len(columns)) & (y >= 0) & (y < len(rows))
     np.maximum.at(floor, (y[inside], x[inside]), vertices[inside, 2])
-    for _ in range(24):
+    for _ in range(REACH):
         padded = np.pad(floor, 1)
         for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2), (0, 0), (0, 2), (2, 0), (2, 2)):
-            drop = step * (1.35 if dx == 1 or dy == 1 else 1.91)
-            np.maximum(floor, padded[dy:dy+size, dx:dx+size] - drop, out=floor)
-    heights = np.ceil((floor + 1.15) * 100).astype('<u2')
-    output.extend(heights.tobytes())
-    return dict(size=size, step=step)
+            drop = CELL * SLOPES[dx != 1 and dy != 1]
+            np.maximum(floor, padded[dy:dy+len(rows), dx:dx+len(columns)] - drop, out=floor)
+    return np.ceil((floor + 1.15) * 100).astype('<u2')
+
+
+def clearance(groups, output, motion):
+    """Half-metre grid. The camera climbs ahead of roofs, tree crowns and steep banks."""
+    size = int(2 * RADIUS / CELL) + 1
+    bvh, parts = obstacles(groups)
+    vertices = np.vstack([motion, *(points for _, points in parts)])
+    output.extend(heights(bvh, vertices, range(size), range(size)).tobytes())
+    return dict(size=size, step=CELL)
+
+
+def moving(scene):
+    return [obj for obj in scene.objects
+            if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |'))]
+
+
+def linked(scene):
+    """Objects grouped by the mesh they share."""
+    deps = bpy.context.evaluated_depsgraph_get()
+    groups = defaultdict(list)
+    for obj in scene.objects:
+        if obj.type == 'MESH' and obj.data.polygons:  # Omit the single-vertex gaze controls.
+            if obj.find_armature():
+                obj = obj.evaluated_get(deps)
+            groups[obj.data].append(obj)
+    return groups
 
 
 def export():
     if not bpy.app.background:
         raise RuntimeError('Run in a separate background Blender process.')
     skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
-    info, samples, bounds = yoga(skin)
-    loops = {obj.data: cascade(obj) for obj in bpy.context.scene.objects
-             if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |'))}
-    deps = bpy.context.evaluated_depsgraph_get()
-    groups = defaultdict(list)
-    for obj in bpy.context.scene.objects:
-        if obj.type == 'MESH' and obj.data.polygons:  # Omit the single-vertex gaze controls.
-            if obj.find_armature():
-                obj = obj.evaluated_get(deps)
-            groups[obj.data].append(obj)
+    with alone(skin):
+        info, samples, bounds = yoga(skin)
+    loops = {obj.data: cascade(obj) for obj in moving(bpy.context.scene)}
+    groups = linked(bpy.context.scene)
 
     data, meshes = bytearray(), []
     grid = clearance(groups, data, np.vstack([bounds, *(reach for _, _, reach in loops.values())]))

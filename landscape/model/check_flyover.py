@@ -13,6 +13,7 @@ from mathutils.kdtree import KDTree
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley import apiary, meadow, woodlot
 from valley.daylight import SUN
+from valley.geometry import alone
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
@@ -653,8 +654,12 @@ def check_north_pass(bm):
 def check(scene):
     check_sunlight(scene)
     check_water(scene)
-    skin,reach = check_lemur(scene)
-    check_gaze(scene,skin)
+    # Keep the lemur, the plants around it and the cameras it looks at.
+    lotus = next(o for o in scene.objects if o.name.startswith('Lotus'))
+    rig, = (o for o in scene.objects if o.type=='ARMATURE')
+    with alone(rig,lotus,scene.camera):
+        skin,reach = check_lemur(scene)
+        check_gaze(scene,skin)
     objects = [o for o in scene.objects if o.type=='MESH' and o.data.polygons]
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
