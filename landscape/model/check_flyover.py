@@ -11,9 +11,9 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary, meadow
+from valley import apiary, meadow, woodlot
 from valley.daylight import SUN
-from valley.terrain import BELL, BENCH, CART, EMBER, FOOT, HONEY, SITES, samples
+from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
 
@@ -492,6 +492,66 @@ def check_cattle(scene):
     print(f'Cow, calf and spring loop over {period} frames clear of the footpath. Both faces visible on arrival.')
 
 
+def check_woodlot(scene):
+    """The shed and trees leave the work area in sight. The loop is seamless,
+    the woodpecker's beak meets the rail and nothing else touches the props."""
+    props, = (o for o in scene.objects if o.name.startswith("Woodcutter's Bend |"))
+    live, = (o for o in scene.objects if o.name.startswith('Woodlot |'))
+    deps = bpy.context.evaluated_depsgraph_get()
+    original = scene.frame_current
+    keys = live.data.shape_keys.key_blocks
+    step = live.data['Frames per key']
+    period = (len(keys)-1)*step
+    assert (scene.frame_end-scene.frame_start)%period==0
+    parts = woodlot.bustle()[0].parts
+    leaves = {start for start,_,_ in parts[-len(woodlot.LEAVES):]}
+    assert parts[-1][1]==len(live.data.vertices)
+    solid = BVHTree.FromPolygons([v.co for v in props.data.vertices],
+                                 [tuple(p.vertices) for p in props.data.polygons])
+    previous = start = [p.co.copy() for p in keys[0].data]
+    for i,key in enumerate(keys[1:],1):
+        now = [p.co.copy() for p in key.data]
+        for a,b,_ in parts:
+            points = now[a:b]
+            if a in leaves:
+                # A leaf returns to the roof only while it is too small to see.
+                if (points[0]-points[2]).length<.01:
+                    continue
+                assert min(p.z for p in points)>.02, (key.name,points)
+            assert max((p-q).length for p,q in zip(previous[a:b],points))<.3, (key.name,a)
+        for a,b,_ in parts[-len(woodlot.LEAVES)-len(woodlot.FLIGHTS):]:
+            assert min(solid.find_nearest(p)[3] for p in now[a:b])>.01, (key.name,a)
+        previous = now
+    assert max((a-b).length for a,b in zip(start,previous))<1e-4
+    ends = []
+    for frame in (1,period+1):
+        scene.frame_set(frame)
+        ends.append([v.co.copy() for v in live.evaluated_get(deps).data.vertices])
+    assert max((a-b).length for a,b in zip(*ends))<1e-4
+    for begin,_ in woodlot.TAPS:
+        t = begin+1/6
+        tip = woodlot.peer(t)@woodlot.BEAK
+        beak = min((p.co for p in keys[round(t*scene.render.fps/step)].data),key=lambda p: (p-tip).length)
+        assert (beak-tip).length<.01 and abs(beak.z-woodlot.RAIL.z)<.02, (t,tip,beak)
+    # The work area and the moving parts can be seen from the browser's landing view.
+    eye = Vector((-46.5,-13,11.65))
+    glow = Vector((2.63,.263,1.54))
+    for frame in (1,1+period//3,1+2*period//3):
+        scene.frame_set(frame)
+        t = (frame-1)/scene.render.fps
+        for name,p,target in [('axes on gable',(0,.3,2.52),props),('cart hub',(-.64,-1.05,.57),props),
+                              ('axe head',(1.15,-1.21,1.02),props),
+                              ('woodpecker',woodlot.crouch(t)@Vector((.02,0,.19)),live),
+                              ('lantern',woodlot.sway(t)@glow,live)]:
+            aim = Vector(BEND)+Vector(p)
+            hit,point,_,face,obj,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+            assert hit and obj==target and (point-aim).length<.19, (name,frame,obj,point)
+            if name=='lantern':
+                assert live.data.polygons[face].material_index==1
+    scene.frame_set(original)
+    print(f"Woodpecker, lantern, butterflies and leaves loop over {period} frames at Woodcutter's Bend. Axe and cart visible on arrival.")
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -602,6 +662,7 @@ def check(scene):
     check_campfire(scene)
     check_apiary(scene)
     check_cattle(scene)
+    check_woodlot(scene)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

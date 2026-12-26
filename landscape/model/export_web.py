@@ -208,7 +208,7 @@ def export():
     skin, = (obj for obj in bpy.context.scene.objects if obj.type=='MESH' and obj.find_armature())
     info, samples, bounds = yoga(skin)
     loops = {obj.data: cascade(obj) for obj in bpy.context.scene.objects
-             if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |'))}
+             if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |'))}
     deps = bpy.context.evaluated_depsgraph_get()
     groups = defaultdict(list)
     for obj in bpy.context.scene.objects:

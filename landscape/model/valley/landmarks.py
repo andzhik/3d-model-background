@@ -5,9 +5,9 @@ from random import Random
 import bpy
 from mathutils.kdtree import KDTree
 
-from . import apiary, campfire, geometry, meadow
+from . import apiary, campfire, geometry, meadow, woodlot
 from .geometry import Mesh, col, collection, place
-from .homestead import BARK, CREAM, EDGE, IRON, OAK, TEAL, WOOD
+from .homestead import BARK, CREAM, EDGE, IRON, OAK, TEAL
 from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
 
 rng = Random(238)
@@ -18,63 +18,6 @@ def stump(m,x,y,r,h):
     m.pole((x,y,-.089),(x,y,h),r*1.14,BARK,10,r)
     for scale,z,c in [(.89,0,EDGE),(.58,.006,OAK),(.51,.012,'e3a359'),(.21,.018,OAK)]:
         m.pole((x,y,h+z-.01),(x,y,h+z+.007),r*scale,c,10)
-
-
-def split_log(m,x,y,z,length,r):
-    # A flat split face, bark on the arc and pale cut ends facing the trail.
-    section = [(x+r*cos(i*tau/12),y,z+.85*r*sin(i*tau/12)) for i in range(7)]
-    start = len(m.f)
-    m.solid(section[::-1],(0,length,0),pick([BARK,'6a3929','824227']))
-    m.colors[-1] = m.colors[start] = col(pick([EDGE,'f4c583','d9924b']))
-    m.colors[start+1] = col(EDGE)
-
-
-def woodlot(m):
-    # Stacked billets fill the gap between the stakes.
-    for s in (-1,1):
-        for y in (.84,1.75):
-            m.pole((s*2.48,y,-.17),(s*2.53,y,2.02),.114,WOOD,7,.092)
-            m.pole((s*2.53,y,1.84),(s*2.53,y,1.94),.11,IRON)
-    for j in range(9):
-        for i in range(12):
-            if j==8 and i in (0,2,9,10,11):
-                continue
-            x = (i-5.5)*.394+rand(-.014,.014)
-            split_log(m,x,rand(.53,.78),-.012+j*.179,rand(1.21,1.42),.211)
-    x,y = 1.56,-.76
-    stump(m,x,y,.46,.64)
-    m.beam((x-.09,y,.67),(x+.625,y+.04,1.73),.079,EDGE,.1)
-    m.box((x-.077,y,.809),(.45,.126,.215),IRON)
-    m.box((x-.225,y,.69),(.24,.077,.087),'bdcde2')
-    for i in range(39):
-        a,d = rand(0,tau),rand(.56,1.39)
-        m.box((x+d*cos(a),y+d*sin(a),rand(.008,.023)),(rand(.072,.24),rand(.033,.089),.049),
-              pick([CREAM,EDGE,'ffcf84']),a+rand(-.78,.78))
-
-    # Cart with a plank bed, iron tyres, wooden spokes and resting legs.
-    x,y = -1.51,-.91
-    m.pole((x-.997,y,.517),(x+.997,y,.517),.067,IRON)
-    for s in (-1,1):
-        u = x+s*.797
-        m.pole((u-.147,y,.517),(u+.147,y,.517),.127,WOOD)
-        m.pole((u-.168,y,.517),(u+.168,y,.517),.063,IRON)
-        for j in range(12):
-            a,b = j*tau/12,(j+1)*tau/12
-            def rim(t):
-                return (u,y+.47*cos(t),.517+.47*sin(t))
-            m.beam(rim(a),rim(b),.106,IRON,.103)
-            m.pole((u,y,.517),rim(a),.034,OAK,5)
-        m.beam((x+s*.48,y+.926,.614),(x+s*.48,y-2.17,.794),.095,WOOD)
-        m.box((x+s*.48,y-.73,.343),(.094,.114,.73),BARK)
-        for i in (-1,1):
-            m.box((x+s*.637,y+i*.73,.955),(.099,.103,.812),BARK)
-        for i in range(3):
-            m.box((x+s*.575,y,.805+i*.19),(.101,1.72,.163),OAK)
-    for i in range(6):
-        m.box((x-.5+i*.2,y,.69),(.193,1.699,.11),EDGE)
-    for j in range(2):
-        for i in range(3-j):
-            split_log(m,x-.32+i*.321+j*.16,y+rand(-.65,-.53),.742+j*.14,1.32,.168)
 
 
 def bench(m):
@@ -172,18 +115,20 @@ def flowers(group,basin,mat):
                 p = a.lerp(b,rng.random())
                 scale = pick([-1,1])*rand(1.05,1.76)
                 plant(p.x-d.y*scale,p.y+d.x*scale,pick(grass),rand(.14,.36))
-    # Last, to thin the trail planting around the cattle.
+    # Thin the trail planting around the cattle before edging the woodlot.
     meadow.garden(group,basin,mat,grass)
+    woodlot.verge(bpy.data.collections["16  |  Woodcutter's Bend"],basin,grass)
 
 
 def landmarks(scene,basin,mats):
     clear(basin)
-    # Likewise the draws of the first cow, before the woodpile takes its turn.
-    rng.getrandbits(32*610)
-    geometry.rng.getrandbits(32*3420)
+    # The cow and the woodlot now have their own seeds. Preserve the draws
+    # that set the bench grain, the two firs and the plants along the trails.
+    rng.getrandbits(32*(610+1435))
+    geometry.rng.getrandbits(32*(3420+2740))
     for i,(name,site,details,build) in enumerate([
         ('Bell Meadow',BELL,'Highland cattle & trough',meadow.meadow),
-        ("Woodcutter's Bend",BEND,'split logs, block & cart',woodlot),
+        ("Woodcutter's Bend",BEND,'split logs, block & cart',woodlot.yard),
         ('Lakeview Bench',BENCH,'split pine bench',bench),
         ('Ember Cove',EMBER,'kettle & fire ring',camp),
         ('Honey Hill',HONEY,'painted hives',apiary.apiary),
@@ -194,15 +139,16 @@ def landmarks(scene,basin,mats):
         obj = m.emit(group,f'{name} | {details}',mats['land'],site)
         if site==BELL:
             meadow.release(scene,group,mats,site)
-        if site==EMBER:
-            obj.data.materials.append(mats['flame'])
+        if site==BEND:
+            woodlot.release(scene,group,mats,site)
+        if glow:
+            material = {EMBER:'flame', HONEY:'lamplight'}[site]
+            obj.data.materials.append(mats[material])
             for j in glow:
                 obj.data.polygons[j].material_index = 1
+        if site==EMBER:
             campfire.ignite(scene,group,mats,site)
         if site==HONEY:
-            obj.data.materials.append(mats['lamplight'])
-            for j in glow:
-                obj.data.polygons[j].material_index = 1
             apiary.release(scene,group,mats,site)
         if site==BENCH:
             for x,y,h in [(-6.32,37.2,4.25),(1.72,41.51,5.56)]:

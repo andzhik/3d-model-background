@@ -22,8 +22,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 82)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14249)
+  assert.equal(meshes.length, 83)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14556)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
@@ -133,8 +133,8 @@ test('approach, retreat and hover pack one copy and switch only at matching geom
 
 test('changing the view keeps off-screen landscape casters available for the next sun angle', () => {
   const { landscape, update } = populate(new Scene(), meshes)
-  // Of the animated loops only the cattle cast a shadow, from a still copy.
-  const casters = meshes.filter(m => !m.yoga && (!m.cascade || m.name.startsWith('Highland ')) &&
+  // Of the animated loops only the cattle and woodlot cast a shadow, from a still copy.
+  const casters = meshes.filter(m => !m.yoga && (!m.cascade || /^(Highland|Woodlot) /.test(m.name)) &&
     !m.waterVertices && !m.name.startsWith('Cumulus '))
   const expected = casters.reduce((n, m) => n + m.count * m.instances, 0)
   const camera = new PerspectiveCamera()
@@ -679,6 +679,8 @@ test('the five new stops face their exported landmarks and keep the location lab
   assert.ok(coals.array.some((v, i) => i % 4 === 3 && v === 208))
   const honey = meshes.find(m => m.name.startsWith('Honey Hill')).geometry.attributes.pigment
   assert.ok(honey.array.some((v, i) => i % 4 === 3 && v === 40))
+  const lantern = meshes.find(m => m.name.startsWith('Woodlot |')).geometry.attributes.pigment
+  assert.ok(lantern.array.some((v, i) => i % 4 === 3 && v === 208))
 })
 
 test('the campfire flickers within its stones in a seamless loop and rests out of view', () => {
@@ -814,6 +816,43 @@ test('the cattle graze in a seamless loop, cast a shadow and rest out of view', 
   assert.deepEqual(position.array, start)
 })
 
+test('the woodlot stirs in a seamless loop, stays near the shed and rests out of view', () => {
+  const { woodlot, update } = populate(new Scene(), meshes)
+  const { fps, period } = meshes.find(m => m.name.startsWith('Woodlot')).cascade
+  assert.equal(70 * fps % period, 0)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(name) {
+    flight.visit(landmarks.find(place => place.name === name))
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look('Lotus Point')
+  assert.ok(!woodlot.mesh.visible)
+  look("Woodcutter's Bend")
+  assert.ok(woodlot.mesh.visible)
+  const { position, pigment } = woodlot.mesh.geometry.attributes
+  woodlot.animate(0)
+  const start = position.array.slice()
+  const previous = start.slice()
+  for (let step = 1; step <= 2 * period; step++) {
+    woodlot.animate(step / 2 / fps)
+    let swing = 0
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = position.array.subarray(3 * i, 3 * i + 3)
+      assert.ok(Math.hypot(x, y) < 4 && z > 0 && z < 3.5, `half step ${step}`)
+      // The glowing panes swing gently all the time.
+      if (pigment.array[4 * i + 3]) {
+        swing = Math.max(swing, Math.hypot(x - previous[3 * i], y - previous[3 * i + 1], z - previous[3 * i + 2]))
+      }
+    }
+    assert.ok(swing > .0005 && swing < .03, `half step ${step}: ${swing}`)
+    previous.set(position.array)
+  }
+  assert.deepEqual(position.array, start)
+})
+
 test('the clearance grid allows low flight through the gate and along both trails', () => {
   for (const [x, y, ceiling] of [
     [27.3, 6.3, 2.6], [32, 10, 4.1], [30, 17.6, 3.4], [26, 22.35, 3.6],
@@ -838,6 +877,7 @@ test('every landmark has ground clearance and the flight ceiling clears the vall
     }
   }
   assert.ok(minimumAltitude(grid, 17, 10) > 7)
+  assert.ok(minimumAltitude(grid, -49, -6) > 13) // Above the woodshed ridge
   assert.ok(minimumAltitude(grid, 10, 110.5) > 3)
 })
 
@@ -923,7 +963,8 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
     valley.update(camera, 1)
     let draws = 0
     let triangles = 0
-    scene.traverse(obj => {
+    // Loops out of view are hidden and cost nothing.
+    scene.traverseVisible(obj => {
       if (!obj.isMesh || obj.count === 0) return
       draws++
       if (obj.isBatchedMesh) {
@@ -936,6 +977,6 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
       triangles += (obj.geometry.index ?? obj.geometry.attributes.position).count / 3 * (obj.count ?? 1)
     })
     t.diagnostic(`${place.name} ≤ ${draws} draws, ${triangles} triangles`)
-    assert.ok(draws <= 61 && triangles < 450000)
+    assert.ok(draws <= 58 && triangles < 450000)
   }
 })

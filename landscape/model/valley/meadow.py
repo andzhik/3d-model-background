@@ -609,17 +609,17 @@ FLIGHTS = [
 ]
 
 
-def butterfly(i,t):
-    _,home,reach,turns,phase = FLIGHTS[i]
+def butterfly(i,t,flights=FLIGHTS):
+    _,home,reach,turns,phase = flights[i]
     def spot(t):
         return Vector(h+r*wave(t,k,phase+1.3*j) for j,(h,r,k) in enumerate(zip(home,reach,turns)))
     p,d = spot(t),spot(t+.05)-spot(t-.05)
     return p,atan2(d.y,d.x)
 
 
-def flutter(i):
+def flutter(i,flights=FLIGHTS):
     def motion(t,points):
-        p,yaw = butterfly(i,t)
+        p,yaw = butterfly(i,t,flights)
         beat = .35+.85*sin(tau*(2.6+.1*i)*t+i)  # Whole beats in every loop
         frame = Matrix.Translation(p) @ Matrix.Rotation(yaw,4,'Z') @ Matrix.Rotation(-.3,4,'Y')
         result = []
