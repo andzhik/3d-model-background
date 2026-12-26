@@ -222,7 +222,7 @@ def clearance(groups, output, motion):
 
 def moving(scene):
     return [obj for obj in scene.objects
-            if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |'))]
+            if obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |', 'Lakeview |'))]
 
 
 def linked(scene):

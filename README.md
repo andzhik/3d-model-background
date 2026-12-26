@@ -28,7 +28,7 @@ Press **M** again or tap the minimap to visit another place.
 | Bell Meadow | A Highland cow chews by the spring with a wagtail on her back. Her calf watches a butterfly in the poppies. |
 | Honey Hill | Follow the bees from the lavender to four painted hives. Look for the raised frame of comb. |
 | Woodcutter's Bend | Watch the red-crowned woodpecker tap at the cart while the lantern sways and leaves drift off the woodshed roof. Follow the west lane to the mine. |
-| Lakeview Bench | Open the sun controls, choose **Clockwise** and press **P** to hold the low sun over Mirror Lake. Use **High** graphics for reflections. |
+| Lakeview Bench | A ginger cat watches the lake from the arm of a carved bench, with tea steaming under the string lights. Open the sun controls, choose **Clockwise** and press **P** to hold the low sun over Mirror Lake. Use **High** graphics for reflections. |
 | Mirror Island | Look down at the rowboat by the east jetty. Drop closer to see the mooring ropes and the ladder. |
 | Lotus Point | Choose a pose from the **Lemur** menu or watch the 14-second yoga flow. |
 | North Pass | Look north along the snowy ridges. Adjust the sun to watch the light move across the slopes. |
@@ -124,8 +124,8 @@ mouse look, menus, movement, saved views and settings, landmark views and
 labels, trail clearance, flight limits and rendering budgets.
 They also check low-angle shadow motion on both sun paths, pause and
 replay, shadow coverage at the horizon and zenith, off-screen shadow casters,
-waterfall motion and clearance, firelight, bee routes, and the cattle and
-woodlot animation.
+waterfall motion and clearance, firelight, bee routes, and the cattle,
+woodlot and bench animation.
 
 Run `npm run build` and `npm run preview` to serve the production build.
 Open the preview URL, visit **Bell Meadow** and check that the cow moves

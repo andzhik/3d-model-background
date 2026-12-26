@@ -11,7 +11,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary, meadow, woodlot
+from valley import apiary, lakeview, meadow, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, HONEY, SITES, samples
@@ -553,6 +553,60 @@ def check_woodlot(scene):
     print(f"Woodpecker, lantern, butterflies and leaves loop over {period} frames at Woodcutter's Bend. Axe and cart visible on arrival.")
 
 
+def check_lakeview(scene):
+    """The evening loop is seamless and clear of the props. The cat keeps to the
+    arm of the bench. The low sun and the furnishings show on arrival."""
+    props, = (o for o in scene.objects if o.name.startswith('Lakeview Bench |'))
+    live, = (o for o in scene.objects if o.name.startswith('Lakeview |'))
+    deps = bpy.context.evaluated_depsgraph_get()
+    original = scene.frame_current
+    keys = live.data.shape_keys.key_blocks
+    period = (len(keys)-1)*live.data['Frames per key']
+    assert (scene.frame_end-scene.frame_start)%period==0
+    herd,_,starts = lakeview.bustle()
+    assert len(herd.m.v)==len(live.data.vertices)
+    solid = BVHTree.FromPolygons([v.co for v in props.data.vertices],
+                                 [tuple(p.vertices) for p in props.data.polygons])
+    def clear(p):
+        return solid.find_nearest(p)[3]>.01
+    previous = start = [p.co.copy() for p in keys[0].data]
+    ends = [lakeview.wire(u).x for u in (0,1)]
+    for key in keys[1:]:
+        now = [p.co.copy() for p in key.data]
+        assert max((p-q).length for p,q in zip(previous,now))<.15, key.name
+        body,tail = now[:starts['tail']],now[starts['tail']:starts['lights']]
+        # The paws rest on the arm. Only the tail hangs below it, and swings free.
+        assert -.001<min(p.z for p in body)-lakeview.ARM<.012, key.name
+        assert all(clear(p) for p in tail if p.z<lakeview.ARM), key.name
+        lights = now[starts['lights']:starts['lantern']]
+        assert all(clear(p) for p in lights if ends[0]+.02<p.x<ends[1]-.02), key.name
+        lantern = now[starts['lantern']:starts['steam']]
+        assert all(clear(p) for p in lantern if p.z<lakeview.HOOK.z-.1), key.name
+        assert all(clear(p) for p in now[starts['steam']:]), key.name
+        previous = now
+    assert max((a-b).length for a,b in zip(start,previous))<1e-4
+    # From the browser's landing view, throughout the loop.
+    eye,site = Vector((-3.13,34.75,3.55)),Vector(BENCH)
+    heart = Vector((0,lakeview.lean(.985),.985))
+    for frame in range(1,period+1,period//8):
+        scene.frame_set(frame)
+        t = (frame-1)/scene.render.fps
+        assert not scene.ray_cast(deps,eye,SUN)[0], frame
+        # Daylight through the heart sawn out of the back
+        d = site+heart-eye
+        hit,point,_,_,obj,_ = scene.ray_cast(deps,eye,d.normalized())
+        assert hit and obj!=live and (point-eye).length>d.length+.3, (frame,obj,point)
+        for name,p,target in [('cat',lakeview.gaze(t)@lakeview.CAT@Vector((0,.068,.44)),live),
+                              ('lantern',lakeview.sway(t)@(lakeview.HOOK-Vector((0,0,.3))),live),
+                              ('teapot',lakeview.STUMP+Vector((.05,.09,.08)),props),
+                              ('throw',(.62,lakeview.lean(.9)-.1,.9),props)]:
+            aim = site+Vector(p)
+            hit,point,_,_,obj,_ = scene.ray_cast(deps,eye,(aim-eye).normalized())
+            assert hit and obj==target and (point-aim).length<.16, (name,frame,obj,point)
+    scene.frame_set(original)
+    print(f'Cat, lights, steam and fireflies loop over {period} frames at Lakeview Bench. Sun, tea and throw visible on arrival.')
+
+
 def check_mine(scene,terrain,objects):
     frame = next(o for o in objects if o.name.startswith('Mine | timber'))
     glass = next(o for o in objects if o.name.startswith('Mine | lantern'))
@@ -668,6 +722,7 @@ def check(scene):
     check_apiary(scene)
     check_cattle(scene)
     check_woodlot(scene)
+    check_lakeview(scene)
     check_mine(scene,terrain,objects)
     check_trails(scene,terrain)
     uses = Counter(o.data for o in objects)

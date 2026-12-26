@@ -11,7 +11,7 @@ It replaces reading the exporter, renderer and tests up front.
 | Woodcutter's Bend | `woodlot.py` | `woodlot` | `Woodlot \|` |
 | Honey Hill | `apiary.py` | `apiary` | `Bees \|` |
 | Ember Cove | `campfire.py` | `campfire` | `Campfire \| flames` |
-| Lakeview Bench | `landmarks.py`, `bench` | `trails` | none |
+| Lakeview Bench | `lakeview.py` | `lakeview` | `Lakeview \|` |
 | Mine | `mine.py` | `mine` | none |
 | South Tarn falls | `waterfall.py` | `waterfall` | `Waterfall \|` |
 

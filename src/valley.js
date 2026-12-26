@@ -84,7 +84,7 @@ function movingMesh({ name, geometry, matrices }, { indices, vertices }, materia
   return { mesh, points, apply }
 }
 
-// Loop the shape keys of the falls, campfire, bees, cattle or woodlot at any frame
+// Loop the shape keys of the falls, campfire, bees, cattle, woodlot or bench at any frame
 // rate. The last sample looks like the first, but each bee may end a period
 // in the place of another, so blend into it rather than back to the start.
 function looping(source, material) {
@@ -287,7 +287,7 @@ function scenery(parts, material) {
 }
 
 export function populate(scene, meshes, land, water, transition) {
-  let lemur, falls, fire, bees, herd, woodlot
+  let lemur, falls, fire, bees, herd, woodlot, lakeside
   const cells = new Map()
   const batches = []
   const fixed = []
@@ -313,8 +313,9 @@ export function populate(scene, meshes, land, water, transition) {
       const loop = looping(source, land)
       if (name.startsWith('Campfire ')) fire = loop
       else if (name.startsWith('Bees ')) bees = loop
-      else if (/^(Highland|Woodlot) /.test(name)) {
+      else if (/^(Highland|Woodlot|Lakeview) /.test(name)) {
         if (name.startsWith('Woodlot ')) woodlot = loop
+        else if (name.startsWith('Lakeview ')) lakeside = loop
         else herd = loop
         // They stay close to one place, so one still pose serves for the shadows.
         shadows.push(geometry.clone().applyMatrix4(new THREE.Matrix4().fromArray(matrices)))
@@ -386,7 +387,7 @@ export function populate(scene, meshes, land, water, transition) {
       for (const batch of batches) batch.upload()
     }
     lemur.cull(camera.position, frustum, sun)
-    for (const loop of [falls, fire, herd, woodlot]) {
+    for (const loop of [falls, fire, herd, woodlot, lakeside]) {
       if (!loop) continue
       loop.mesh.updateMatrixWorld()
       loop.mesh.visible = frustum.intersectsObject(loop.mesh)
@@ -397,5 +398,5 @@ export function populate(scene, meshes, land, water, transition) {
       bees.mesh.visible = camera.position.distanceToSquared(bees.mesh.position) < 75 ** 2 && frustum.intersectsObject(bees.mesh)
     }
   }
-  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, update }
+  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, lakeside, update }
 }

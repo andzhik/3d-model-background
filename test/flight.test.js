@@ -23,8 +23,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 83)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14556)
+  assert.equal(meshes.length, 84)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14777)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
@@ -134,8 +134,8 @@ test('approach, retreat and hover pack one copy and switch only at matching geom
 
 test('changing the view keeps off-screen landscape casters available for the next sun angle', () => {
   const { landscape, update } = populate(new Scene(), meshes)
-  // Of the animated loops only the cattle and woodlot cast a shadow, from a still copy.
-  const casters = meshes.filter(m => !m.yoga && (!m.cascade || /^(Highland|Woodlot) /.test(m.name)) &&
+  // Of the animated loops only the cattle, woodlot and bench cast a shadow, from a still copy.
+  const casters = meshes.filter(m => !m.yoga && (!m.cascade || /^(Highland|Woodlot|Lakeview) /.test(m.name)) &&
     !m.waterVertices && !m.name.startsWith('Cumulus '))
   const expected = casters.reduce((n, m) => n + m.count * m.instances, 0)
   const camera = new PerspectiveCamera()
@@ -682,6 +682,8 @@ test('the five new stops face their exported landmarks and keep the location lab
   assert.ok(honey.array.some((v, i) => i % 4 === 3 && v === 40))
   const lantern = meshes.find(m => m.name.startsWith('Woodlot |')).geometry.attributes.pigment
   assert.ok(lantern.array.some((v, i) => i % 4 === 3 && v === 208))
+  const bulbs = meshes.find(m => m.name.startsWith('Lakeview |')).geometry.attributes.pigment
+  assert.ok(bulbs.array.some((v, i) => i % 4 === 3 && v === 208))
 })
 
 test('the campfire flickers within its stones in a seamless loop and rests out of view', () => {
@@ -849,6 +851,43 @@ test('the woodlot stirs in a seamless loop, stays near the shed and rests out of
       }
     }
     assert.ok(swing > .0005 && swing < .03, `half step ${step}: ${swing}`)
+    previous.set(position.array)
+  }
+  assert.deepEqual(position.array, start)
+})
+
+test('the bench lights sway in a seamless loop, stay over the terrace and rest out of view', () => {
+  const { lakeside, update } = populate(new Scene(), meshes)
+  const { fps, period } = meshes.find(m => m.name.startsWith('Lakeview |')).cascade
+  assert.equal(70 * fps % period, 0)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  function look(name) {
+    flight.visit(landmarks.find(place => place.name === name))
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look('Lotus Point')
+  assert.ok(!lakeside.mesh.visible)
+  look('Lakeview Bench')
+  assert.ok(lakeside.mesh.visible)
+  const { position, pigment } = lakeside.mesh.geometry.attributes
+  lakeside.animate(0)
+  const start = position.array.slice()
+  const previous = start.slice()
+  for (let step = 1; step <= 2 * period; step++) {
+    lakeside.animate(step / 2 / fps)
+    let swing = 0
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = position.array.subarray(3 * i, 3 * i + 3)
+      assert.ok(Math.hypot(x, y) < 3.2 && z > .3 && z < 2.7, `half step ${step}`)
+      // Bulbs, the lantern and fireflies glow. Something is always stirring.
+      if (pigment.array[4 * i + 3]) {
+        swing = Math.max(swing, Math.hypot(x - previous[3 * i], y - previous[3 * i + 1], z - previous[3 * i + 2]))
+      }
+    }
+    assert.ok(swing > .0005 && swing < .05, `half step ${step}: ${swing}`)
     previous.set(position.array)
   }
   assert.deepEqual(position.array, start)

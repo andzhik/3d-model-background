@@ -15,7 +15,7 @@ Press **Space** to play or pause the local animation.
 | Bell Meadow | Collection **15**, [Highland cattle & trough](#bell-meadow-cattle) |
 | Honey Hill | Collection **19**, [painted hives](#honey-hill-apiary) |
 | Woodcutter's Bend | Collection **16**, [woodshed, cart and chopping block](#woodcutters-bend) |
-| Lakeview Bench | Collection **17**, split pine bench. Look north across Mirror Lake. |
+| Lakeview Bench | Collection **17**, [carved bench, tea & string lights](#lakeview-bench). Look north across Mirror Lake. |
 | Mirror Island | Frame **901** for the jetty or **1081** for the island |
 | Lotus Point | Frame **1261** or the [still camera and pose guide](#inspect-the-lemur) |
 | North Pass | Frame **1681**, looking along the ridge |
@@ -101,8 +101,8 @@ mooring ropes. Each location also has a matching aerial view.
 footpath and cart ruts into the watershed triangulation. Planting uses
 the original hillside to choose locations and the finished ground for
 root heights. [`landmarks.py`](model/valley/landmarks.py) clears the
-approaches, builds the bench and calls the meadow, woodlot, campfire
-and apiary builders. Edit the browser camera positions, sightlines and
+approaches and calls the meadow, woodlot, bench, campfire and apiary
+builders. Edit the browser camera positions, sightlines and
 map labels in [`flight.js`](../src/flight.js). [`hud.js`](../src/hud.js)
 places the markers on the map and shows the Lemur menu at Lotus Point.
 
@@ -150,6 +150,25 @@ These share one mesh, **Woodlot | woodpecker, lantern & leaves**, with
 120 absolute shape keys two frames apart, like the cattle. `perch`, `crouch`
 and `peer` pose the bird and `TAPS` times its pecking. `LEAVES` sets where each
 leaf starts and lands. The lantern uses the chalet's glowing material.
+
+### Lakeview Bench
+
+In **17 | Lakeview Bench**, select **Lakeview Bench | carved pine bench & tea table**
+and press **Numpad .** to frame the terrace. Look from the south for the low
+sun through the string lights, or from the lake for the cushions and the cat.
+
+[`lakeview.py`](model/valley/lakeview.py) lays the flagstones and builds the
+bench, plaid throw, tea table, knitting basket and rose-covered light posts
+from its own random seed. `crest` sets the arch of the back and `holes`
+places the hearts sawn out of it. `garden` plants the lavender, foxgloves
+and daisies.
+
+Press **Space** to watch the cat look around and swing its tail, the lights
+sway, steam curl from the cup and fireflies drift over the flowers. These
+share one mesh, **Lakeview | cat, lights & fireflies**, with 120 absolute
+shape keys two frames apart, like the cattle. `gaze` turns the cat's head and
+`FIREFLIES` sets each path. The bulbs, lantern and fireflies use the
+chalet's glowing material.
 
 ### Ember Cove campfire
 
@@ -270,7 +289,8 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 - **Trail and landmark checks** cover prop grounding, paths through the gate,
   cart ruts, the view of the woodshed and axe, the woodpecker's taps on the
   cart, falling leaves clear of the props, the mine entrance and its
-  lantern, and sunlight and reflections at the bench. They also cover fire
+  lantern, and sunlight and reflections at the bench. There the checks also cover
+  the cat, tea and string lights. They also cover fire
   containment, bee routes through hive doors, cattle clearance from the
   path, animation loops and views of the kettle, hives and cattle on arrival.
 
