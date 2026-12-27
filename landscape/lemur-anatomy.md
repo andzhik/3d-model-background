@@ -16,7 +16,7 @@ To watch the lemur, [visit Lotus Point](../README.md#places-to-visit) or
 | [Side profile, Mattis2412](https://commons.wikimedia.org/wiki/File:Ring-tailed_lemur_profile.jpg) | The old forehead ran nearly to the tip of the nose. The eyes now sit farther back, with a sloping bridge, a dark nose and a distinct lower jaw. The ear cups sweep back against the skull. |
 | [Sunbathing at the National Zoo, Amaury Laporte](https://commons.wikimedia.org/wiki/File:Ring-Tailed_Lemur_Taking_in_the_Sun_1.jpg) | The straight waist and square shoulders gave the figure a human outline. A deeper belly, narrower upper chest and wider pale underside bring the weight lower in the seated pose. |
 | [Full body in motion, Alex Dunkel](https://commons.wikimedia.org/wiki/File:Lemur_catta_-_tail_length_01.jpg) | The limbs taper more from thigh to ankle and from shoulder to wrist. The tail was thick and pointed, with one stripe per joint. It now has a slimmer shaft, closer bands and a rounded black tip. The [San Francisco Zoo species guide](https://www.sfzoo.org/animals-exhibits/a-to-z/ring-tailed-lemur/) informed the choice of 13 dark and 13 pale bands. |
-| [Palm](https://commons.wikimedia.org/wiki/File:Lemur_catta_hand_01.jpg) and [sole](https://commons.wikimedia.org/wiki/File:Lemur_catta_foot_01.jpg), Alex Dunkel | The fingers were short, separate pieces at each bend. Each finger now curves continuously to a wider pad. The short three-toed feet have become longer feet with four forward toes and a big toe set apart on the inside. |
+| [Palm](https://commons.wikimedia.org/wiki/File:Lemur_catta_hand_01.jpg) and [sole](https://commons.wikimedia.org/wiki/File:Lemur_catta_foot_01.jpg), Alex Dunkel | The fingers were short, separate pieces at each bend. Each finger now curves continuously to a wider pad. When the hand opens, four long, slender fingers fan out from a narrow palm and the thumb stands apart from them. The short three-toed feet have become longer feet with four forward toes and a big toe set apart on the inside. |
 
 ## Matching views
 
@@ -45,12 +45,13 @@ foot and its separate big toe.
 The [Blender checks](README.md#rebuild-and-check-the-scene) exercise all
 840 frames of the flow. They check the elbows, wrists and knees for folds,
 keep each supporting foot still on the ground and check the limbs against
-each other, the body and the tail. They also test blink closure, gaze tracking and the
+each other, the body and the tail. The fingers stay whole and separate as the hands
+[open and close](lemur-hands.png). The checks also test blink closure, gaze tracking and the
 five seconds of framing at Lotus Point.
 
 With the [web export](README.md#export-for-threejs) rebuilt, run `npm test`
 from the project root. The tests follow both soles, check for collapsed
-body triangles and track the eyes and nose as the viewer moves through a
+body triangles, follow every finger from the open hand into the loop and track the eyes and nose as the viewer moves through a
 full cycle. In the browser, open the map with **M**, choose **Lotus Point**
 and use the **Lemur** menu to switch between the nine holds and the flow.
 

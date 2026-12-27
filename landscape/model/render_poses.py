@@ -66,28 +66,50 @@ def review(scene):
             front.hide_render = profile.hide_render = True
         return
 
+    def stack(name,rows):
+        # Image rows run from the bottom up.
+        height,width,_ = rows[0].shape
+        sheet = bpy.data.images.new(name,width,height*len(rows))
+        sheet.pixels.foreach_set(np.concatenate(rows[::-1]).ravel())
+        sheet.filepath_raw,sheet.file_format = bpy.path.abspath(f'//lemur-{name}.png'),'PNG'
+        sheet.save()
+
+    def capture(name,size,*view):
+        render(name,size,*view)
+        image = bpy.data.images.load(bpy.path.abspath(studio.render.filepath),check_existing=False)
+        pixels = np.empty((size[1],size[0],4),np.float32)
+        image.pixels.foreach_get(pixels.ravel())
+        return pixels
+
+    # Both hands, open in Mountain, closing on the way down and in the loop of Lotus.
+    rows = []
+    for frame in (POSES['Mountain'],400,POSES['Lotus']):
+        figure = snapshot(frame)
+        row = []
+        for side,s in [('.R',-1),('.L',1)]:
+            bone = rig.pose.bones['Hand'+side]
+            center = bone.head.lerp(bone.tail,1.45)
+            row.append(capture('hands',(800,600),.62,center+Vector((s*2.4,-9,2.6)),center))
+        rows.append(np.concatenate(row,1))
+        figure.hide_render = True
+    stack('hands',rows)
+    if '--hands' in sys.argv:
+        return
+
     # Two rows of the same scale, stacked into one lineup. Center each figure on its place.
     rows = [[('Mountain',-5.78,0),('Upward salute',-3.08,8),('Bend left',-.43,0),
              ('Bend right',2.35,-12),('Tree',5.05,0)],
             [('Chair',-5.5,0),('Lotus',-2.65,0),('Warrior I',.8,0),('Warrior II',4.75,0)]]
     assert [label for row in rows for label,_,_ in row]==list(POSES)
-    size,pixels = (2560,810),[]
-    for i,row in enumerate(rows):
+    pixels = []
+    for row in rows:
         poses = [snapshot(POSES[label],x,yaw) for label,x,yaw in row]
-        render('poses',size,13.46,(0,-12,3.35),(0,0,1.62))
+        pixels.append(capture('poses',(2560,810),13.46,(0,-12,3.35),(0,0,1.62)))
         for obj in poses:
             obj.hide_render = True
-        image = bpy.data.images.load(bpy.path.abspath(studio.render.filepath))
-        pixels.append(np.empty(size[0]*size[1]*4,np.float32))
-        image.pixels.foreach_get(pixels[-1])
-    lineup = bpy.data.images.new('Lineup',size[0],size[1]*len(rows))
-    # Image rows run from the bottom up.
-    lineup.pixels.foreach_set(np.concatenate(pixels[::-1]))
-    lineup.filepath_raw,lineup.file_format = bpy.path.abspath('//lemur-poses.png'),'PNG'
-    lineup.save()
+    stack('poses',pixels)
     lotus = snapshot(POSES['Lotus'])
     render('overhead',(980,900),2.38,(0,-.4,10),(0,-.4,0))
-    render('hand',(960,720),.75,(3,-9,3.5),(.66,-.31,.56))
     lotus.location.x = -.44
     snapshot(next(f for f in BLINKS if f>POSES['Lotus']),.44)
     render('blink',(1600,720),1.78,(0,-10,1.92),(0,0,1.5))

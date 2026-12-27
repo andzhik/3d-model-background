@@ -7,7 +7,7 @@ import { shadowCameras } from '../src/daylight.js'
 import { lampGrid, lampRadius } from '../src/lamps.js'
 import { unpack, populate, decodeValley, trees } from '../src/valley.js'
 import { locate } from '../src/fish.js'
-import { Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, Vector4 } from 'three'
+import { Frustum, Line3, Matrix4, PerspectiveCamera, Quaternion, Ray, Scene, Triangle, Vector3, Vector4 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
 import trails from './trail-clearance.json' with { type: 'json' }
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
@@ -32,7 +32,7 @@ test('the export includes the posed lemur and reuses the original mesh library',
   assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 16087)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
-  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
+  assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3108)
   assert.equal(meshes.filter(m => m.low).length, 22)
   for (const m of meshes) {
     assert.ok(m.matrices.every(Number.isFinite))
@@ -512,6 +512,101 @@ test('the interpolated limbs keep their facets and the supporting foot holds sti
     for (const i of body) {
       const length = normal.getX(i) ** 2 + normal.getY(i) ** 2 + normal.getZ(i) ** 2
       assert.ok(length > .99 && length < 1.01, `collapsed face at frame ${f + 1}, vertex ${i}`)
+    }
+  }
+})
+
+// Every finger is a separate closed surface of 26 points: a pole inside the palm, rings at the base,
+// both knuckles and the pad, then the tip. Return them from thumb to little finger, left hand first.
+function findFingers(indices) {
+  const parent = Array.from({ length: Math.max(...indices) + 1 }, (_, i) => i)
+  const root = i => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]]
+    return i
+  }
+  const corner = []
+  indices.forEach((v, i) => {
+    corner[v] = i
+    parent[root(v)] = root(indices[i - i % 3])
+  })
+  const parts = Map.groupBy(parent.keys(), root)
+  const fingers = [...parts.values()].filter(part => part.length === 26)
+  assert.equal(fingers.length, 10)
+  return [fingers.slice(0, 5), fingers.slice(5)].map(hand => hand.map(points => ({
+    corners: points.map(v => corner[v]),
+    faces: [...indices.keys()].filter(i => i % 3 === 0 && points.includes(indices[i])),
+  })))
+}
+
+test('the fingers open in the standing poses, close into a loop for Lotus and never collapse or cross', () => {
+  const source = meshes.find(m => m.yoga)
+  const { lemur } = populate(new Scene(), [source])
+  const { position } = lemur.mesh.geometry.attributes
+  const { period, fps, poses, indices } = source.yoga
+  const hands = findFingers(indices)
+  const at = i => new Vector3().fromBufferAttribute(position, i)
+  function measure({ corners, faces }) {
+    const points = corners.map(at)
+    const rings = [1, 7, 13, 19].map(i => points.slice(i, i + 6))
+    const joints = rings.map(ring => ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(6))
+    const radii = rings.map((ring, i) => Math.min(...ring.map(p => p.distanceTo(joints[i]))))
+    const line = [...joints, points[25]]
+    const bones = line.slice(1).map((p, i) => new Line3(line[i], p))
+    const surface = () => faces.map(i => new Triangle(at(i), at(i + 1), at(i + 2)))
+    return { points, tip: points[25], surface, radii, bones, lengths: bones.map(b => b.distance()) }
+  }
+  const nearest = new Vector3()
+  // Distance between the center lines of two fingers.
+  const apart = (a, b) => Math.min(...[[a, b], [b, a]].flatMap(([from, to]) => from.bones.flatMap(({ start, end }) =>
+    [0, .25, .5, .75, 1].flatMap(t => {
+      const p = start.clone().lerp(end, t)
+      return to.bones.map(bone => bone.closestPointToPoint(p, true, nearest).distanceTo(p))
+    }))))
+  // Exact tests for the thumb and index finger, which meet.
+  const gap = (a, b) => Math.min(...[[a, b], [b, a]].flatMap(([from, to]) => {
+    const faces = to.surface()
+    return from.points.flatMap(p => faces.map(face => face.closestPointToPoint(p, nearest).distanceTo(p)))
+  }))
+  const ray = new Ray()
+  const cross = (a, b) => [[a, b], [b, a]].some(([from, to]) => {
+    const faces = to.surface()
+    return from.surface().some(({ a, b, c }) => [[a, b], [b, c], [c, a]].some(([p, q]) => {
+      ray.set(p, q.clone().sub(p).normalize())
+      return faces.some(f => ray.intersectTriangle(f.a, f.b, f.c, false, nearest) && nearest.distanceTo(p) < p.distanceTo(q))
+    }))
+  })
+  const curl = ({ bones }) => bones[0].delta(new Vector3()).angleTo(bones[2].delta(nearest)) * 180 / Math.PI
+  lemur.animate(0)
+  const relaxed = hands.map(hand => hand.map(measure))
+  for (let f = 0; f < period; f++) {
+    lemur.animate(f / fps)
+    hands.forEach((parts, side) => {
+      const hand = parts.map(measure)
+      hand.forEach((finger, i) => {
+        for (const key of ['radii', 'lengths']) finger[key].forEach((v, j) => {
+          // Blending between samples shortens a finger by up to 3% while the arm swings.
+          const change = v / relaxed[side][i][key][j]
+          assert.ok(change > .95 && change < 1.05, `finger ${i} on hand ${side} loses its shape at frame ${f + 1}`)
+        })
+        hand.slice(0, i).forEach((other, j) => assert.ok(i === 1 ? apart(finger, other) > .05 || !cross(finger, other) : apart(finger, other) > .035,
+          `fingers ${j} and ${i} on hand ${side} cross at frame ${f + 1}`))
+      })
+      // The loops stay closed while Flight holds at Lotus Point.
+      if (f >= poses.Lotus && f <= poses.Lotus + 30) assert.ok(gap(hand[0], hand[1]) < .002, `loop open at frame ${f + 1}`)
+    })
+  }
+  for (const pose of lemur.poses) {
+    lemur.animate(0, pose)
+    for (const hand of hands) {
+      const [thumb, index, ...rest] = hand.map(measure)
+      if (pose === 'Lotus') {
+        assert.ok(gap(thumb, index) < .002 && curl(index) > 70, pose)
+        // Look through the loop.
+        const middle = [thumb, index].flatMap(f => [f.bones[1].start, f.bones[1].end]).reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(4)
+        assert.ok([thumb, index].every(f => f.surface().every(face => face.closestPointToPoint(middle, nearest).distanceTo(middle) > .02)))
+      } else {
+        assert.ok(thumb.tip.distanceTo(index.tip) > .1 && [index, ...rest].every(finger => curl(finger) < 50), pose)
+      }
     }
   }
 })

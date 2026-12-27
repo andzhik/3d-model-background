@@ -7,7 +7,7 @@ import sys
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Euler, Vector
+from mathutils import Euler, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -15,6 +15,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley import apiary, cottage, fish, lakeview, meadow, well, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
+from valley.lemur import DIGITS
 from valley.library import TREES
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
@@ -138,6 +139,111 @@ def check_steps(steps):
           f'and steps lean up to {sway:.2f} m. Knees and torso move without a jolt.')
 
 
+def finger_parts(rig,skin):
+    """Check how each finger is jointed and skinned. Return the faces of the palms and fingers."""
+    names = {g.index:g.name for g in skin.vertex_groups}
+    weights = [{names[g.group]:g.weight for g in v.groups} for v in skin.data.vertices]
+    def faces_for(vertices):
+        return [tuple(p.vertices) for p in skin.data.polygons if vertices.issuperset(p.vertices)]
+
+    palms,digits = {},{}
+    for side in ('.L','.R'):
+        hand = rig.data.bones['Hand'+side]
+        volar = hand.matrix_local.to_3x3().col[2]
+        digits[side],inside = {},set()
+        for name in DIGITS:
+            chain = [f'{name} {j}{side}' for j in (1,2,3)]
+            for parent,joint in zip([hand.name,*chain],chain):
+                bone = rig.data.bones[joint]
+                assert bone.parent.name==parent and bone.use_deform
+                assert sum(w=={parent:.5,joint:.5} for w in weights)==6, ('Knuckle is not shared evenly',joint)
+                # Local Z faces out of the palm, so a positive turn about X curls the finger in.
+                assert bone.matrix_local.to_3x3().col[2].dot(volar)>.4, ('Bone roll',joint)
+            own = {i for i,w in enumerate(weights) if not w.keys().isdisjoint(chain)}
+            # The cap behind the base moves with the palm.
+            closed = own.union(*(p.vertices for p in skin.data.polygons if not own.isdisjoint(p.vertices)))
+            inside |= closed
+            digits[side][name] = dict(faces=faces_for(closed),tip=max(own),
+                                      outer=faces_for({i for i in own if chain[0] not in weights[i]}))
+        assert len(hand.children_recursive)==3*len(DIGITS)
+        palms[side] = faces_for({i for i,w in enumerate(weights) if w.keys()<={hand.name,'Forearm'+side}}-inside)
+    return palms,digits
+
+
+def volume(points,faces):
+    a,b,c = (points[np.array(faces)[:,i]] for i in range(3))
+    return abs(np.einsum('ij,ij->i',a,np.cross(b,c)).sum())/6
+
+
+def check_fingers(verts,palms,digits,sizes,f):
+    """Fingers stay apart, whole and rooted in the palm. Return the gap from thumb to index."""
+    points,gaps = np.array(verts),{}
+    for side,fingers in digits.items():
+        trees = {name:BVHTree.FromPolygons(verts,d['faces'],all_triangles=True) for name,d in fingers.items()}
+        palm = BVHTree.FromPolygons(verts,palms[side],all_triangles=True)
+        for name,d in fingers.items():
+            faces = d['faces']
+            for other in trees:
+                assert other==name or not trees[name].overlap(trees[other]), ('Fingers intersect',name,other,side,f)
+            for i,j in trees[name].overlap(trees[name]):
+                assert set(faces[i]).intersection(faces[j]), ('Finger folds through itself',name,side,f)
+            assert palm.overlap(trees[name]), ('Finger leaves the palm',name,side,f)
+            outer = BVHTree.FromPolygons(verts,d['outer'],all_triangles=True)
+            assert not palm.overlap(outer), ('Finger through palm',name,side,f)
+            size = volume(points,faces)/sizes[side][name]
+            assert .8<size<1.1, ('Finger collapses',name,side,f,size)
+        gaps[side] = min(trees[a].find_nearest(verts[i])[3] for a,b in [('Thumb','Index'),('Index','Thumb')]
+                         for face in fingers[b]['faces'] for i in face)
+    return gaps
+
+
+def check_gestures(scene,rig,skin,digits):
+    """Open hands in Mountain, a loop in Lotus and joints that turn one at a time."""
+    bones = rig.pose.bones
+    deps = bpy.context.evaluated_depsgraph_get()
+    def points():
+        return [v.co.copy() for v in skin.evaluated_get(deps).data.vertices]
+    def curl(name,side):
+        chain = [bones['Hand'+side],*(bones[f'{name} {j}{side}'] for j in (1,2,3))]
+        return sum(degrees(a.vector.angle(b.vector)) for a,b in zip(chain,chain[1:]))
+
+    for label in ('Mountain','Lotus'):
+        scene.frame_set(POSES[label])
+        verts = points()
+        for side,fingers in digits.items():
+            curls = [curl(name,side) for name in DIGITS if name!='Thumb']
+            apart = (verts[fingers['Thumb']['tip']]-verts[fingers['Index']['tip']]).length
+            if label=='Mountain':
+                assert all(30<c<85 for c in curls) and apart>.1, ('Hand is not relaxed',side,curls,apart)
+                # The palms open towards the viewer.
+                assert bones['Hand'+side].matrix.col[2].y<-.9, side
+                continue
+            assert curls[0]>140 and max(curls[1:])<125 and apart<.04, ('No loop',side,curls,apart)
+            faces = fingers['Thumb']['faces']+fingers['Index']['faces']
+            center = sum((bones[n+side].head for n in ('Thumb 2','Thumb 3','Index 2','Index 3')),Vector())/4
+            hole = BVHTree.FromPolygons(verts,faces,all_triangles=True).find_nearest(center)[3]
+            assert hole>.02, ('The loop is too small to see through',side,hole)
+
+    # Turn each joint of the open hand by itself, as an animator would.
+    scene.frame_set(POSES['Mountain'])
+    before = points()
+    for side,fingers in digits.items():
+        for name,d in fingers.items():
+            own = {i for face in d['faces'] for i in face}
+            for j in (1,2,3):
+                bone = bones[f'{name} {j}{side}']
+                kept,volar = bone.rotation_quaternion.copy(),bone.matrix.col[2].to_3d()
+                bone.rotation_quaternion = kept @ Quaternion((1,0,0),radians(25))
+                bpy.context.view_layer.update()
+                shift = [q-p for p,q in zip(before,points())]
+                bone.rotation_quaternion = kept
+                assert all(v.length<1e-5 for i,v in enumerate(shift) if i not in own), ('Moves its neighbors',bone.name)
+                assert shift[d['tip']].dot(volar)>.01, ('Curls away from the palm',bone.name)
+    scene.frame_set(POSES['Mountain'])
+    print(f'{sum(map(len,digits.values()))} digits with three joints each. Every joint turns on its own and curls into the palm. '
+          'The hands are open in Mountain and make a loop in Lotus.')
+
+
 def check_lemur(scene):
     rig, = (o for o in scene.objects if o.type=='ARMATURE')
     skin, = rig.children
@@ -180,8 +286,9 @@ def check_lemur(scene):
         limbs['Arm'+side] = faces_for({skin.vertex_groups[n+side].index
                                        for n in ('Arm','Forearm','Hand')})
         feet[side] = faces_for({skin.vertex_groups['Foot'+side].index})
-        hands[side] = faces_for({skin.vertex_groups[n+side].index for n in
-                                 ('Forearm','Hand','Thumb','Index','Middle','Ring','Little')})
+    palms,digits = finger_parts(rig,skin)
+    for side,fingers in digits.items():
+        hands[side] = palms[side]+[face for d in fingers.values() for face in d['faces']]
     body = {'Torso':('Pelvis','Spine','Chest','Neck'),'Head':('Head','Ear.L','Ear.R'),
             # The first links leave the pelvis between the thighs.
             'Tail':[f'Tail.{i:02}' for i in range(5,22)]}
@@ -200,6 +307,10 @@ def check_lemur(scene):
           f'{len(skin.data.polygons)} triangles, normalized weights and shared wrist/elbow/knee rings.')
     keys = skin.data.shape_keys.key_blocks
     check_new_holds(scene,rig)
+    check_gestures(scene,rig,skin,digits)
+    flat = np.array([v.co for v in skin.data.vertices])
+    sizes = {side:{name:volume(flat,d['faces']) for name,d in fingers.items()} for side,fingers in digits.items()}
+    gaps = []
     border = lotus_border(scene,skin)
     radius,steps = 0,[]
     seat = rig.data.bones['Pelvis'].head_local.z-1.2444
@@ -239,9 +350,15 @@ def check_lemur(scene):
         for name,faces in body.items():
             trees[name] = BVHTree.FromPolygons(verts,faces,all_triangles=True)
         hips = bones['Pelvis'].head.z-seat
-        for side in ('.L','.R'):
-            hand = BVHTree.FromPolygons(verts,hands[side],all_triangles=True)
-            # The right hand rests on the thigh in Lotus.
+        gaps.append(check_fingers(verts,palms,digits,sizes,f))
+        both = [BVHTree.FromPolygons(verts,hands[side],all_triangles=True) for side in ('.L','.R')]
+        assert not both[0].overlap(both[1]), ('Hands meet',f)
+        for side,hand in zip(('.L','.R'),both):
+            fingers = [face for d in digits[side].values() for face in d['faces']]
+            fingers = BVHTree.FromPolygons(verts,fingers,all_triangles=True)
+            for name in ('Leg.L','Leg.R','Foot.L','Foot.R','Tail'):
+                assert not fingers.overlap(trees[name]), ('Fingers through body',side,name,f)
+            # The right palm rests on the thigh in Lotus.
             for name in ['Torso','Head']+(['Leg.L','Leg.R'] if hips>.05 else []):
                 assert not hand.overlap(trees[name]), ('Hand through body',side,name,f)
             for name in ('Leg','Foot'):
@@ -265,6 +382,14 @@ def check_lemur(scene):
         previous = verts
     assert max((p-q).length for p,q in zip(first,verts))<.0001
     check_steps(steps)
+    # The fingertips touch while Flight stays at Lotus Point, up to the rise.
+    for side in ('.L','.R'):
+        closed = [f for f,gap in enumerate(gaps,1) if gap[side]<.001]
+        hold = range(POSES['Lotus'],POSES['Lotus']+31)
+        assert set(hold)<=set(closed), ('Thumb and index do not touch in Lotus',side,max(gaps[f-1][side] for f in hold))
+        assert len(closed)==closed[-1]-closed[0]+1, ('The loop reopens',side,closed)
+    print(f'Thumb and index touch over frames {closed[0]}-{closed[-1]}, at most 1 mm apart. '
+          'Fingers never cross, fold, thin out or come away from the palm.')
     print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing. '
           'Lemur clears the Lotus Point planting and stones. '
           'No limb passes through itself, the body or the tail. The feet cross cleanly.')

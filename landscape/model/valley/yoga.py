@@ -53,7 +53,7 @@ LEAN = {'Pelvis':    [(292,0),(330,14),(346,14),(386,0),(464,0),(492,16),(522,0)
                       (458,0),(486,8),(528,0)]}
 
 # Upper arm, forearm and hand, in degrees below the shoulder line.
-DOWN, LOW, HIGH = (70,81,80), (47,70,71), (-57,-76,-83)
+DOWN, LOW, HIGH = (67,78,77), (47,70,71), (-57,-76,-83)
 CROWN, REACHING, LIFTED, WIDE = (-50,-104,-112), (-66,-80,-86), (-60,-79,-86), (-3,-1,2)
 OPEN = (24,33,36)
 THEN = [(394,OPEN),(500,OPEN),(538,DOWN),(616,LIFTED),(646,LIFTED),(696,WIDE),(722,WIDE),(834,DOWN)]
@@ -61,9 +61,27 @@ ARMS = {'.L': [(19,DOWN),(64,HIGH),(76,HIGH),(109,LOW),(118,LOW),(147,HIGH),(212
                (328,REACHING),(348,REACHING),*THEN],
         '.R': [(19,DOWN),(64,HIGH),(143,HIGH),(173,LOW),(182,LOW),(252,CROWN),(276,CROWN),
                (328,REACHING),(348,REACHING),*THEN]}
-# Turn the palms to the ground in Warrior II. Low arms hang slightly forward.
-ROLL = [(652,0),(698,180),(722,180),(780,0)]
+# Roll of each palm from facing the head when raised. Hanging hands open towards the viewer
+# at 90. At 180 both palms face the ground in Warrior II.
+LAST = [(500,0),(538,90),(556,90),(616,0),(652,0),(698,180),(722,180),(834,90)]
+ROLL = {'.L': [(19,90),(64,0),(76,0),(109,90),(118,90),(147,0),*LAST],
+        '.R': [(19,90),(64,0),(143,0),(173,90),(182,90),(252,0),*LAST]}
+# Low arms hang slightly forward.
 FORWARD = [(19,10),(64,0),(348,0),(394,10),(556,10),(616,0),(722,0),(790,10)]
+# Curl of the three joints of each finger into the palm, in degrees, then its spread towards
+# the thumb. The thumb has the way it points and the way its pad faces, along the arm,
+# towards the index side and out of the palm, then the curl of its two outer joints.
+SOFT = {'Thumb': (.74,.55,.38,.45,-.70,.55,14,12), 'Index': (12,20,12,0),
+        'Middle': (17,24,14,0), 'Ring': (21,27,16,0), 'Little': (24,28,17,0)}
+LONG = {'Thumb': (.82,.55,.15,.45,-.75,.48,6,5), 'Index': (3,6,4,0),
+        'Middle': (3,7,4,0), 'Ring': (4,8,5,0), 'Little': (5,9,6,0)}
+LOOP = {'Thumb': (-.14,.08,1,1,0,.14,28,25), 'Index': (75,45,37,0),
+        'Middle': (42,40,34,0), 'Ring': (36,40,32,0), 'Little': (30,32,26,0)}
+# Reach through the fingers with the arms and let them rest as the arms come down.
+# Thumb and index close the loop as the hands settle on the knees.
+CLOSE = [(348,LONG),(380,SOFT),(414,LOOP),(452,LOOP),(490,SOFT),(560,SOFT),(612,LONG),(722,LONG),(800,SOFT)]
+HANDS = {'.L': [(19,SOFT),(64,LONG),(76,LONG),(109,SOFT),(118,SOFT),(147,LONG),(212,LONG),(256,SOFT),(276,SOFT),(328,LONG),*CLOSE],
+         '.R': [(19,SOFT),(64,LONG),(143,LONG),(173,SOFT),(182,SOFT),(214,LONG),(256,SOFT),(276,SOFT),(328,LONG),*CLOSE]}
 # Keep the tail this far unwrapped, from 0 to 1, until the legs cross in front of it.
 LOOSE = .6
 # Swing the tail behind the straight leg in the warriors.
@@ -233,6 +251,35 @@ def legs(model, frame, rotations, place):
         rotations[foot] = aim
 
 
+def facing(point, pad):
+    """Axes of a digit that points one way with its pad facing another."""
+    point = point.normalized()
+    pad = (pad-point*point.dot(pad)).normalized()
+    return Matrix((point,pad,point.cross(pad))).transposed()
+
+
+def digits(model, frame, rotations):
+    """Pose every finger joint relative to the one before it, starting from the palm."""
+    for s,side in [(1,'.L'),(-1,'.R')]:
+        for name in LOOP:
+            pose = track(frame,[(f,gesture[name]) for f,gesture in HANDS[side]])
+            joints = [f'{name} {j}{side}' for j in (1,2,3)]
+            _,a,b = model.rest[joints[0]]
+            axis,pad = (b-a).normalized(),model.pads[joints[0]]
+            hinge = axis.cross(pad)
+            if name=='Thumb':
+                x,y,z,u,v,w,*curls = pose
+                turn = facing(Vector((s*x,y,z)),Vector((s*u,v,w))) @ facing(axis,pad).transposed()
+                turns = [turn.to_quaternion()]
+            else:
+                first,*curls,spread = pose
+                turns = [Quaternion(UP,radians(s*spread)) @ Quaternion(hinge,radians(first))]
+            turns += [Quaternion(hinge,radians(curl)) for curl in curls]
+            parent = rotations['Hand'+side]
+            for joint,turn in zip(joints,turns,strict=True):
+                parent = rotations[joint] = parent @ turn
+
+
 def tail(model, frame, rotations, place, bend):
     # Let the first part hang down from the pelvis, distributing the drop
     # across the links. The tip curls up behind the standing figure.
@@ -271,9 +318,10 @@ def motion(model, frame):
         turn = Quaternion(UP,-s*radians(track(frame,FORWARD)))
         for name,angle,share in zip(('Arm','Forearm','Hand'),track(frame,ARMS[side]),(.6,.85,1)):
             joint = name+side
-            roll = Quaternion((1,0,0),radians(share*track(frame,ROLL)))
+            roll = Quaternion((1,0,0),radians(share*track(frame,ROLL[side])))
             upright = rotations['Chest'] @ turn @ Quaternion((0,1,0),s*radians(angle)) @ roll
             rotations[joint] = upright.slerp(model.motion[joint].to_quaternion(),lap)
+    digits(model,frame,rotations)
     legs(model,frame,rotations,place)
     tail(model,frame,rotations,place,bend)
     return rotations,offset

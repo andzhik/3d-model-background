@@ -365,21 +365,45 @@ smoothed values to the drivers. Both work with Python auto-execution disabled.
 
 In **Armature Data Properties → Skeleton**, **Rest Position** shows the
 T-pose with an extended tail. Switch back to **Pose Position** for animation.
-Turn on **Show Overlays** and enter Pose Mode to inspect the 52 bones.
+Turn on **Show Overlays** and enter Pose Mode to inspect the 72 bones.
 Each arm runs continuously through the elbow and wrist into the palm.
-Each finger bends around its knuckles and the thumb meets the index finger
-in the meditation gesture. Each leg has a continuous
-surface from hip to ankle. Five rings of vertices share the bend at the
-knee as the legs fold into Lotus. Each foot has four long toes and a
-separate big toe. The tail has 13 pairs of bands on 21 bones.
-See [the overhead view](lemur-overhead.png), [the hand](lemur-hand.png)
-and [the eyelids](lemur-blink.png).
+Each leg has a continuous surface from hip to ankle. Five rings of vertices
+share the bend at the knee as the legs fold into Lotus. Each foot has four
+long toes and a separate big toe. The tail has 13 pairs of bands on 21 bones.
+See [the overhead view](lemur-overhead.png) and [the eyelids](lemur-blink.png).
+
+#### Pose the hands
+
+![Both hands relaxed in Mountain, closing at frame 400 and in the loop of Lotus](lemur-hands.png)
+
+The hands hang open in Mountain, reach through the fingertips in the salute
+and warriors and soften in Tree. The thumb and index finger close the loop over
+frames 380–414, touch throughout Lotus and part again over frames 452–490.
+
+Each thumb and finger has three bones, numbered from the palm to the tip, such as
+**Index 1.L**, **Index 2.L** and **Index 3.L**. To pose them by hand:
+
+1. Stop playback and choose one of the holds as described above.
+2. In Pose Mode, select a finger bone and press **R**, **X**, **X** to turn it about
+   its own X axis. A positive angle curls it into the palm on either hand.
+   For a thumb, do this with the outer two bones.
+3. Press **R**, **Z**, **Z** on the first bone of a finger to spread it. Turn
+   **Thumb 1** on any axis to bring the thumb across the palm.
+4. Turn **Hand.L** or **Hand.R** to move the wrist and palm with all five digits.
+5. Press **I** to key the bones. Without a key, they return to the hold when the
+   frame changes.
+
+Rebuilding the scene discards these edits. To keep a gesture, add it to `yoga.py`.
 
 [`lemur.py`](model/valley/lemur.py) builds the model and rig.
 [`yoga.py`](model/valley/yoga.py) sets the pose timing, solves the knees,
 curls the tail and keys the actions. Each table near the top holds
 `(frame, value)` keys: `HIPS` and `SINK` move the pelvis, `STEPS` plants the
-feet, `TURN` and `LEAN` move the spine and `ARMS` the arms. `dips` lowers the
+feet, `TURN` and `LEAN` move the spine and `ARMS` the arms. `ROLL` turns the palms.
+`SOFT`, `LONG` and `LOOP` hold the angles of every finger joint in each gesture and
+`HANDS` says when each hand moves between them. `DIGITS` in `lemur.py` sets the
+length, thickness and direction of the fingers. If you change it, adjust the first index angle
+in `LOOP` until the fingertips touch again. `dips` lowers the
 hips where a foot would be out of reach. To retime a pose, move its keys in
 every table and its frame in `POSES`. Keep each frame in `POSES` one more than a multiple of
 three, where the web export takes its samples.
@@ -409,6 +433,8 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
   sky direction, viewport shadows and the shadow of a 1 m post in Cycles.
 - **Lemur and camera checks** cover rest pose, nine holds, skin weights, limb
   intersections and clearance from nearby plants and stones over 840 frames.
+  They turn all 30 finger joints one at a time, check that the hands are open in Mountain and closed
+  in Lotus, and look for fingers that cross, thin out or leave the palm in every frame.
   They follow the weight through each step: supporting feet hold still, Tree
   balances over its standing foot and the knees and torso move without a jolt. Scout tests blinking, hand positions, the neck pivot and
   gaze during a strafe and reversal. Flight checks cover camera clearance
@@ -427,8 +453,8 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
   containment, bee routes through hive doors, cattle clearance from the
   path, animation loops and views of the kettle, hives and cattle on arrival.
 
-The last command renders the pose lineup and three detail views without
-changing the saved scene.
+The last command renders the pose lineup, both hands and two detail views without
+changing the saved scene. Add `-- --hands` to render only the hands.
 
 ### Model sources
 

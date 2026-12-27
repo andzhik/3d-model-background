@@ -21,12 +21,24 @@ SIDES = [(1,'.L'),(-1,'.R')]
 INK, SLATE, SILVER, MILK = '201e25', '53515a', '9b9090', 'eee1d6'
 FORWARD = Vector((0,-1,0))
 
+# The open hand in the rest pose, measured from the wrist: along the arm, across
+# to the thumb and up out of the palm. Each digit has a base inside the palm, the way
+# it points, the way its pad faces, three bones and the radius at each end of the first two
+# and at the pad. Neighboring fingers fan out so they stay apart as they curl.
+DIGITS = {
+    'Thumb':  ((10,10,2),(.72,.62,.31),(.42,-.72,.55),(15,14,13),(6,5.3,4.7,5.2)),
+    'Index':  ((35.5,14.4,0),(1,.10,0),UP,(20,14,12.5),(4.7,4.9,4.3,4.9)),
+    'Middle': ((38.5,4.6,0),(1,.01,0),UP,(22,16,13),(4.8,4.9,4.4,4.9)),
+    'Ring':   ((37,-5.2,0),(1,-.09,0),UP,(20.5,15,12.5),(4.7,4.8,4.3,4.8)),
+    'Little': ((32,-14.4,0),(1,-.20,0),UP,(17,12,11),(4.4,4.4,3.9,4.4))}
+
 
 class Skin(Mesh):
     def __init__(self):
         super().__init__()
         self.rest = {}
         self.motion = {}
+        self.pads = {}  # Where the palm side of each hand and finger bone faces at rest.
         self.weights = []
         self.blink = {}
         self.gaze = {}
@@ -54,6 +66,13 @@ class Skin(Mesh):
         self.rest[name] = (parent,start,start+delta)
         turn = delta.rotation_difference(b-a).to_matrix().to_4x4()
         self.motion[name] = Matrix.Translation(a) @ turn @ Matrix.Translation(-start)
+        return name
+
+    def segment(self,name,parent,a,b,pad):
+        """A finger bone built straight in the rest pose. It follows its parent into Lotus."""
+        self.rest[name] = (parent,Vector(a),Vector(b))
+        self.motion[name] = self.motion[parent]
+        self.pads[name] = pad
         return name
 
     def vertex(self, p, joint):
@@ -109,6 +128,9 @@ class Skin(Mesh):
             if parent:
                 bone.parent = data.edit_bones[parent]
                 bone.use_connect = (bone.head-bone.parent.tail).length<.00001
+            if name in self.pads:
+                # A positive turn about the local X axis curls the finger into the palm.
+                bone.align_roll(self.pads[name])
         data.edit_bones['Head pose'].use_deform = False
         bpy.ops.object.mode_set(mode='OBJECT')
         self.v = [v*MM4 for v in self.v]
@@ -244,7 +266,7 @@ def arms(m,s,side):
             (upper,.76,22,23,'837a7a',None),(upper,1,21,20,'958b88',fore),
             (fore,.32,22,20,'a69c97',None),(fore,.78,15,14,'bfb4a9',None),
             (fore,1,12,12,'ccbeb4',palm),(palm,.34,15,11,'877d7b',None),
-            (palm,.68,20,12,'544e52',None),(palm,1,18,10,'353139',None)]):
+            (palm,.68,20,11,'544e52',None),(palm,1,18.5,7.5,'353139',None)]):
         _,a,b = m.rest[joint]
         row = []
         for i in range(8):
@@ -256,32 +278,52 @@ def arms(m,s,side):
         else:
             m.cap(row,m.vertex(Vector(shoulder).lerp(Vector(elbow),-.29),upper),SLATE)
         prev = row
-    m.cap(prev,m.vertex((s*204,-92,110),palm),INK)
-    # Thumb and index meet above the open palm, leaving a clear loop.
-    digits = [
-        ('Thumb',[(169,-86,122,8),(178,-85,138,6),(189,-85,150,5)]),
-        ('Index',[(193,-83,113,6),(205,-84,131,5),(202,-85,144,4.5),(192,-85,150,5)]),
-        ('Middle',[(194,-94,111,6),(216,-96,121,5),(224,-94,138,4),(222,-91,148,5)]),
-        ('Ring',[(190,-103,111,5.5),(212,-108,118,5),(221,-108,134,4),(220,-106,143,5)]),
-        ('Little',[(181,-108,113,5),(202,-119,117,4),(213,-121,129,4)])]
-    for name,points in digits:
-        pts = [Vector((s*x,y,z)) for x,y,z,r in points]
-        finger = m.bone(name+side,palm,pts[0],pts[-1])
-        # Bisect the bend at each knuckle so a single skin wraps the curl.
-        prev = None
-        for j,p in enumerate(pts):
-            axis = (pts[min(j+1,len(pts)-1)]-pts[max(0,j-1)]).normalized()
-            u = axis.cross(FORWARD).normalized()
-            v = u.cross(axis)
-            r = points[j][-1]
-            row = [m.vertex(p+r*(cos(a)*u+sin(a)*v),finger)
-                   for a in (tau*i/6 for i in range(6))]
+    m.cap(prev,m.vertex((s*199,-92,110),palm),INK)
+    m.pads[palm] = UP
+    # The digits have their own seed. Skip the draws they once took from the rest
+    # of the coat, so its facets keep their shapes and colors.
+    coat,m.rand = m.rand,Random(609)
+    for name in DIGITS:
+        digit(m,name,s,side,palm)
+    m.rand = coat
+    m.rand.getrandbits(32*312)
+
+
+def digit(m,name,s,side,palm):
+    base,along,pad,lengths,radii = DIGITS[name]
+    def mirror(v):
+        return Vector((s*v[0],v[1],v[2]))
+
+    axis = mirror(along).normalized()
+    pad = mirror(pad)
+    pad = (pad-axis*axis.dot(pad)).normalized()
+    across = axis.cross(pad)
+    p = m.rest[palm][1]+mirror(base)
+    back = m.point(p-axis*radii[0]*.8)
+    m.weights.append({palm:1})
+    # One ring at each joint, shared evenly by the bones on either side so the skin
+    # bends around the knuckle. The base turns like a ball inside the palm.
+    prev,parent = None,palm
+    for j,length in enumerate(lengths):
+        bone = m.segment(f'{name} {j+1}{side}',parent,p,p+axis*length,pad)
+        rings = [(0,radii[j],{parent:.5,bone:.5})]
+        if j==2:
+            rings.append((.7,radii[3],{bone:1}))
+        for t,r,weights in rings:
+            row = []
+            for i in range(6):
+                # A flat side faces the palm, so fingertips meet pad to pad.
+                a = tau*(i+.5)/6
+                row.append(m.point(p+axis*length*t+r*(cos(a)*pad+sin(a)*across)))
+                m.weights.append(weights)
             if prev:
                 m.strip(prev,row,'302d35' if j==1 else INK)
             else:
-                m.cap(row,m.vertex(p-axis*r,finger),'484249')
+                m.cap(row,back,'484249')
             prev = row
-        m.cap(row,m.vertex(p+axis*r*.7,finger),'474149')
+        p,parent = p+axis*length,bone
+    m.cap(prev,m.point(p),'474149')
+    m.weights.append({bone:1})
 
 
 def head(m):
