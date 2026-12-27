@@ -40,7 +40,7 @@ one spot. Others tour the river and both lakes in about 14 minutes. Juniper Cros
 Lakeview Bench, Mirror Island, South Tarn and Ember Cove all overlook them.
 
 At **Lotus Point**, hold Mountain, Upward salute, either side bend or Lotus.
-The lemur breathes and blinks in every pose. Click the landscape and strafe
+The lemur breathes, blinks and flicks its ears in every pose. Click the landscape and strafe
 with **A** or **D** to see its eyes lead a gentle head turn. Tracking starts
 at 20 m and reaches full strength at 8 m. The head turns up to 30° either
 way. Fly past or away and the lemur relaxes back into the stretch.

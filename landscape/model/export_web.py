@@ -8,6 +8,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils import Euler
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -126,6 +127,31 @@ def gaze(skin):
     return dict(**GAZE,head=head,eyes=eyes,frames=[])
 
 
+def ears(skin):
+    """Each ear's vertices, its root and its turn on every frame, in the space of the Head pose bone.
+    Leave the ears at rest in the rig, so they can keep their own time during held poses."""
+    rig = skin.parent
+    track = rig.animation_data.nla_tracks['Ears']
+    curves = track.strips[0].action.layers[0].strips[0].channelbags[0].fcurves
+    track.mute = True
+    head = rig.data.bones['Head pose'].matrix_local.inverted()
+    result = []
+    for side in ('.L','.R'):
+        bone = rig.pose.bones['Ear'+side]
+        group = skin.vertex_groups[bone.name].index
+        rest = head @ bone.bone.matrix_local
+        axes = rest.to_quaternion()
+        channels = [curves.find(bone.path_from_id('rotation_euler'), index=i) for i in range(3)]
+        bone.rotation_euler = 0, 0, 0
+        turns = []
+        for f in range(1, int(track.strips[0].action_frame_end)):
+            q = axes @ Euler([c.evaluate(f) for c in channels]).to_quaternion() @ axes.inverted()
+            turns.append([round(v, 5) + 0. for v in (q.x, q.y, q.z, q.w)])
+        result.append(dict(root=[round(v, 6) for v in rest.translation], turns=turns,
+                           vertices=[v.index for v in skin.data.vertices if any(g.group==group for g in v.groups)]))
+    return result
+
+
 def packed_motion(mesh, samples, scale):
     """Store each moving vertex once per frame, shared by its flat-shaded faces."""
     assert np.abs(samples).max()*scale < 32767
@@ -153,7 +179,7 @@ def cascade(obj):
 
 
 def yoga(skin):
-    """Sample Blender's volume-preserving skin once per rig key. Keep the
+    """Sample Blender's volume-preserving skin once per rig key. Keep the ears and the
     two shape-key offsets separate so they still play during held poses."""
     scene = bpy.context.scene
     flow = skin.parent.animation_data.action
@@ -169,7 +195,8 @@ def yoga(skin):
     inhale, blink = keys.key_blocks['Inhale'], keys.key_blocks['Blink']
     # Sample without a nearby viewer. Only the live web camera drives gaze.
     scene.camera = scene.objects['Atlas | orthographic']
-    tracking = gaze(skin)
+    tracking, listening = gaze(skin), ears(skin)
+    assert all(len(ear['turns']) == period for ear in listening)
     deps = bpy.context.evaluated_depsgraph_get()
     count = len(skin.data.vertices)
     samples = []
@@ -195,7 +222,7 @@ def yoga(skin):
     bounds = np.vstack([samples[::3], samples[::3]+samples[1::3]]).reshape(-1, 3)
     bounds += np.array(skin.matrix_world.translation)
     info = dict(poses=poses, fps=scene.render.fps, period=period, step=step, scale=scale,
-                vertices=count, inhale=weights[0], blink=weights[1], gaze=tracking)
+                vertices=count, inhale=weights[0], blink=weights[1], gaze=tracking, ears=listening)
     return info, output, bounds
 
 

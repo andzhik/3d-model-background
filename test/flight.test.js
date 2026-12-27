@@ -618,12 +618,13 @@ function observeLemur() {
   const camera = new PerspectiveCamera()
   const { position } = lemur.mesh.geometry.attributes
   lemur.animate(0)
-  // Follow the ear tips and a catchlight on the rendered mesh. Measuring
-  // along the ears isolates eye travel from the turn of the whole head.
+  // Follow both cheeks and a catchlight on the rendered mesh. Measuring
+  // across the face isolates eye travel from the turn of the whole head.
+  // The ears turn by themselves.
   const point = i => new Vector3().fromBufferAttribute(position, i)
   const vertices = Array.from({ length: position.count }, (_, i) => i)
-  const { indices, gaze } = source.yoga
-  const head = new Set(gaze.head)
+  const { indices, gaze, ears } = source.yoga
+  const head = new Set(gaze.head).difference(new Set(ears.flatMap(ear => ear.vertices)))
   const eyes = new Set(gaze.eyes.map(([i]) => i))
   const face = vertices.filter(i => head.has(indices[i]))
   const left = face.reduce((a, b) => position.getX(a) < position.getX(b) ? a : b)
@@ -713,6 +714,72 @@ test('a slow strafe keeps the eyes and head tracking through every frame of the 
     if (blink[i % period] === 1) assert.ok(Math.abs(eye) < .00001, 'eyes close completely')
     if (i === poses.Lotus) assert.ok(turn.z > .025, 'looks up from Lotus')
     previous = turn
+  }
+})
+
+test('each ear flicks and turns by itself in the flow and every hold, rooted in the fur', () => {
+  const source = meshes.find(m => m.yoga)
+  const { period, fps, poses, indices, gaze, ears } = source.yoga
+  // Compare with the same lemur holding its ears still.
+  const [moving, still] = [ears, []].map(ears => {
+    const { lemur, update } = populate(new Scene(), [{ ...source, geometry: source.geometry.clone(), yoga: { ...source.yoga, ears } }])
+    const camera = new PerspectiveCamera()
+    const { position } = lemur.mesh.geometry.attributes
+    return { position, at: i => new Vector3().fromBufferAttribute(position, i), show(seconds, pose, x) {
+      camera.position.copy(lemur.mesh.position).add(new Vector3(x, -5, 3.8))
+      update(camera, 1)
+      lemur.animate(seconds, pose)
+    } }
+  })
+  const owner = new Map(ears.flatMap(({ vertices }, side) => vertices.map(v => [v, side])))
+  const head = new Set(gaze.head)
+  const corners = Array.from(indices.keys())
+  const others = corners.filter(i => !owner.has(indices[i]))
+  const parts = ears.map(({ vertices }) => vertices.map(v => indices.indexOf(v)))
+  const skull = others.filter(i => i % 3 === 0 && head.has(indices[i]))
+  assert.deepEqual(parts.map(part => part.length), [20, 20])
+  const travel = () => parts.map(part => Math.max(...part.map(i => moving.at(i).distanceTo(still.at(i)))))
+  const ray = new Ray(), hit = new Vector3()
+  function buried(lemur) {
+    const faces = skull.map(i => [lemur.at(i), lemur.at(i + 1), lemur.at(i + 2)])
+    ray.direction.set(.123, .456, .8815).normalize()
+    return parts.flat().map(i => {
+      ray.origin.copy(lemur.at(i))
+      return faces.filter(([a, b, c]) => ray.intersectTriangle(a, b, c, false, hit)).length % 2 === 1
+    })
+  }
+
+  const flow = []
+  for (let f = 0; f <= period; f++) {
+    const x = 4 * Math.sin(2 * Math.PI * f / period)
+    for (const lemur of [moving, still]) lemur.show((period + f) / fps, '', x)
+    // Gaze, blinks and breath carry on underneath.
+    assert.ok(others.every(i => [0, 1, 2].every(k => moving.position.array[3 * i + k] === still.position.array[3 * i + k])), `frame ${f + 1}`)
+    const now = travel()
+    if (f) now.forEach((d, side) => assert.ok(Math.abs(d - flow[f - 1][side]) < .08, `ear ${side} jumps at frame ${f + 1}`))
+    if (Math.max(...now) > .02 && f % 3 === 0) {
+      const inside = buried(still)
+      assert.equal(inside.filter(Boolean).length, 10)
+      assert.deepEqual(buried(moving), inside, `ear through head at frame ${f + 1}`)
+    }
+    flow.push(now)
+  }
+  assert.ok(Math.max(...flow[0], ...flow[period]) < 1e-6, 'rests across the loop')
+  const only = side => flow.filter(now => now[side] > .01 && now[1 - side] < 1e-6).length
+  assert.ok(only(0) > 100 && only(1) > 100)
+  for (const side of [0, 1]) {
+    const reach = Math.max(...flow.map(now => now[side]))
+    assert.ok(reach > .07 && reach < .15, `ear ${side} moves ${reach} m`)
+  }
+  assert.ok(flow.filter(now => Math.max(...now) < 1e-6).length > .3 * period)
+
+  // A change of pose never interrupts an ear, wherever the viewer is.
+  const busy = flow.flatMap((now, f) => f % 5 === 0 && Math.max(...now) > .01 ? [f] : [])
+  for (const [k, pose] of Object.keys(poses).entries()) {
+    for (const f of busy) {
+      for (const lemur of [moving, still]) lemur.show((3 * period + f) / fps, pose, k % 2 ? 4 : -4)
+      travel().forEach((d, side) => assert.ok(Math.abs(d - flow[f][side]) < .001, `ear ${side} in ${pose} at frame ${f + 1}`))
+    }
   }
 })
 

@@ -18,7 +18,7 @@ from valley.geometry import alone
 from valley.lemur import DIGITS
 from valley.library import TREES
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
-from valley.yoga import PERIOD, POSES, BLINKS
+from valley.yoga import EARS, PERIOD, POSES, BLINKS
 
 
 def check_sunlight(scene):
@@ -255,12 +255,14 @@ def check_lemur(scene):
     # Flight loops with the flow and arrives in Lotus.
     assert (scene.frame_end-scene.frame_start)%PERIOD==0
     assert (scene.timeline_markers['Lotus Point'].frame-1)%PERIOD+1==POSES['Lotus']
+    # The ears keep moving in a hold. See check_ears.
+    held = [b for b in rig.pose.bones if not b.name.startswith('Ear')]
     for label,frame in POSES.items():
         scene.frame_set(frame)
-        expected = [b.tail.copy() for b in rig.pose.bones]
+        expected = [b.tail.copy() for b in held]
         rig.animation_data.action = bpy.data.actions['Yoga | '+label]
         scene.frame_set(frame+51)
-        assert all((v-b.tail).length<.0001 for v,b in zip(expected,rig.pose.bones)), label
+        assert all((v-b.tail).length<.0001 for v,b in zip(expected,held)), label
         rig.animation_data.action = flow
     scene.frame_set(scene.timeline_markers['Lotus Point'].frame)
     def faces_for(groups):
@@ -485,6 +487,111 @@ def check_gaze(scene,skin):
     scene.frame_set(1)
     print('Gaze fades in at 20 m. Eyes lead a turn limited to 30 degrees and 55 degrees/s through the flow. '
           f'Hands stay put in all {len(POSES)} poses and the eyelids close.')
+
+
+def ear_turns(rig):
+    """How far each ear has turned from rest, seen from the head."""
+    turns = {}
+    for side in ('.L','.R'):
+        bone = rig.pose.bones['Ear'+side]
+        rest = bone.parent.bone.matrix_local.inverted() @ bone.bone.matrix_local
+        seen = bone.parent.matrix.inverted() @ bone.matrix
+        assert bone.parent.name=='Head' and (seen.translation-rest.translation).length<1e-5, side
+        turns[side] = rest.to_quaternion().rotation_difference(seen.to_quaternion())
+    return turns
+
+
+def inside(tree,p):
+    """Count the closed surfaces between a point and the sky."""
+    way,crossings = Vector((.123,.456,.8815)).normalized(),0
+    while (hit := tree.ray_cast(p,way))[0]:
+        p,crossings = hit[0]+way*1e-5,crossings+1
+    return crossings%2==1
+
+
+def check_ears(scene):
+    """The ears flick and turn by themselves in the flow and every hold, rooted in the fur and clear of the arms."""
+    rig, = (o for o in scene.objects if o.type=='ARMATURE')
+    skin, = rig.children
+    flow,flight = rig.animation_data.action,scene.camera
+    scout = scene.objects['Scout | free flight']
+    start = scout.location.copy()
+    names = {g.index:g.name for g in skin.vertex_groups}
+    joints = [[names[g.group] for g in v.groups] for v in skin.data.vertices]
+    def part(*prefixes):
+        own = {i for i,w in enumerate(joints) if all(n.startswith(prefixes) for n in w)}
+        return sorted(own),[tuple(p.vertices) for p in skin.data.polygons if own.issuperset(p.vertices)]
+    def watch(side):
+        """Stand in front of the lemur, or far overhead where the head stays neutral."""
+        scout.location = (0,0,400) if side is None else rig.matrix_world @ rig.pose.bones['Head pose'].matrix @ Vector((side,.156,4))
+    ears = {side:part('Ear'+side) for side in ('.L','.R')}
+    _,skull = part('Head')
+    _,arms = part('Arm','Forearm','Hand',*DIGITS)
+    def surfaces(faces,*where):
+        """Return the posed vertices and the tree for these faces after checking the ears against the arms."""
+        verts = [v.co.copy() for v in skin.evaluated_get(deps).data.vertices]
+        arm = BVHTree.FromPolygons(verts,arms,all_triangles=True)
+        for side,(_,own) in ears.items():
+            assert not arm.overlap(BVHTree.FromPolygons(verts,own,all_triangles=True)), ('Ear through arm',side,*where)
+        return verts,BVHTree.FromPolygons(verts,faces,all_triangles=True)
+
+    scene.camera = scout
+    with alone(rig,scout):
+        deps = bpy.context.evaluated_depsgraph_get()
+        turns,rooted,depth = [],None,1
+        for view in (None,-5,5):
+            for f in range(1,PERIOD+2):
+                if view and all(turns[f-1][s].angle<radians(.1) for s in ears):
+                    continue
+                watch(view)
+                scene.frame_set(f)
+                now = ear_turns(rig)
+                if view:
+                    assert all(now[s].rotation_difference(turns[f-1][s]).angle<1e-3 for s in ears), ('Ears follow the gaze',f)
+                    surfaces(skull,'flow',view,f)
+                    continue
+                turns.append(now)
+                verts,head = surfaces(skull,'flow',view,f)
+                buried = {i:inside(head,verts[i]) for own,_ in ears.values() for i in own}
+                rooted = rooted or buried
+                assert sum(rooted.values())==10 and buried==rooted, ('Ear through head',f)
+                depth = min(depth,*(head.find_nearest(verts[i])[3] for i in buried))
+        assert depth>.004, ('The root of an ear almost shows',depth)
+
+        # Every movement can fall in any hold, wherever the viewer is. Look at the second cycle.
+        peaks = sorted({f for keys in EARS.values() for f,pose in keys if any(pose)})
+        for label in POSES:
+            rig.animation_data.action = bpy.data.actions['Yoga | '+label]
+            for view in (None,-5,-2,2,5):
+                scene.frame_set(PERIOD)
+                watch(view)
+                for f in peaks:
+                    scene.frame_set(PERIOD+f)
+                    now = ear_turns(rig)
+                    assert all(now[s].rotation_difference(turns[f-1][s]).angle<1e-3 for s in ears), ('Ears stop in a hold',label,f)
+                    surfaces(skull,label,view,f)
+    rig.animation_data.action = flow
+    scene.camera,scout.location = flight,start
+    scene.frame_set(1)
+
+    angles = {side:np.degrees([t[side].angle for t in turns]) for side in ears}
+    moving = {side:a>.1 for side,a in angles.items()}
+    starts = {}
+    for side,a in angles.items():
+        assert max(a[0],a[-1])<.01, ('The loop snaps',side)
+        speed = max(degrees(p[side].rotation_difference(q[side]).angle) for p,q in zip(turns,turns[1:]))
+        assert speed<14 and 15<a.max()<28, ('Ears move too far or fast',side,speed,a.max())
+        edges = np.flatnonzero(np.diff(moving[side].astype(int)))
+        spans = edges[1::2]-edges[::2]
+        assert len(spans)>5 and spans.min()<12 and spans.max()>40, ('Mix flicks and turns',side,spans)
+        starts[side] = edges[::2]
+        assert np.ptp(np.diff(starts[side]))>60, ('The ears keep a beat',side,starts[side])
+    left,right = moving.values()
+    assert min((left&~right).sum(),(right&~left).sum())>100 and not set(starts['.L']).intersection(starts['.R'])
+    assert (~left&~right).mean()>.3, 'The ears never rest'
+    print(f'Left ear moves {len(starts[".L"])} times and right ear {len(starts[".R"])} times in {PERIOD} frames, each by itself '
+          f'and in all {len(POSES)} holds. Up to {max(a.max() for a in angles.values()):.0f} degrees, '
+          f'with {depth*1000:.0f} mm to spare at the root. They clear the arms wherever the viewer stands.')
 
 
 def check_framing(scene,skin,eyes,channels):
@@ -1189,6 +1296,7 @@ def check(scene):
     with alone(rig,lotus,scene.camera):
         skin,reach = check_lemur(scene)
         check_gaze(scene,skin)
+        check_ears(scene)
     objects = [o for o in scene.objects if o.type=='MESH' and o.data.polygons]
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)

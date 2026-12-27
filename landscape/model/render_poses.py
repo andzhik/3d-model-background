@@ -81,6 +81,26 @@ def review(scene):
         image.pixels.foreach_get(pixels.ravel())
         return pixels
 
+    # Front and three-quarter views in Lotus with both ears at rest, the left one flicked,
+    # the left one pricked and the right one turned back.
+    def ears():
+        flow = rig.animation_data.action
+        rig.animation_data.action = bpy.data.actions['Yoga | Lotus']
+        views = [(0,-9,1.2),(6.4,-6.4,1.6)]
+        rows = [[] for _ in views]
+        for frame in (1,27,120,70):
+            figure = snapshot(frame)
+            center = rig.pose.bones['Head'].tail+Vector((0,0,-.18))
+            for row,eye in zip(rows,views):
+                row.append(capture('ears',(560,480),1.02,center+Vector(eye),center))
+            figure.hide_render = True
+        rig.animation_data.action = flow
+        stack('ears',[np.concatenate(row,1) for row in rows])
+
+    if '--ears' in sys.argv:
+        ears()
+        return
+
     # Both hands, open in Mountain, closing on the way down and in the loop of Lotus.
     rows = []
     for frame in (POSES['Mountain'],400,POSES['Lotus']):
@@ -95,6 +115,7 @@ def review(scene):
     stack('hands',rows)
     if '--hands' in sys.argv:
         return
+    ears()
 
     # Two rows of the same scale, stacked into one lineup. Center each figure on its place.
     rows = [[('Mountain',-5.78,0),('Upward salute',-3.08,8),('Bend left',-.43,0),

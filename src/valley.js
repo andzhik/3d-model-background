@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { initialSun, shadowRange } from './daylight.js'
-import { createGaze } from './gaze.js'
+import { createEars, createGaze } from './gaze.js'
 import { createFish, range as smallest } from './fish.js'
 
 // Mesh families from landscape/model/valley/library.py. Trees stay in view
@@ -124,12 +124,13 @@ function looping(source, material) {
   return { mesh, animate }
 }
 
-// Sample the Blender rig between keys, then layer breathing, blinking and
-// gaze over that pose. Reuse the same flat-shaded buffers on every draw.
+// Sample the Blender rig between keys, then layer breathing, blinking, the
+// ears and gaze over that pose. Reuse the same flat-shaded buffers on every draw.
 function character(source, material) {
   const { mesh, points, apply } = movingMesh(source, source.yoga, material)
   const { period, step, fps, poses, scale, samples } = source.yoga
   const width = points.length
+  const listen = createEars(source.yoga.ears, source.yoga.gaze)
   const track = createGaze(source.yoga.gaze)
   const local = mesh.matrix.clone().invert()
   const localEye = new THREE.Vector3()
@@ -169,6 +170,7 @@ function character(source, material) {
       const to = samples[b] + inhale * samples[b + width] + blink * samples[b + 2 * width]
       points[i] = THREE.MathUtils.lerp(from, to, mix) / scale
     }
+    listen(points, time, frame)
     track(points, viewer, seconds, frame, blink)
     apply()
     return true

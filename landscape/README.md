@@ -348,7 +348,7 @@ To hold a pose, select **Lemur | Lotus** in the **11 | Ring-tailed lemur**
 collection. Open the **Dope Sheet**, switch its mode to **Action Editor**
 and choose the corresponding **Yoga** action. Select **Yoga | Flow** to
 resume the sequence. The **Inhale** and **Blink** shape keys play on the
-coat independently of the selected action.
+coat and [the ears](#move-the-ears) move independently of the selected action.
 
 The lemur follows the active scene camera during the flow and the holds.
 Choose **Scout | free flight** and move it across the front of the lemur
@@ -371,6 +371,21 @@ Each leg has a continuous surface from hip to ankle. Five rings of vertices
 share the bend at the knee as the legs fold into Lotus. Each foot has four
 long toes and a separate big toe. The tail has 13 pairs of bands on 21 bones.
 See [the overhead view](lemur-overhead.png) and [the eyelids](lemur-blink.png).
+
+#### Move the ears
+
+![Front and three-quarter views of both ears at rest, the left one flicked, the left one pricked and the right one turned back](lemur-ears.png)
+
+Each ear flicks or turns towards a sound about nine times in the 35-second loop, by
+itself. The keys are in the **Lemur | ears** action on the **Ears** track of the
+**Nonlinear Animation** editor. The track plays beneath the flow and every hold, so
+leave the ears out of the **Yoga** actions, which would override it. The **Head** bone
+carries both ears as it follows the camera.
+
+`EARS` in [`yoga.py`](model/valley/yoga.py) lists the movements of each ear.
+`FLICK`, `PERK` and `BACK` set how far they go. The roots are only just
+buried in the fur and the raised arms pass close by in Tree and Warrior I, so
+check any change with `npm run verify -- ears --quick`.
 
 #### Pose the hands
 
@@ -437,7 +452,9 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
   in Lotus, and look for fingers that cross, thin out or leave the palm in every frame.
   They follow the weight through each step: supporting feet hold still, Tree
   balances over its standing foot and the knees and torso move without a jolt. Scout tests blinking, hand positions, the neck pivot and
-  gaze during a strafe and reversal. Flight checks cover camera clearance
+  gaze during a strafe and reversal. The `ears` check covers the loop, how far and fast each
+  ear moves by itself, and its clearance from the skull and arms in the flow and
+  every hold, with the viewer in front and to either side. Flight checks cover camera clearance
   along the route and framing through the five seconds at Lotus Point.
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
   At South Tarn the checks cover folds, flow, splash, contact with the
@@ -453,8 +470,8 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
   containment, bee routes through hive doors, cattle clearance from the
   path, animation loops and views of the kettle, hives and cattle on arrival.
 
-The last command renders the pose lineup, both hands and two detail views without
-changing the saved scene. Add `-- --hands` to render only the hands.
+The last command renders the pose lineup, both hands, the ears and two detail views without
+changing the saved scene. Add `-- --hands` or `-- --ears` to render only those.
 
 ### Model sources
 
@@ -492,7 +509,8 @@ the same Blender executable as above.
 These write [valley.bin.gz](../public/valley.bin.gz) and the cloud-free
 [Atlas](flyover-map.png) shared by the map and minimap. Both leave the
 Blender file untouched. The exporter samples the yoga flow every three frames and
-packs the breathing and blinking offsets separately. It also exports the head
+packs the breathing and blinking offsets separately. The samples leave the ears at
+rest. Their turns are exported for every frame, so they keep moving when the browser holds a pose. It also exports the head
 pivot and orientation at each sample and the eye offsets. Three.js applies
 these to the live camera position, easing the eyes toward it faster than the
 head. It groups linked meshes and copies per-face colors and transforms.

@@ -46,12 +46,12 @@ The [Blender checks](README.md#rebuild-and-check-the-scene) exercise all
 840 frames of the flow. They check the elbows, wrists and knees for folds,
 keep each supporting foot still on the ground and check the limbs against
 each other, the body and the tail. The fingers stay whole and separate as the hands
-[open and close](lemur-hands.png). The checks also test blink closure, gaze tracking and the
+[open and close](lemur-hands.png). The checks also test blink closure, gaze tracking, [the ears](README.md#move-the-ears) and the
 five seconds of framing at Lotus Point.
 
 With the [web export](README.md#export-for-threejs) rebuilt, run `npm test`
 from the project root. The tests follow both soles, check for collapsed
-body triangles, follow every finger from the open hand into the loop and track the eyes and nose as the viewer moves through a
+body triangles, follow every finger from the open hand into the loop, watch each ear move by itself in the flow and holds and track the eyes and nose as the viewer moves through a
 full cycle. In the browser, open the map with **M**, choose **Lotus Point**
 and use the **Lemur** menu to switch between the nine holds and the flow.
 

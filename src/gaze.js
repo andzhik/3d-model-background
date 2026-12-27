@@ -2,10 +2,44 @@ import { Euler, MathUtils, Quaternion, Vector2, Vector3 } from 'three'
 
 // The sampled Head pose bone supplies a moving neck pivot and axes for each
 // stretch. In that frame +X is right, +Y up and +Z forward.
+function headPose(frames) {
+  const pivot = new Vector3(), nextPivot = new Vector3()
+  const base = new Quaternion(), inverse = new Quaternion()
+  function sample(frame) {
+    const i = Math.floor(frame), mix = frame - i
+    const a = frames[i], b = frames[(i + 1) % frames.length]
+    pivot.fromArray(a).lerp(nextPivot.fromArray(b), mix)
+    base.fromArray(a, 3).slerp(inverse.fromArray(b, 3), mix).normalize()
+    inverse.copy(base).invert()
+  }
+  return { pivot, base, inverse, sample }
+}
+
+// Turn each ear about its root in the fur, on the clock rather than with the
+// pose. Call this before the gaze, which then carries both ears with the head.
+export function createEars(ears, { frames }) {
+  const { pivot, base, inverse, sample } = headPose(frames)
+  const root = new Vector3(), point = new Vector3()
+  const turn = new Quaternion(), next = new Quaternion()
+  return function listen(points, time, frame) {
+    sample(frame)
+    const i = Math.floor(time)
+    for (const ear of ears) {
+      turn.fromArray(ear.turns[i]).slerp(next.fromArray(ear.turns[(i + 1) % ear.turns.length]), time - i)
+      if (turn.w === 1) continue
+      turn.premultiply(base).multiply(inverse)
+      root.fromArray(ear.root).applyQuaternion(base).add(pivot)
+      for (const index of ear.vertices) {
+        point.fromArray(points, index * 3).sub(root).applyQuaternion(turn).add(root).toArray(points, index * 3)
+      }
+    }
+  }
+}
+
 export function createGaze(gaze) {
-  const { frames, near, far, eyeHeight, share } = gaze
-  const pivot = new Vector3(), point = new Vector3()
-  const base = new Quaternion(), inverse = new Quaternion(), rotation = new Quaternion()
+  const { near, far, eyeHeight, share } = gaze
+  const { pivot, base, inverse, sample } = headPose(gaze.frames)
+  const point = new Vector3(), rotation = new Quaternion()
   const angles = new Euler(0, 0, 0, 'YXZ')
   const head = new Vector2(), eyes = new Vector2(), target = new Vector2()
   let last
@@ -22,11 +56,7 @@ export function createGaze(gaze) {
     const nearby = viewer.lengthSq() < (far + 4) ** 2
     if (!nearby && head.lengthSq() + eyes.lengthSq() < 1e-10) return
 
-    const i = Math.floor(frame), mix = frame - i
-    const a = frames[i], b = frames[(i + 1) % frames.length]
-    pivot.fromArray(a).lerp(point.fromArray(b), mix)
-    base.fromArray(a, 3).slerp(inverse.fromArray(b, 3), mix).normalize()
-    inverse.copy(base).invert()
+    sample(frame)
     point.copy(viewer).sub(pivot).applyQuaternion(inverse)
     point.y -= eyeHeight
     const { x, y, z } = point

@@ -38,7 +38,7 @@ class Skin(Mesh):
         super().__init__()
         self.rest = {}
         self.motion = {}
-        self.pads = {}  # Where the palm side of each hand and finger bone faces at rest.
+        self.pads = {}  # Where the palm side of each hand and finger and the front of each ear face at rest.
         self.weights = []
         self.blink = {}
         self.gaze = {}
@@ -129,7 +129,7 @@ class Skin(Mesh):
                 bone.parent = data.edit_bones[parent]
                 bone.use_connect = (bone.head-bone.parent.tail).length<.00001
             if name in self.pads:
-                # A positive turn about the local X axis curls the finger into the palm.
+                # A positive turn about the local X axis curls a finger into the palm or tilts an ear forward.
                 bone.align_roll(self.pads[name])
         data.edit_bones['Head pose'].use_deform = False
         bpy.ops.object.mode_set(mode='OBJECT')
@@ -382,6 +382,7 @@ def head(m):
             m.blink[i] = Vector((0,inset,crease-z+.025*(z-375)))
         # A swept-back, cupped ear with a broad pale cuff and a dark recess.
         ear = m.bone('Ear'+side,'Head',(s*47,2,381),(s*84,19,437))
+        m.pads[ear] = FORWARD
         outer = [(43,3,409),(58,9,426),(83,19,437),(90,23,426),(91,26,402),
                  (84,24,385),(66,11,375),(48,0,370),(42,0,390)]
         inner = [(55,-17,406),(64,-13,415),(78,0,425),(81,6,417),(82,9,402),

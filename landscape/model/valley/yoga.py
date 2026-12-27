@@ -1,4 +1,4 @@
-"""Bake a yoga flow and individual holds as ordinary Blender actions.
+"""Bake a yoga flow, individual holds and an ear loop as ordinary Blender actions.
 
 The flow is choreographed on tracks of (frame, value) keys. Each track eases
 between its keys and rests on them. The hips move over the standing foot before
@@ -89,6 +89,28 @@ TRAIL = (556,618,712,770)
 # Rest both hands on the knees in Lotus.
 LAP = (352,404,456,488)
 
+# Tilt of an ear towards the face, turn of its opening away from the head and lift towards the
+# crown, in degrees. Farther than this, the front rim comes out of the fur at the root or the
+# tip meets a raised arm when the head turns to the viewer.
+STILL, FLICK, PERK, BACK = (0,0,0), (-19,-15,4), (10,7,3), (-10,-13,0)
+
+
+def flick(frame, strength=1):
+    """Snap an ear back and let it settle."""
+    return [(frame-3,STILL),(frame,tuple(strength*v for v in FLICK)),(frame+7,STILL)]
+
+
+def listen(pose, start, end):
+    """Turn an ear towards a sound for a while."""
+    return [(start,STILL),(start+11,pose),(end,pose),(end+17,STILL)]
+
+
+# The ears keep their own time in every pose, each by itself.
+EARS = {'.L': [(1,STILL),*flick(27),*listen(PERK,96,139),*flick(236),*flick(246,.7),*listen(BACK,322,351),
+               *flick(449),*listen(PERK,503,538),*listen(BACK,671,718),*flick(803,.85),(PERIOD+1,STILL)],
+        '.R': [(1,STILL),*listen(BACK,53,81),*flick(166,.8),*listen(PERK,206,251),*flick(299),
+               *listen(BACK,466,496),*flick(586),*flick(596,.75),*listen(PERK,634,694),*flick(758),(PERIOD+1,STILL)]}
+
 
 def track(frame, keys):
     """Ease between keys, coming to rest on each one."""
@@ -147,6 +169,25 @@ def idle(skin, model, unit):
     action = skin.data.shape_keys.animation_data.action
     action.name = 'Lotus | breathing and blinking'
     cycle(action)
+
+
+def ears(rig):
+    """Loop the ears on a track of their own. It plays beneath the flow or any hold."""
+    rig.animation_data.action = None
+    for s,side in [(1,'.L'),(-1,'.R')]:
+        bone = rig.pose.bones['Ear'+side]
+        bone.rotation_mode = 'XYZ'
+        for frame,(tilt,turn,lift) in EARS[side]:
+            bone.rotation_euler = radians(tilt),radians(s*turn),radians(s*lift)
+            bone.keyframe_insert('rotation_euler',frame=frame)
+    action = rig.animation_data.action
+    action.name = 'Lemur | ears'
+    rig.animation_data.action = None
+    track = rig.animation_data.nla_tracks.new()
+    track.name = 'Ears'
+    strip = track.strips.new('Ears',1,action)
+    strip.action_frame_start,strip.action_frame_end = 1,PERIOD+1
+    strip.repeat = 2  # The flow plays twice during the flight.
 
 
 def turned(yaw, lean, side=0):
@@ -330,6 +371,7 @@ def motion(model, frame):
 def animate(scene, rig, skin, model, unit):
     idle(skin,model,unit)
     rig.animation_data_create()
+    ears(rig)
     # Convert absolute orientations to parent-relative bone channels.
     rest = {b.name:b.matrix_local.to_quaternion() for b in rig.data.bones}
     for label,frames in [('Flow',range(1,PERIOD+2))]+[(k,[v]) for k,v in POSES.items()]:
