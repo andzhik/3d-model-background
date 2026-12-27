@@ -17,7 +17,7 @@ from valley.daylight import SUN
 from valley.geometry import alone
 from valley.lemur import DIGITS
 from valley.library import TREES
-from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
+from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, WEST, samples
 from valley.yoga import EARS, PERIOD, POSES, BLINKS
 
 
@@ -1244,19 +1244,39 @@ def check_mine(scene,terrain,objects):
             assert cast((x,0,1.2),side)[0], (x,side)
     lamp = sum((v.co for v in glass.data.vertices),Vector())/len(glass.data.vertices)
     assert 0<lamp.x<1.5 and abs(lamp.y)<1 and 1.5<lamp.z<2.4, lamp
-    # Seen past the lintel from the edge of the flying area, 190 x 205 m.
-    seen = 0
-    for y in range(-125,-79,5):
-        eye = Vector((-190*(1-(y/205)**2)**.5,y,0))
-        eye.z = terrain.ray_cast((eye.x,y,350),(0,0,-1))[1].z+5
-        seen += cast(place.inverted()@eye,lamp)[1]==glass
-    assert seen>=4, seen
+    # Seen past the lintel by a visitor flying in 3 m above the lane.
+    def ground(p):
+        return terrain.ray_cast((p[0],p[1],350),(0,0,-1))[1].z
+    lane = list(samples(WEST,1))[:56]
+    approach = lane[8:52:4]
+    seen = sum(cast(place.inverted()@Vector((*p,ground(p)+3)),lamp)[1]==glass for p in approach)
+    assert seen>=len(approach)-2, seen
+    # The lane, and all the ground from there to the river, stands above the water.
+    line = river.Course()
+    pool = river.COURSE[river.CASCADE[1]][2]  # The gully holds the falls above this level.
+    def freeboard(p):
+        edge,i = line.margin(p)
+        return edge[0],ground(p)-min(line.level[i[0]],pool)
+    dry = min(freeboard(p)[1] for p in lane[3:])
+    assert dry>1.2, dry
+    low = 9
+    for p in lane[3:]:
+        bank = Vector(line.plan[line.margin(p)[1][0]])
+        for j in range(1,30):
+            edge,height = freeboard(p.lerp(bank,j/30))
+            if edge>1.2:
+                low = min(low,height)
+    assert low>.3, low
+    # An even walk from the foot of the threshold steps.
+    grade = max(abs(ground(b)-ground(a))/(b-a).length for a,b in zip(lane[8:],lane[11:]))
+    assert grade<.25, grade
     # The lamp outside hangs above the opening, under the eaves, and lights the lane.
     x,y,z,*_ = frame.data['Lamps']
     assert len(frame.data['Lamps'])==8 and 1.95<x<2.4 and abs(y)<.1 and 2.5<z<3, (x,y,z)
     assert min(v.co.z for v in frame.data.vertices if 2.1<v.co.x<2.45 and abs(v.co.y)<.25 and v.co.z>1)>2.46
     assert cast((6,0,1.5),(x,y,z))[1]==frame
-    print(f'Mine is open past the second timber set. Lantern seen from {seen} of 10 boundary points.')
+    print(f'Mine is open past the second timber set. Lantern seen from {seen} of {len(approach)} points on the lane, '
+          f'which runs at least {dry:.1f} m above the river. Ground between them {low:.1f} m or more above it.')
 
 
 def landing_clearance(scene,terrain,deps):

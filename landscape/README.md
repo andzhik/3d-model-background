@@ -25,7 +25,8 @@ Press **Space** to play or pause the local animation.
 | River and both lakes | Collection **20**, [trout, char and dace](#fish) |
 
 The mine is off the west lane beyond Woodcutter's Bend. In collection **13**,
-select **Mine | timber portal & stone cheeks**. It has no separate map pin.
+select **Mine | timber portal & stone cheeks**. It has no separate map pin, but
+the browser camera can follow the lane to its porch.
 
 ## Play the camera tour
 
@@ -68,8 +69,9 @@ on level ground. At Lotus Point,
 watch the shadows from the lemur's feet stretch toward the camera as it stands.
 
 The browser camera travels within an ellipse 380 m east to west and
-410 m north to south, centered on the bridge. The landscape extends
-beyond this boundary.
+410 m north to south, centered on the bridge. `edge` in
+[`flight.js`](../src/flight.js) widens it toward the mine by up to 16%.
+The landscape extends beyond this boundary.
 See the [overhead map](flyover-map.png) for the full valley.
 
 At **frame 1681**, look along North Pass. The snowline and rose light
@@ -178,7 +180,9 @@ water level and half width. It digs the bed and banks after everything has been
 planted. Growth within the banks is removed and the rest settles onto the new
 ground, so changing the course moves nothing elsewhere. `LEDGES` sets the relative
 heights of the falls in the gully, `TIER` and `SHELF` the first tier of the upper
-fall and the ledge below it. `lane`, `folds`, `brink` and `notch` shape each curtain,
+fall and the ledge below it. `TERRACE` sets the height of the west lane where it
+runs beside the river to the mine. The ground slopes from there down to the water on one
+side and into the valley on the other, and `FLANK` sets how steeply. `lane`, `folds`, `brink` and `notch` shape each curtain,
 `plunge` the foam where it lands, and `boulders` the crags beside it. The river uses
 21 shape keys, two frames apart.
 

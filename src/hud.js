@@ -1,4 +1,4 @@
-import { bounds, landmarks, locationName } from './flight.js'
+import { bounds, edge, landmarks, locationName } from './flight.js'
 
 const find = selector => document.querySelector(selector)
 const bearings = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
@@ -45,6 +45,12 @@ export function createHud(visit) {
   const pins = find('#pins')
   const player = find('#map .pointer')
   const perimeter = find('#perimeter')
+  // Drawn around a unit circle. The layout stretches it over the valley.
+  const outline = Array.from({ length: 180 }, (_, i) => {
+    const bearing = i * Math.PI / 90
+    return [Math.cos(bearing), -Math.sin(bearing)].map(n => (n * edge(bearing)).toFixed(4)).join(' ')
+  })
+  find('#perimeter path').setAttribute('d', `M${outline.join('L')}Z`)
   const square = matchMedia('(max-width: 690px)')
   const width = () => square.matches ? mapHeight : mapWidth
   const markers = landmarks.map(landmark => {

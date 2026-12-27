@@ -2,6 +2,21 @@ import { MathUtils, Vector3 } from 'three'
 
 export const bounds = { east: 190, north: 205, ceiling: 85 }
 
+// The edge of the valley at a bearing in radians north of east, on a map scaled
+// so that the ellipse is a unit circle. It swells to take in the mine.
+const mine = Math.atan2(-104 / bounds.north, -195 / bounds.east)
+export function edge(bearing) {
+  const turn = Math.abs(Math.atan2(Math.sin(bearing - mine), Math.cos(bearing - mine)))
+  return 1 + .16 * (1 - MathUtils.smoothstep(turn, 0, .55))
+}
+
+// Distance from the bridge as a fraction of the way to the edge.
+export function outward(x, y) {
+  const u = x / bounds.east
+  const v = y / bounds.north
+  return Math.hypot(u, v) / edge(Math.atan2(v, u))
+}
+
 // A short approach keeps both the landing and the feature inside its named area.
 const stops = [
   { name: 'Bell Meadow', eye: [32.45, 6.7, 5.09], aim: [34.72, 11.5, 3.75], label: [82, 51] },
@@ -103,7 +118,7 @@ export class Flight {
   constrain() {
     this.limit = ''
     const pos = this.position
-    const radius = Math.hypot(pos.x / bounds.east, pos.y / bounds.north)
+    const radius = outward(pos.x, pos.y)
     if (radius > 1) {
       pos.x /= radius
       pos.y /= radius

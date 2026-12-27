@@ -27,7 +27,7 @@ Press **M** again or tap the minimap to visit another place.
 | Juniper Crossing | Look across the timber bridge to the old cottage and its smoking chimney. Follow the lane past the well to the meadow gate. |
 | Bell Meadow | A Highland cow chews by the spring with a wagtail on her back. Her calf watches a butterfly in the poppies. |
 | Honey Hill | Follow the bees from the lavender to four painted hives. Look for the raised frame of comb. |
-| Woodcutter's Bend | Watch the red-crowned woodpecker tap at the cart while the lantern sways and leaves drift off the woodshed roof. Follow the west lane to the mine. |
+| Woodcutter's Bend | Watch the red-crowned woodpecker tap at the cart while the lantern sways and leaves drift off the woodshed roof. Follow the west lane along the shelf above the river to the mine and look in past the lanterns. |
 | Lakeview Bench | A ginger cat watches the lake from the arm of a carved bench, with tea steaming under the string lights. Open the sun controls, choose **Clockwise** and press **P** to hold the low sun over Mirror Lake. Use **High** graphics for reflections. |
 | Mirror Island | Look down at the rowboat by the east jetty. Drop closer to see the mooring ropes and the ladder. |
 | Lotus Point | Choose a pose from the **Lemur** menu or watch the 35-second yoga flow. |
@@ -78,8 +78,9 @@ to fly.
 
 ### Flight limits and settings
 
-The dotted ellipse on the map extends 190 m east and west and 205 m north
-and south of the bridge. Flight tops out at 85 m above water. A clearance
+The dotted line on the map extends 190 m east and west and 205 m north
+and south of the bridge, and bulges in the southwest to take in the mine
+at the end of the west lane. Flight tops out at 85 m above water. A clearance
 grid lifts the camera over the terrain, tree crowns and structures. The
 camera stays above obstacles even when you point straight down.
 

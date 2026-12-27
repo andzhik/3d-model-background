@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
-import { bounds, Flight, landmarks, locationName, minimumAltitude } from '../src/flight.js'
+import { bounds, edge, Flight, landmarks, locationName, minimumAltitude, outward } from '../src/flight.js'
 import { shadowCameras } from '../src/daylight.js'
 import { lampGrid, lampRadius } from '../src/lamps.js'
 import { unpack, populate, decodeValley, trees } from '../src/valley.js'
@@ -415,10 +415,11 @@ test('re-aiming the light keeps both shadow maps aligned across the flying area'
     aim(sun)
     checkProjection(world, sun, tip, 0)
     checkProjection(local, sun, tip, 0)
-    for (let i = 0; i < 360; i += 15) {
+    for (let i = 0; i < 360; i += 5) {
+      const bearing = i * Math.PI / 180
       for (const z of [-4, bounds.ceiling]) {
-        const point = new Vector3(bounds.east * Math.sin(i * Math.PI / 180),
-          bounds.north * Math.cos(i * Math.PI / 180), z).project(world)
+        const point = new Vector3(bounds.east * Math.cos(bearing), bounds.north * Math.sin(bearing), 0)
+          .multiplyScalar(edge(bearing)).setZ(z).project(world)
         assert.ok(point.toArray().every(v => Math.abs(v) < 1), 'clipped at bearing ' + i)
       }
     }
@@ -1454,9 +1455,10 @@ test('every landmark has ground clearance and the flight ceiling clears the vall
     assert.deepEqual(flight.position.toArray(), place.eye, place.name)
     assert.equal(locationName(flight.position), place.name)
   }
-  for (let x = -bounds.east; x <= bounds.east; x += grid.step) {
-    for (let y = -bounds.north; y <= bounds.north; y += grid.step) {
-      if (Math.hypot(x / bounds.east, y / bounds.north) <= 1.01) {
+  const reach = (grid.size - 3) / 2 * grid.step
+  for (let x = -reach; x <= reach; x += grid.step) {
+    for (let y = -reach; y <= reach; y += grid.step) {
+      if (outward(x, y) <= 1.01) {
         const z = minimumAltitude(grid, x, y)
         assert.ok(z >= 1 && z < bounds.ceiling)
       }
@@ -1465,6 +1467,27 @@ test('every landmark has ground clearance and the flight ceiling clears the vall
   assert.ok(minimumAltitude(grid, 17, 10) > 7)
   assert.ok(minimumAltitude(grid, -49, -6) > 13) // Above the woodshed ridge
   assert.ok(minimumAltitude(grid, 10, 110.5) > 3)
+})
+
+test('the west lane leads to the mine inside the boundary, which leaves the rest of the valley as it was', () => {
+  const flight = new Flight(grid)
+  const { matrices } = meshes.find(m => m.name.startsWith('Mine | timber'))
+  const portal = new Matrix4().fromArray(matrices)
+  const sill = new Vector3(2.6, 0, 0).applyMatrix4(portal)
+  const eye = new Vector3(30, 0, 3).applyMatrix4(portal)
+  flight.visit({ eye: eye.toArray(), aim: [sill.x, sill.y, eye.z] })
+  flight.keys = new Set(['KeyW', 'KeyQ'])
+  for (let i = 0; i < 2000 && flight.position.distanceTo(sill) > 5; i++) {
+    flight.advance(1 / 60)
+    assert.equal(flight.limit, '')
+  }
+  assert.ok(flight.position.distanceTo(sill) <= 5, 'reaches the threshold')
+  assert.ok(flight.position.z - sill.z < 3.6, 'low enough to look in under the lintel')
+  for (let i = 0; i < 360; i += 5) {
+    const bearing = i * Math.PI / 180
+    if (i < 175 || i > 245) assert.equal(edge(bearing), 1, `bearing ${i}`)
+    else assert.ok(edge(bearing) >= 1 && edge(bearing) <= 1.16)
+  }
 })
 
 test('restoring a view respects terrain clearance, the flight envelope and look limits', () => {
@@ -1494,7 +1517,7 @@ test('boosting in all directions respects the valley, ceiling and surface', () =
       flight.advance(.05)
       const { x, y, z } = flight.position
       assert.ok(flight.speed <= 32.0001)
-      assert.ok(Math.hypot(x / bounds.east, y / bounds.north) <= 1.000001)
+      assert.ok(outward(x, y) <= 1.000001)
       assert.ok(z >= minimumAltitude(grid, x, y) && z <= bounds.ceiling)
     }
     assert.equal(flight.limit, 'Valley boundary')
@@ -1543,7 +1566,13 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
   const flight = new Flight(grid)
   const view = new Frustum()
-  for (const place of landmarks) {
+  // The mine has no pin, but the boundary takes in its porch. Look in and back along the lane.
+  const porch = [-186, -102.4, 31]
+  const visits = [
+    { name: 'Mine', eye: porch, aim: [-195, -104, 29.5] },
+    { name: 'Out from the mine', eye: porch, aim: [-150, -94, 27] },
+  ]
+  for (const place of [...landmarks, ...visits]) {
     flight.visit(place)
     camera.position.copy(flight.position)
     camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')

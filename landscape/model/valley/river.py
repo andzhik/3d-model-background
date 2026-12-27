@@ -14,14 +14,15 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
+from mathutils.noise import noise
 
 from .geometry import Mesh, UP, blend, collection, cycle, place, smooth
 from .nature import BLOCK, BOULDER, MOSSY, SPLIT, dress, stone_kind
-from .terrain import cubic
+from .terrain import WEST, cubic, pasture, samples
 from .waterfall import BROOK, GRAVITY, SITE, PERIOD, fleck
 
 # Easting, northing, water level and half width. The first six are a meltwater
-# tarn behind the ridge. The map ends at x = -190, just above the last cascade.
+# tarn behind the ridge. The flying area ends beside the last cascade.
 COURSE = [
     (-283,-228,66.6,1),(-278.5,-225.6,66.6,3.6),(-273,-222.8,66.6,6.6),
     (-266,-219,66.6,8.6),(-259,-214.8,66.6,6.8),(-252,-210,66.6,4.2),
@@ -46,6 +47,10 @@ STRIDE = .25
 RUN = 2.7  # Speed over the lip
 UNDER,BANK = .55,.95  # How far the water and the top of the bank lie outside the edge
 RISE,SLOPE = .6,.5  # Height of the banks, and their slope into the water and down to a lower meadow
+# Metres down the west lane from the mine and the height of the lane there. It follows
+# a shelf at least 1.4 m above the river, where a hollow used to lie 8 m below the water.
+TERRACE = [(5,27.2),(9,26.7),(16,25.9),(24,25.2),(33,24.6),(41,24.1),(47,24.1),(53,24.6)]
+VERGE,FLANK = 1.9,.58  # Level ground beside the middle of the lane, and the slope beyond it
 
 
 class Course:
@@ -174,8 +179,50 @@ def graded(line,x,y,z,edge,i):
     return min(max(z,shore-SLOPE*(edge-BANK)),shore+.95*(edge-BANK))
 
 
+class Terrace:
+    """High ground that keeps the river out of the hollow north of the lane to the mine."""
+    def __init__(self,line):
+        self.line = line
+        lane = np.array([p[:] for p in samples(WEST,.5)])
+        s = np.append(0,np.cumsum(np.hypot(*np.diff(lane,axis=0).T)))
+        self.mouth = lane[0]
+        keep = (s>=TERRACE[0][0])&(s<=TERRACE[-1][0])
+        self.lane,self.height = lane[keep],np.interp(s[keep],*zip(*TERRACE))
+        along = np.gradient(lane,axis=0)
+        along /= np.hypot(*along.T)[:,None]
+        self.out,self.along = along[0],along[keep]
+        self.pool = COURSE[CASCADE[1]][2]  # The gully holds the water above this level
+
+    def lift(self,x,y,z,edge,i):
+        """Fill up to the shelf, sloping down to the river on one side and into the valley on the other."""
+        p = np.array((x,y))
+        if edge<0 or (p-self.line.plan[i])@self.line.left[i]<0:
+            return z  # The far bank already stands above the water.
+        def local(origin,along):
+            """Metres along and to the left of the lane."""
+            u,v = p-origin
+            return along[0]*u+along[1]*v,along[0]*v-along[1]*u
+
+        # Leave the ground that the portal was built into.
+        ahead,side = local(self.mouth,self.out)
+        weight = max(smooth(4.3,5.6,ahead),smooth(3.6,6.5,abs(side)))
+        d = np.hypot(*(p-self.lane).T)
+        k = int(d.argmin())
+        top,out = self.height[k],max(0,d[k]-VERGE)
+        ahead,side = local(self.lane[k],self.along[k])
+        if side<0:
+            # Past the last sample the lane climbs away from the river, over a natural ridge.
+            shore,room = min(self.line.bed[i],self.pool)+bank(x,y),max(0,edge-BANK)
+            level = shore+(top-shore)*room/(room+out+.01)-FLANK*max(0,ahead)
+        else:
+            level = top-FLANK*(sqrt(out*out+9)-3)*(1+.22*noise((x/11,y/11,2.7)))
+        level += .35*noise((x/6,y/6,8.1))*smooth(0,4,out)
+        return z+max(0,level-z)*weight
+
+
 OVERLOOK = 6,-164  # Above the tarn, where both falls line up
 RADIUS,SPACING = 6.8,4.2  # Ground replaced on each side, and metres between its sections
+NEAR = 60  # The ground is left alone farther from the water than this
 
 
 def dig(basin,line):
@@ -189,7 +236,7 @@ def dig(basin,line):
     tint = bm.loops.layers.color['Tint']
     before = BVHTree.FromBMesh(bm)
     pigments = [Vector(f.loops[0][tint][:3]) for f in bm.faces]
-    (x0,y0),(x1,y1) = line.plan.min(0)-45,line.plan.max(0)+45
+    (x0,y0),(x1,y1) = line.plan.min(0)-60,line.plan.max(0)+60
     near = [v for v in bm.verts if x0<v.co.x<x1 and y0<v.co.y<y1 and v.co.z>-6]
     edges,at = line.margin([v.co.xy for v in near])
 
@@ -206,9 +253,12 @@ def dig(basin,line):
     index = {v:i for i,v in enumerate(kept)}
     opening = BVHTree.FromPolygons([(*v.co.xy,0) for v in bm.verts],[[v.index for v in f.verts] for f in gone])
     shifted = {}
+    terrace = Terrace(line)
     for v,e,i in zip(near,edges,at):
-        if v not in strip and e<24:
-            z = graded(line,*v.co,e,i)
+        if v not in strip and e<NEAR:
+            z = terrace.lift(*v.co,e,i)
+            if e<24:
+                z = graded(line,v.co.x,v.co.y,z,e,i)
             if abs(z-v.co.z)>.01:
                 shifted[v] = z
 
@@ -240,6 +290,10 @@ def dig(basin,line):
         i = min(origin)
         verts.append(kept[i] if i<len(kept) else bm.verts.new((*p,fresh[i-len(kept)][1])))
     sloped = dict.fromkeys(f for v in shifted for f in v.link_faces if f not in gone)
+    raised = {v for v,z in shifted.items() if z-v.co.z>1.5}
+    # Rock is bluer than the turf and the lane.
+    walls = [f for f in sloped if f.normal.z<.78 and all(v in raised for v in f.verts)
+             and f.loops[0][tint][2]>.95*f.loops[0][tint][1]]
     for v,z in shifted.items():
         v.co.z = z
     bmesh.ops.delete(bm,geom=list(gone),context='FACES_ONLY')
@@ -263,6 +317,14 @@ def dig(basin,line):
         f.normal_update()
         if len(f.verts)<5 and f.normal.z<.66:
             color = blend('524f70','938c9d',r.random())
+            for loop in f.loops:
+                loop[tint] = (*color,1)
+    # Turf covers the bare walls of the hollow where the shelf has filled it.
+    r = Random(1409)
+    for f in walls:
+        if f.normal.z>.82:
+            x,y,_ = f.calc_center_median()
+            color = pasture(x,y,12,1,20,r,0,0)*r.uniform(.94,1.04)
             for loop in f.loops:
                 loop[tint] = (*color,1)
     bmesh.ops.delete(bm,geom=[v for v in strip if not v.link_faces],context='VERTS')
@@ -291,7 +353,7 @@ def settle(scene,basin,line,old):
     sight = (Vector(OVERLOOK)-lip).normalized()
     doomed = []
     for obj,edge in zip(objects,line.margin([o.location.xy for o in objects])[0]):
-        if edge>36:
+        if edge>NEAR:
             continue
         tall = max(obj.dimensions)>4
         p = obj.location.xy
@@ -299,10 +361,16 @@ def settle(scene,basin,line,old):
         crag = min((p-q).length for q in sides)<7.5
         ahead = (p-lip).dot(sight)
         view = 0<ahead<34 and abs((p-lip).cross(sight))<6.5
-        if edge<(2.6 if tall else .9) or tall and (crag or view or (p-lip).length<11 or (p-pool).length<11):
+        if edge<(2.6 if tall else .9) or tall and edge<36 and (crag or view or (p-lip).length<11 or (p-pool).length<11):
             doomed.append(obj)
             continue
-        change = basin.ground(*p)[0]-old(*p)[0]
+        def rise(x,y):
+            return basin.ground(x,y)[0]-old(x,y)[0]
+        change = rise(*p)
+        if change>2 and obj.data.name.startswith('Granite') and max(obj.scale)>1.5:
+            # Bed boulders into the downhill side of the shelf.
+            s = .7*max(obj.scale[:2])
+            change = min(change,*(rise(p.x+u,p.y+v) for u,v in ((s,0),(-s,0),(0,s),(0,-s))))
         if abs(change)>1e-5:
             obj.location.z += change
     for obj in doomed:
