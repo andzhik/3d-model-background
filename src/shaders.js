@@ -137,6 +137,11 @@ export const vertexShader = /* glsl */ `
       landNormal = normalize(axes * (n / scale2));
     #endif
     tint = pigment;
+    #ifdef USE_INSTANCING_COLOR
+      // Plants and stones never glow. Their strength marks bark and berries,
+      // which keep their own color.
+      tint = vec4(pigment.rgb * mix(instanceColor, vec3(1.), pigment.a), 0.);
+    #endif
     if (night && bakedSun > .5) tint.a = 0.;
     shadowCoord = (lightMatrix * vec4(point, 1.)).xyz * .5 + .5;
     nextShadowCoord = (nextLightMatrix * vec4(point, 1.)).xyz * .5 + .5;

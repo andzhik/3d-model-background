@@ -433,7 +433,7 @@ class Basin:
         base = [m.point((*verts[i],-9)) for i in rim]
         m.join(base,rim,'545374')
         m.face(base[::-1],'423d56')
-        land = m.emit(group,'Watershed | meadow, rock, snow & lane',mats['land'])
+        self.land = land = m.emit(group,'Watershed | meadow, rock, snow & lane',mats['land'])
         land.data.materials.append(mats['peaks'])
         # Tint alpha carries the same emission weight in Cycles and Three.js.
         tint = land.data.color_attributes['Tint'].data

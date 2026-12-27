@@ -4,6 +4,12 @@ import { initialSun, shadowRange } from './daylight.js'
 import { createGaze } from './gaze.js'
 import { createFish, range as smallest } from './fish.js'
 
+// Mesh families from landscape/model/valley/library.py. Trees stay in view
+// however small they get.
+export const trees = /^(Fir|Pine|Larch|Aspen|Maple|Willow) /
+// A few dozen copies each, or one colony. They share the scenery draw.
+const scattered = /^(Lotus \||Woodland \||Driftwood |Sunflower)/
+
 // See landscape/model/export_web.py. Keep Blender axes throughout, including
 // the camera and map. +X is east, +Y north, +Z up. One unit is one metre.
 export function unpack(buffer) {
@@ -58,6 +64,8 @@ export function unpack(buffer) {
       mesh.low = low
     }
     mesh.matrices = read(Float32Array, mesh.instances * 16)
+    // One multiplier per copy, 128 for no change.
+    if (mesh.tinted) mesh.tints = read(Uint8Array, mesh.instances * 4)
     const motion = mesh.yoga ?? mesh.cascade
     if (motion) {
       const { vertices, period, step } = motion
@@ -179,8 +187,9 @@ export async function loadValley() {
   return decodeValley(await fetch(import.meta.env.BASE_URL + 'valley.bin.gz'))
 }
 
-function batch(scene, geometry, material, size) {
+function batch(scene, geometry, material, size, tinted) {
   const mesh = new THREE.InstancedMesh(geometry, material, size)
+  if (tinted) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * size), 3).setUsage(THREE.DynamicDrawUsage)
   mesh.frustumCulled = false // Per-instance culling below
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   scene.add(mesh)
@@ -194,13 +203,14 @@ function batch(scene, geometry, material, size) {
     mesh.count = 0
     mesh.layers.disableAll()
   }
-  function pack(matrix, visible, reflected, amount) {
+  function pack({ matrix, tint }, visible, reflected, amount) {
     const i = mesh.count++
     if (visible) mesh.layers.enable(1)
     if (reflected) mesh.layers.enable(2)
     if (previous[i] !== matrix) {
       previous[i] = matrix
       mesh.setMatrixAt(i, matrix)
+      if (tint) mesh.instanceColor.array.set(tint, 3 * i)
       matricesChanged = true
     }
     if (lodBlend && lodBlend.getX(i) !== amount) {
@@ -210,7 +220,10 @@ function batch(scene, geometry, material, size) {
   }
   function upload() {
     mesh.visible = mesh.count > 0
-    if (matricesChanged) uploadPrefix(mesh.instanceMatrix, mesh.count)
+    if (matricesChanged) {
+      uploadPrefix(mesh.instanceMatrix, mesh.count)
+      if (tinted) uploadPrefix(mesh.instanceColor, mesh.count)
+    }
     if (blendChanged) uploadPrefix(lodBlend, mesh.count)
     matricesChanged = blendChanged = false
   }
@@ -236,19 +249,21 @@ function transitionGeometry(geometry, low, instances) {
 
 // Pack only visible copies into each draw call. Reuse the arrays every frame.
 function family(scene, source, material, transition, cells, batches) {
-  const { name, geometry, low, instances, matrices } = source
-  const tree = /^(Fir|Aspen|Maple) /.test(name)
+  const { name, geometry, low, instances, matrices, tints } = source
+  const tree = trees.test(name)
   // Fraction of the vertical field occupied by the bounding sphere. The
   // two batches coincide throughout the hysteresis band below this size.
-  const coarse = tree ? .135 : .082
-  const near = low ? batch(scene, transitionGeometry(geometry, low, instances), transition, instances)
-    : batch(scene, geometry, material, instances)
-  const far = low && batch(scene, low, material, instances)
+  // Full crowns carry twice the detail of a fir, so they change over sooner.
+  const coarse = /^(Fir|Larch) /.test(name) ? .135 : tree ? .165 : .082
+  const near = low ? batch(scene, transitionGeometry(geometry, low, instances), transition, instances, tints)
+    : batch(scene, geometry, material, instances, tints)
+  const far = low && batch(scene, low, material, instances, tints)
   batches.push(near)
   if (far) batches.push(far)
-  const range = name.startsWith('Meadow ') ? 90 : 145
+  // Grasses and flowers are slight, and the water veils the weeds.
+  const range = name.startsWith('Meadow ') ? 90 : name.startsWith('Pondweed ') ? 60 : 145
   function packCopy(copy, eye, visible, reflected, detail, scale) {
-    const { sphere, matrix } = copy
+    const { sphere } = copy
     const d2 = eye.distanceToSquared(sphere.center)
     // A skyline tree can still be conspicuous across the entire valley.
     if (!tree) {
@@ -265,7 +280,7 @@ function family(scene, source, material, transition, cells, batches) {
     // A crown can appear only in the reflection. Share a single upload for
     // the union of the views, then skip a draw if the whole batch misses.
     const target = copy.distant ? far : near
-    target.pack(matrix, visible, reflected, amount)
+    target.pack(copy, visible, reflected, amount)
   }
   // Test one enclosing sphere for each 24 m patch before visiting its copies.
   for (let i = 0; i < instances; i++) {
@@ -275,7 +290,8 @@ function family(scene, source, material, transition, cells, batches) {
     if (!cells.has(key)) cells.set(key, { bounds: new THREE.Sphere(), copies: [] })
     const cell = cells.get(key)
     cell.bounds.union(sphere)
-    cell.copies.push({ matrix, sphere, distant: false, hidden: false, packCopy })
+    const tint = tints && Array.from(tints.subarray(4 * i, 4 * i + 3), c => c / 128)
+    cell.copies.push({ matrix, tint, sphere, distant: false, hidden: false, packCopy })
   }
 }
 
@@ -307,7 +323,7 @@ export function populate(scene, meshes, land, water, transition) {
   const cells = new Map()
   const batches = []
   const fixed = []
-  const lotuses = []
+  const finds = []
   const shadows = []
   const frustum = new THREE.Frustum()
   const mirror = new THREE.Frustum()
@@ -361,9 +377,9 @@ export function populate(scene, meshes, land, water, transition) {
       const casters = new THREE.InstancedMesh(geometry, land, instances)
       casters.instanceMatrix.array.set(matrices)
       landscape.add(casters)
-      // The small lotus colonies occupy one shore. Share the scenery draw
-      // across leaf and flower variants while retaining per-plant culling.
-      if (name.startsWith('Lotus |')) fixed.push(source)
+      // Share the scenery draw across leaf and flower variants, windfalls
+      // and toadstools while retaining per-plant culling.
+      if (scattered.test(name)) fixed.push(source)
       else family(scene, source, land, transition, cells, batches)
       continue
     }
@@ -389,11 +405,14 @@ export function populate(scene, meshes, land, water, transition) {
     const { props, ids } = scenery(fixed, land)
     scene.add(props)
     for (const { name, geometry, instances, matrices } of fixed) {
-      if (!name.startsWith('Lotus |')) continue
+      if (!scattered.test(name)) continue
+      // The lotuses frame a landing view, so keep them out to about a pixel.
+      const range = name.startsWith('Driftwood ') ? 60 : 100
+      const reach = name.startsWith('Lotus |') ? () => 2 * smallest : detail => range * detail
       for (let i = 0; i < instances; i++) {
         const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix.fromArray(matrices, i * 16))
-        lotuses.push(eye => props.setVisibleAt(ids.get(geometry).copies[i],
-          eye.distanceTo(sphere.center) < 2 * sphere.radius * smallest))
+        finds.push((eye, detail) => props.setVisibleAt(ids.get(geometry).copies[i],
+          eye.distanceTo(sphere.center) < sphere.radius * reach(detail)))
       }
     }
     if (smoke) {
@@ -433,7 +452,7 @@ export function populate(scene, meshes, land, water, transition) {
         }
       }
       for (const batch of batches) batch.upload()
-      for (const show of lotuses) show(camera.position)
+      for (const show of finds) show(camera.position, detail)
     }
     lemur.cull(camera.position, frustum, sun)
     for (const loop of [falls, fire, herd, woodlot, lakeside, smoke]) {

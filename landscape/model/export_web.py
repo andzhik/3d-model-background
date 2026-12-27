@@ -22,7 +22,18 @@ EMISSION = {'Rose light | summit faces': 1.55, 'Hearth': 2.6, 'Campfire': 2.6, '
             'Lamplight | mine': .5, 'Whitewater': .36}
 
 
-def triangles(mesh, output, water=False):
+def tints(objects):
+    """One multiplier per copy, in display RGB with 128 for no change. None if they are all plain."""
+    linear = np.array([o.color[:3] for o in objects])
+    if np.allclose(linear, 1):
+        return None
+    srgb = np.where(linear <= .0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - .055)
+    packed = np.zeros((len(objects), 4), np.uint8)
+    packed[:, :3] = np.rint(np.clip(srgb * 128, 0, 255))
+    return packed.tobytes()
+
+
+def triangles(mesh, output, water=False, tinted=False):
     # Positions in Blender metres, followed by a single sRGB tint and emission
     # per triangle. Repeated coordinates compress well and keep flat edges.
     count = len(mesh.loop_triangles)
@@ -61,11 +72,21 @@ def triangles(mesh, output, water=False):
         if mat.name == 'Rose light | summit faces':
             strength *= colors[loops[mask, 0], 3]
         rgba[mask, 3] = np.rint(strength)
+    if tinted:
+        # Nothing here glows, so the strength marks bark and berries that
+        # keep their own color when the copy is tinted.
+        assert not rgba[:, 3].any(), mesh.name
+        plain = mesh.attributes.get('Untinted')
+        if plain is not None:
+            faces, keep = np.empty(count, np.int32), np.empty(len(mesh.polygons), np.float32)
+            mesh.loop_triangles.foreach_get('polygon_index', faces)
+            plain.data.foreach_get('value', keep)
+            rgba[:, 3] = np.rint(keep[faces] * 255)
     output.extend(rgba.tobytes())
     target = mesh.attributes.get('Distant vertex')
     if target is None:
         return count, 0
-    # The near shader moves each corner to this exact point. At the end of
+    # The near shader moves each corner to this exact position. At the end of
     # the transition only triangles with three distinct corners survive.
     remap = np.empty(len(positions), np.int32)
     target.data.foreach_get('value', remap)
@@ -74,7 +95,8 @@ def triangles(mesh, output, water=False):
     keep = (a != b) & (a != c) & (b != c)
     visible = np.arange(count * 3, dtype='<u4').reshape(-1, 3)[keep]
     assert 0 < len(visible) < count, mesh.name
-    output.extend(positions[collapsed].tobytes())
+    mesh.attributes['Distant position'].data.foreach_get('vector', positions.ravel())
+    output.extend(positions[indices].tobytes())
     output.extend(visible.tobytes())
     return count, len(visible)
 
@@ -264,10 +286,14 @@ def export():
     grid = clearance(groups, data, np.vstack([bounds, *(reach for _, _, reach in loops.values())]))
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
-        count, distant = triangles(mesh, data, water)
+        colors = tints(objects)
+        count, distant = triangles(mesh, data, water, colors is not None)
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
+        if colors:
+            meshes[-1]['tinted'] = True
+            data.extend(colors)
         if 'Lamps' in mesh:
             meshes[-1]['lamps'] = np.array(mesh['Lamps']).reshape(-1,8).round(4).tolist()
         if mesh in swims:

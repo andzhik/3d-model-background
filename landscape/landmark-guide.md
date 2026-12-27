@@ -18,6 +18,8 @@ It replaces reading the exporter, renderer and tests up front.
 | South Tarn falls | `waterfall.py` | `waterfall` | `Waterfall \|` |
 | Fish, throughout the water | `fish.py` | `fish` | `Fish \|` |
 
+- Trees, stones, shrubs and grasses are in `library.py` and `nature.py`, clouds in
+  `clouds.py` and the forest floor in `undergrowth.py`. The `rest` checks cover them.
 - `landmarks.py` places the five trail stops. Site coordinates such as `BEND`
   are in `terrain.py`.
 - Start with `grep -n "^def \|^[A-Z]* =" <module>` and read the functions you
@@ -70,8 +72,10 @@ in `moving` (`export_web.py`), `populate` (`src/valley.js`) and `draw`
   (0.5 m) times 0.5, so a raised part near a trail or landing point can still
   break a limit. Trail limits are in `test/trail-clearance.json`.
 - **Rendering:** at most 58 draws and 450,000 triangles from any landmark. Hidden
-  loops don't count. Props count in every view, and South Tarn is within 100
-  triangles of the limit. The web test log lists the count for each landmark. A new moving mesh adds one draw while in view.
+  loops don't count. Props count in every view, and Woodcutter's Bend is within
+  3,000 triangles of the limit. The web test log lists the count for each landmark.
+  A new moving mesh adds one draw while in view. The shadow pass isn't counted: it
+  draws every copy at full detail while the sun moves.
 - **Fish routes:** the fish are planned last, around everything below the water.
   Moving a rock, pile or hull reroutes them. The build stops with `The tour is
   too tight` or `No way through the water` if it closes a passage.

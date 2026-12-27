@@ -41,10 +41,10 @@ one independently.
 
 | Family | Full detail above | Switch on approach | Switch on retreat | Triangles per copy, full → distant |
 | --- | ---: | ---: | ---: | ---: |
-| Fir | 24.3% | 13.5% | 11.48% | 184–264 → 40–56 |
-| Aspen and maple | 24.3% | 13.5% | 11.48% | 352 → 80 |
-| Juniper | 14.76% | 8.2% | 6.97% | 144 → 32 |
-| Granite | 14.76% | 8.2% | 6.97% | 38–70 → 24–32 |
+| Fir and larch | 24.3% | 13.5% | 11.48% | 262–340 → 28–44 |
+| Pine, aspen, maple and willow | 29.7% | 16.5% | 14.03% | 602–838 → 60–90 |
+| Juniper | 14.76% | 8.2% | 6.97% | 248–296 → 32 |
+| Granite | 14.76% | 8.2% | 6.97% | 78–114 → 20–34 |
 
 The shader moves corners and normals to the distant mesh before switching
 draws. In the overlap both draws have the same visible faces and colors.

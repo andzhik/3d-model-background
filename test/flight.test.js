@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 import { bounds, Flight, landmarks, locationName, minimumAltitude } from '../src/flight.js'
 import { shadowCameras } from '../src/daylight.js'
 import { lampGrid, lampRadius } from '../src/lamps.js'
-import { unpack, populate, decodeValley } from '../src/valley.js'
+import { unpack, populate, decodeValley, trees } from '../src/valley.js'
 import { locate } from '../src/fish.js'
 import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
@@ -25,8 +25,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 99)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 14983)
+  assert.equal(meshes.length, 108)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 16087)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3060)
@@ -60,7 +60,7 @@ test('Lotus Point blooms on both sides of the view and leaves clear the highest 
 
 test('distant meshes retain the source pigments, ground contact and peaks, with no open edges', () => {
   for (const { name, geometry, low, count, distant } of meshes) {
-    if (!/^(Fir|Aspen|Maple|Granite|Juniper) \d+$/.test(name)) continue
+    if (!trees.test(name) && !/^(Granite|Juniper) \d+$/.test(name)) continue
     assert.ok(distant > 0 && distant < count, name)
     assert.equal(low.attributes.pigment, geometry.attributes.pigment)
     assert.equal(low.index.count, 3 * distant)
@@ -93,8 +93,8 @@ test('distant meshes retain the source pigments, ground contact and peaks, with 
 test('approach, retreat and hover pack one copy and switch only at matching geometry', () => {
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
   for (const model of meshes.filter(m => m.low)) {
-    const tree = /^(Fir|Aspen|Maple) /.test(model.name)
-    const size = tree ? .135 : .082
+    const tree = trees.test(model.name)
+    const size = /^(Fir|Larch) /.test(model.name) ? .135 : tree ? .165 : .082
     const transform = new Matrix4().makeScale(2, 2, 2)
     const sphere = model.geometry.boundingSphere.clone().applyMatrix4(transform)
     // One centred subject and a second copy well outside the frustum.
@@ -134,6 +134,50 @@ test('approach, retreat and hover pack one copy and switch only at matching geom
     camera.updateProjectionMatrix()
     if (tree) observe(.04, true, .5) // Still on the skyline in Performance.
   }
+})
+
+test('each copy keeps its own tint as it moves between batches, and bark keeps its color', () => {
+  const key = (matrix, i) => [12, 13, 14].map(j => Math.fround(matrix[16 * i + j])).join()
+  const expected = new Map()
+  for (const { name, tints, matrices, instances, geometry: { attributes: { pigment } } } of meshes) {
+    if (!tints) continue
+    const shades = new Set()
+    for (let i = 0; i < instances; i++) {
+      const tint = [...tints.subarray(4 * i, 4 * i + 3)]
+      assert.ok(tint.every(c => c > 60 && c < 200), name)
+      expected.set(name + key(matrices, i), tint)
+      shades.add(tint.join())
+    }
+    assert.ok(shades.size > Math.min(20, instances / 4), `${name} has ${shades.size} shades`)
+    const marked = new Set(Array.from({ length: pigment.count }, (_, i) => pigment.array[4 * i + 3]))
+    assert.deepEqual([...marked].sort((a, b) => a - b), trees.test(name) || name === 'Juniper 02' ? [0, 255] : [0], name)
+  }
+  for (const family of ['Fir', 'Pine', 'Larch', 'Aspen', 'Maple', 'Willow', 'Granite', 'Juniper']) {
+    assert.ok(meshes.some(m => m.name.startsWith(family + ' ') && m.tints), family)
+  }
+  const scene = new Scene()
+  const { update } = populate(scene, meshes)
+  const names = new Map(meshes.flatMap(m => [m.geometry, m.low].filter(Boolean).map(g => [g.attributes.position, m.name])))
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  const flight = new Flight(grid)
+  let checked = 0
+  for (const place of landmarks.slice(0, 5)) {
+    flight.visit(place)
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+    for (const batch of scene.children) {
+      if (!batch.isInstancedMesh || !batch.instanceColor) continue
+      const name = names.get(batch.geometry.attributes.position)
+      for (let i = 0; i < batch.count; i++) {
+        const tint = expected.get(name + key(batch.instanceMatrix.array, i))
+        const shown = batch.instanceColor.array.subarray(3 * i, 3 * i + 3)
+        assert.ok(tint.every((c, j) => shown[j] === c / 128), name)
+        checked++
+      }
+    }
+  }
+  assert.ok(checked > 1000)
 })
 
 test('changing the view keeps off-screen landscape casters available for the next sun angle', () => {
@@ -226,7 +270,7 @@ test('patch culling keeps trees visible in either view, including reflection-onl
         assert.equal(batch.layers.isEnabled(1), inMain, name)
         assert.equal(batch.layers.isEnabled(2), inMirror, name)
       }
-      if (!/^(Fir|Aspen|Maple) /.test(name)) continue
+      if (!trees.test(name)) continue
       for (let i = 0; i < instances; i++) {
         const sphere = geometry.boundingSphere.clone().applyMatrix4(matrix.fromArray(matrices, 16 * i))
         const visible = main.intersectsSphere(sphere)
@@ -592,7 +636,7 @@ test('only cloud, smoke and summit emissions switch off at night, even where lam
       else local.add(name)
     }
   }
-  assert.equal(daylight.size, 7)
+  assert.equal(daylight.size, 11)
   for (const name of daylight) assert.match(name, /^(Watershed|Cumulus|Cottage) /)
   for (const prefix of ['Amber glass', 'Mine', 'Honey Hill', 'Ember Cove', 'Campfire', 'Woodlot', 'Lakeview']) {
     assert.ok([...local].some(name => name.startsWith(prefix)), prefix)
@@ -694,6 +738,25 @@ test('pondweed and driftwood are instanced and stay below the lowest trough', ()
         }
       }
     }
+  }
+})
+
+test('windfalls, stumps and toadstools share the scenery draw and hide at a distance', () => {
+  const finds = meshes.filter(m => m.name.startsWith('Woodland |'))
+  assert.equal(finds.length, 3)
+  const scene = new Scene()
+  const { update } = populate(scene, meshes)
+  const props = scene.children.find(o => o.isBatchedMesh)
+  const camera = new PerspectiveCamera()
+  const shown = () => Array.from({ length: props.instanceCount }, (_, i) => props.getVisibleAt(i)).filter(Boolean).length
+  camera.position.set(0, 0, 5000)
+  update(camera, 1)
+  const none = shown()
+  for (const { matrices, instances } of finds) {
+    assert.ok(instances > 20)
+    camera.position.set(matrices[12], matrices[13], matrices[14] + 5)
+    update(camera, 1)
+    assert.ok(shown() > none)
   }
 })
 

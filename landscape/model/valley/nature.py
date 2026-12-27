@@ -1,220 +1,102 @@
-"""Linked, root-pivoted plants, stone and cloud families."""
+"""Planting for the woods, the banks and the crags. The models are in library.py."""
 from math import cos, sin, tau, hypot, floor
 from random import Random
 
 from mathutils import Vector
+from mathutils.noise import noise
 
-from .geometry import Mesh, collection, place, blend, col
+from . import geometry
+from .clouds import sky
+from .geometry import Mesh, clamp, collection, place
+from .library import library
 from .lotus import POCKETS, granite_top
 from .terrain import bank_x, channel, shore, ISLANDS, POINT, WELL
 
 rng = Random(813)
 rand,pick = rng.uniform,rng.choice
+# Proportions, leans and tints. Separate, so they never move a plant.
+looks = Random(5120)
+FIR,SPIRE,PINE,SWEPT,LARCH,YOUNG,ASPEN,MAPLE,WILLOW = 0,1,2,3,4,5,6,9,12
+BOULDER,SPLIT,SLAB,CRAG,MOSSY,BLOCK = range(6)
+
+# Three stops of red, green and blue multipliers across a grove, in display RGB.
+TINTS = {
+    'Fir':[(.84,.95,1.08),(1,1,1),(1.2,1.12,.86)],
+    'Pine':[(.88,.96,1.04),(1,1,1),(1.15,1.08,.84)],
+    'Larch':[(.86,1.07,.9),(1,1,1),(1.06,.83,.66)],
+    'Aspen':[(.8,1.06,.9),(1,1,1),(1.03,.79,.6)],
+    'Maple':[(1.02,.7,.74),(1,1,1),(1.04,1.3,.95)],
+    'Maple 02':[(.88,1.02,.92),(1,1,1),(1.36,1.04,.62)],
+    'Willow':[(.86,1,.95),(1,1,1),(1.16,1.04,.76)],
+    'Juniper':[(.88,.98,1.1),(1,1,1),(1.16,1.06,.78)],
+    'Juniper 03':[(1.03,.8,.86),(1,1,1),(1.03,1.2,.95)],
+    'Granite':[(.9,.95,1.05),(1,.99,.98),(1.14,1.03,.94)],
+    'Meadow':[(.9,1,.95),(1,1,1),(1.1,1.02,.88)],
+}
+# Wide crowns stay out of the views past slim trees to the falls at South
+# Tarn and the woodshed at Woodcutter's Bend.
+SLENDER = [(-32,-168,30),(-49,-7,34)]
 
 
-class LodMesh(Mesh):
-    """Keep the destination of each edge collapse with the linked Blender mesh."""
-    def __init__(self):
-        super().__init__()
-        self.targets = {}
-
-    def thin(self,row,sides):
-        # Keep evenly spaced corners in winding order, including the first.
-        stride = len(row)/sides
-        for j,index in enumerate(row):
-            corner = round(j/stride)%sides
-            self.targets[index] = row[round(corner*stride)]
-
-    def pole(self,*args,branch=False):
-        root,crown = super().pole(*args)
-        self.thin(root,3)
-        self.thin(crown,1 if branch else 3)
-
-    def lump(self,*args):
-        # Each lobe retains its own colour, waist, base and peak.
-        base,(lower,waist,upper),tip = super().lump(*args)
-        self.targets.update(dict.fromkeys(lower,base))
-        self.targets.update(dict.fromkeys(upper,tip))
-        self.thin(waist,4 if len(waist)<8 else 6)
-
-    def data(self,name,material):
-        data = super().data(name,material)
-        target = data.attributes.new('Distant vertex','INT','POINT')
-        target.data.foreach_set('value',[self.targets.get(i,i) for i in range(len(self.v))])
-        return data
+def linear(c):
+    return c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4
 
 
-def fir(width,levels,green,sweep):
-    m = LodMesh()
-    m.pole((0,0,-.068),(0,0,.68),.022,'694132',7,.006)
-    for i in range(levels):
-        t = i/levels
-        phase = rand(0,tau)
-        h = .13+.68*t
-        rise = min(1-h,.37-.118*t)
-        if i==levels-1:
-            rise = 1-h
-        r = width*(1-.75*t)*(1+.11*cos(phase))
-        # Wind-pruned skirts and a bent leader. Keep the trunk on the root.
-        lean = sweep*t*t
-        shoulder = .46+.11*sin(phase)
-        c = blend(green,'93b350',t*.47)
-        n = 10
-        low,mid = [],[]
-        for j in range(n):
-            a = phase+j*tau/n
-            w = (rand(.62,.79) if j%2 else rand(.87,1.14))
-            w *= 1+.14*cos(a+phase)
-            low.append(m.point((lean+r*w*cos(a),r*w*sin(a),h+.42*(1-w)*rise)))
-            mid.append(m.point((lean+r*shoulder*w*cos(a+.07),r*shoulder*w*sin(a+.07),h+rand(.39,.52)*rise)))
-        foot = m.point((lean,0,h+rise*.14))
-        tip = m.point((sweep*(h+rise)**3,0,h+rise))
-        m.thin(low,5)
-        m.targets[foot] = low[0]
-        m.targets.update(dict.fromkeys(mid,tip))
-        m.join(low,mid,c,.12,True)
-        for j in range(n):
-            m.face((low[j],low[j-1],foot),c*.66)
-            m.face((mid[j-1],mid[j],tip),c*rand(.89,1.13))
-    return m
+def dress(obj,x,y,spread=.24):
+    """Tint a copy. Neighbors share a tone, as a grove from one root turns
+    together, with some variation from tree to tree."""
+    name = obj.data.name
+    kind = name.split()[0]
+    low,middle,high = (Vector(c) for c in TINTS.get(name,TINTS[kind]))
+    t = clamp(.5+.85*noise((x/27,y/27,len(kind)*3.1))+looks.uniform(-spread,spread))
+    c = low.lerp(middle,2*t) if t<.5 else middle.lerp(high,2*t-1)
+    c *= looks.uniform(.92,1.07)
+    obj.color = (*(linear(v) for v in c),1)
+    return obj
 
 
-def broadleaf(green,slender,spread):
-    m = LodMesh()
-    wood = 'e4c6a1' if slender else '744532'
-    m.pole((0,0,-.08),(0,0,.8),.032,wood,7,.014)
-    w = .14 if slender else .231
-    for i in range(5):
-        a = i*tau/5
-        d = spread*w*rand(.59,.9)
-        h = rand(.51,.67)+.052*sin(2*a+spread)
-        x,y = d*cos(a),d*sin(a)
-        m.pole((0,0,h-.27),(x,y,h),.015,wood,6,.008,branch=True)
-        m.lump((x,y,h+.048),(w*.83,w*.71,(.235 if slender else .177)/spread),
-               col(green)*rand(.86,1.08),6)
-    m.lump((w*(spread-1),0,.744),(w*spread,w,.285),blend(green,'ffee8e',.18),8)
-    return m
+def species(i,x,y,z,h):
+    """Keep the size and spot of each tree but choose its kind to suit the ground."""
+    grove = noise((x/43,y/43,7.7))
+    if i<ASPEN:
+        if h<4.9 and i!=SPIRE:
+            return YOUNG
+        if i==PINE:
+            # A few old pines together on the dry knolls, none toward the crags.
+            view = any(hypot(x-u,y-v)<r for u,v,r in SLENDER)
+            return SPIRE if z>16 or grove<-.05 or view else PINE
+        if i==YOUNG and abs(grove)>.24:
+            return LARCH if grove<0 else SWEPT
+        return i
+    if i>=MAPLE and z<2.8 and shore(x,y)<6.5:
+        return WILLOW
+    return i
 
 
-def boulder(pigment,sides,shoulder,cut):
-    m = LodMesh()
-    phase = rand(0,tau)
-    tilt = rand(-.25,.29)
-    outline = [(phase+tau*(i+rand(-.19,.19))/sides,rand(.84,1.14)) for i in range(sides)]
-    for k,(height,radius) in enumerate([(-.64,.76),(shoulder,1),(.74,.77),(.94,.49)]):
-        row = []
-        for a,w in outline:
-            u = a+rand(-.12,.12)
-            r = radius*w*rand(.93,1.06)
-            x,y = r*cos(u),r*sin(u)
-            # A fracture on one flank, ranging from a low skirt to a steep
-            # shoulder. Keep the upper profile that sets underwater clearance.
-            if k==1:
-                x = min(x,cut)
-            row.append(m.point((x,y,height+tilt*x+rand(-.088,.088))))
-        c = blend(pigment,'dec4ab',.093*k)
-        if not k:
-            m.face(row[::-1],col(pigment)*.59)
-            bottom = min(range(sides),key=lambda i:m.v[row[i]].z)
-            m.thin(row[bottom:]+row[:bottom],3)
-        else:
-            m.join(prev,row,c*(.64+.115*k),.116,True)
-            if k==1:
-                m.thin(row,5)
-        prev = row
-    tip = m.point((0,0,1))
-    peak = max([*prev,tip],key=lambda v:m.v[v].z)
-    m.targets.update(dict.fromkeys([*prev,tip],peak))
-    for j in range(sides):
-        m.face((prev[j-1],prev[j],tip),c*rand(.97,1.1))
-    return m
-
-
-def cloud(profile):
-    m = Mesh()
-    for x,y,w,h in profile:
-        # Broad bases and offset lobes, with depth as well as height.
-        m.lump((x,y,h*.78),(w,w*rand(.67,1.23),h),'ffbaa1',7,.12,True)
-    return m
-
-
-def grass(flowers):
-    m = Mesh()
-    for j in range(13):
-        a = rand(0,tau)
-        h = rand(.29,.9)
-        x,y = cos(a),sin(a)
-        w = rand(.12,.46)
-        root = (x*w*.51,y*w*.51,-.14)
-        tip = m.point((x*w*1.43,y*w*1.43,h))
-        ids = [m.point((root[0]+.08*cos(a+i*tau/3),root[1]+.08*sin(a+i*tau/3),root[2]))
-               for i in range(3)]
-        c = pick(['84a238','709141','b5c74c','ddbc52'])
-        m.face(ids[::-1],c)
-        for i in range(3):
-            m.face((ids[i-1],ids[i],tip),c)
-    if flowers:
-        for i in range(5):
-            x,y,h = rand(-.41,.41),rand(-.41,.41),rand(.68,1.21)
-            m.pole((x*.67,y*.67,-.09),(x,y,h),.026,'507335',4)
-            m.lump((x,y,h),(.136,.136,.101),pick(flowers),5)
-    return m
-
-
-def shrub(c):
-    m = LodMesh()
-    for x,y,z,w in [(-.46,0,.32,.56),(.12,.22,.49,.66),(.56,-.17,.24,.49),(-.05,-.42,.3,.49)]:
-        m.lump((x,y,z),(w,w,w),col(c)*rand(.91,1.06),6)
-    return m
-
-
-def library(mat):
-    def make(name,gen,variants):
-        return [gen(*v).data(f'{name} {i+1:02}',mat) for i,v in enumerate(variants)]
-    trees = make('Fir',fir,[(.211,4,'226055',.03),(.156,6,'235053',-.01),(.185,5,'34623b',.044),
-                            (.197,5,'1e524b',-.03),(.15,4,'457348',.018),(.22,4,'2d6755',-.046)])
-    trees += make('Aspen',broadleaf,[('e99b23',True,.86),('fed044',True,1.08),('c1d04a',True,1)])
-    trees += make('Maple',broadleaf,[('e87827',False,1.23),('95af38',False,.94),('eea72b',False,1.12)])
-    rocks = make('Granite',boulder,[('787583',6,.36,.67),('645d6b',8,.05,.85),('697385',7,.24,.58),
-                                   ('938985',9,.43,.82),('8b7472',6,.07,.54),('6a7580',5,.32,.88)])
-    bushes = make('Juniper',shrub,[('708c37',),('426e41',),('9da938',),('507e4c',)])
-    herbs = make('Meadow',grass,[(None,),(None,),(['ffd224','fff3a3'],),
-                                (['fff1db','f65932'],),(['8760cf','e68db8'],)])
-    return trees,rocks,bushes,herbs
-
-
-def sky(scene,mat):
-    group = collection('07  |  Cumulus',scene.collection)
-    patterns = [
-        [(-.32,0,.2,.071),(-.09,.045,.29,.15),(.09,0,.215,.235),(.28,.03,.2,.087)],
-        [(-.41,.02,.12,.054),(-.24,0,.17,.096),(0,0,.26,.187),(.25,.02,.24,.083),(.49,0,.085,.037)],
-        [(-.24,.04,.21,.17),(-.06,.0,.221,.271),(.17,.1,.208,.118),(.31,0,.17,.071)],
-        [(-.31,0,.22,.075),(-.1,.04,.24,.102),(.16,0,.26,.061),(.4,.06,.17,.043)],
-        [(-.31,0,.12,.063),(-.18,.05,.16,.125),(.03,.03,.22,.165),(.24,-.03,.18,.11)]
-    ]
-    models = [cloud(p).data(f'Cumulus {i+1:02}',mat) for i,p in enumerate(patterns)]
-    for i in range(62):
-        a = (i+rand(-.28,.28))*tau/23
-        distance = rand(137,229) if i<23 else rand(265,435)
-        z = rand(84,123) if i<23 else rand(151,204)
-        obj = place(group,pick(models),(distance*cos(a),distance*sin(a),z),
-                    rand(29,75) if i<23 else rand(52,113),rand(-.83,.78))
-        obj.visible_shadow = False
-    for i,x,y,z,w in [(1,-15,281,29,31),(4,55,298,30,27),(2,23,301,18,17),
-                      (3,4,322,23,13),(1,-63,287,42,14),(0,69,312,40,13),
-                      (1,-32,309,21,19),(3,39,301,22,12)]:
-        place(group,models[i],(x,y,z),(w,.55*w,.68*w),-.08).visible_shadow = False
+def stone_kind(i,x,y,z,slope,damp):
+    """Worn boulders by the water, moss in the woods, crags and slabs up high."""
+    if z>21 or slope<.74:
+        return {BOULDER:SLAB,MOSSY:CRAG,SPLIT:CRAG}.get(i,i)
+    if damp<1.6:
+        return {CRAG:BOULDER,BLOCK:SPLIT}.get(i,i)
+    if noise((x/19,y/19,2.3))>.02:
+        return {BOULDER:MOSSY,CRAG:MOSSY}.get(i,i)
+    return i
 
 
 def populate(scene,basin,mats):
-    trees,rocks,bushes,herbs = library(mats['land'])
+    trees,rocks,bushes,herbs,_ = library(mats['land'])
+    # The models have their own seeds. Skip the draws they once took from
+    # these two to keep every tree, stone and landmark in place.
+    rng.getrandbits(32*3835)
+    geometry.rng.getrandbits(32*13834)
     forest = collection('03  |  Woodlands',scene.collection)
     grove = collection('04  |  Junipers',scene.collection)
     stone = collection('05  |  Granite & shingle',scene.collection)
     field = collection('06  |  Alpine flowers & sedges',scene.collection)
     bins = {}
 
-    def plant(i,x,y,h):
+    def plant(i,x,y,h,*,chosen=False):
         if 5<x<17 and 96<y<115 or 15<x<26 and 103<y<112:
             return
         if y>130 and abs(x-10)<.61*(y-102):
@@ -233,7 +115,13 @@ def populate(scene,basin,mats):
                         return
         bins.setdefault((a,b),[]).append((x,y,h))
         x = bank_x(x,y)
-        place(forest,trees[i],(x,y,basin.ground(x,y)[0]),h,rand(0,tau))
+        z = basin.ground(x,y)[0]
+        if not chosen:
+            i = species(i,x,y,z,h)
+        w = h*looks.uniform(.9,1.12)
+        obj = place(forest,trees[i],(x,y,z),(w,w*looks.uniform(.93,1.07),h),rand(0,tau))
+        obj.rotation_euler.x,obj.rotation_euler.y = looks.gauss(0,.018),looks.gauss(0,.018)
+        dress(obj,x,y)
 
     def rock(x,y,s):
         if y>135 and abs(x-10)<.58*(y-102):
@@ -244,8 +132,12 @@ def populate(scene,basin,mats):
         if z<-.61*s or n<.5:
             return
         x = bank_x(x,y)
-        z = basin.ground(x,y)[0]
-        place(stone,pick(rocks),(x,y,z-.062*s),(s,s*rand(.62,1.22),s*rand(.45,1.14)),rand(0,tau))
+        z,slope = basin.ground(x,y)
+        kind = stone_kind(pick(range(len(rocks))),x,y,z,slope,shore(x,y))
+        obj = place(stone,rocks[kind],(x,y,z-.062*s),(s,s*rand(.62,1.22),s*rand(.45,1.14)),rand(0,tau))
+        # Settle each one at its own angle.
+        obj.rotation_euler.x,obj.rotation_euler.y = looks.gauss(0,.07),looks.gauss(0,.07)
+        dress(obj,x,y)
 
     def green(x,y,s,flowers=False):
         if y>158 and abs(x-10)<.68*(y-102) and not flowers:
@@ -260,7 +152,8 @@ def populate(scene,basin,mats):
         if flowers:
             mesh = pick(herbs)
         else:
-            mesh = pick(bushes)
+            # Spreading juniper is the most common. The red one keeps to its own patches.
+            mesh = bushes[(0,1,2 if noise((x/16,y/16,5.2))>-.05 else 1,0)[pick(range(4))]]
         yaw = rand(0,tau)
         if 15.8<x<19.2 and 5.1<y<8.2:
             return
@@ -271,7 +164,7 @@ def populate(scene,basin,mats):
         if not flowers and away.length<1.4:
             x,y = Vector(WELL[-1])+away.normalized()*1.65
             z = basin.ground(x,y)[0]
-        place(field if flowers else grove,mesh,(x,y,z-.043*s),s,yaw)
+        dress(place(field if flowers else grove,mesh,(x,y,z-.043*s),s,yaw),x,y)
 
     # Place the orchard and the trees that frame the bridge by hand.
     for site in [(6,12.1,12.6,6.9),(9,24.78,12.89,5.9),(7,25.7,6.6,5.38),
@@ -281,7 +174,7 @@ def populate(scene,basin,mats):
                  (3,-9.8,5.2,9.5),(0,-12.3,6.2,6.6),(8,-8.2,6.9,5.3),
                  (1,-14.8,-6.2,8.2),(5,-17.4,-6.1,6.8),(6,-12,-9.8,4.5),
                  (4,12.6,-10.4,7.1),(6,10.76,-11.8,5.9),(3,15,-11.8,8.3)]:
-        plant(*site)
+        plant(*site,chosen=True)
 
     # Uneven stands and open glades, with the same range of scales on all sides.
     for _ in range(535):
@@ -380,6 +273,7 @@ def populate(scene,basin,mats):
             plant(pick([0,1,2,3]),x+rand(-.93,.93)*w,y+rand(-.87,.87)*h,rand(4,10))
     lotus_point(scene,basin,mats['land'],rocks,herbs)
     sky(scene,mats['cloud'])
+    geometry.rng.getrandbits(32*4242)
     return rocks
 
 
@@ -410,11 +304,11 @@ def lotus_point(scene, basin, mat, rocks, herbs):
         for x,y,w,h in [(2.91,.75,.71,.82),(2.32,1.09,.52,.41),(3.12,-.51,.84,.53),
                         (2.5,-1.48,.65,.45),(1.95,1.75,.33,.25),(1.78,-1.68,.47,.26)]:
             p = POINT+Vector((s*x,y+rand(-.22,.22),-.21))
-            place(group,pick(rocks),p,(w,w*rand(.6,1.2),h*rand(.77,1.15)),rand(0,tau))
+            dress(place(group,pick(rocks),p,(w,w*rand(.6,1.2),h*rand(.77,1.15)),rand(0,tau)),p.x,p.y)
         def pebble(x,y,size):
             z,_ = basin.ground(x,y)
             w = rand(.56,1)*size
-            place(group,pick(rocks),(x,y,z),(w,w*.81,w*rand(.42,.88)),rand(0,tau))
+            dress(place(group,pick(rocks),(x,y,z),(w,w*.81,w*rand(.42,.88)),rand(0,tau)),x,y,.5)
         for _ in range(31):
             pebble(POINT.x+s*rand(1.68,3.52),POINT.y+rand(-2.28,2.18),.18)
         # Split the island scatter evenly between the two passes.

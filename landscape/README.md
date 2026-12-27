@@ -90,6 +90,8 @@ Choose a camera under **Scene Properties → Camera**.
 
 Trees, rocks and clouds use linked mesh data. Edit a mesh in Edit Mode to
 change its whole family. To change a single copy, make its mesh single-user first.
+**Object Properties → Viewport Display → Color** tints one copy in renders and
+in the browser. Solid shading shows the mesh colors without it.
 
 The [before and after views](detail/README.md) show the dormer and
 porch joinery, the braced bridge with lanterns and the jetty ladder and
@@ -107,6 +109,27 @@ approaches and calls the meadow, woodlot, bench, campfire and apiary
 builders. Edit the browser camera positions, sightlines and
 map labels in [`flight.js`](../src/flight.js). [`hud.js`](../src/hud.js)
 places the markers on the map and shows the Lemur menu at Lotus Point.
+
+### Woods, stones and sky
+
+[`library.py`](model/valley/library.py) builds the linked models: firs, a Scots
+pine, golden larch, birches, maples, an oak and a bank willow, six shapes of
+granite, three shrubs, grasses and flowers. Each has its own random seed, so
+you can change one without moving anything in the valley.
+
+[`nature.py`](model/valley/nature.py) places them. `species` and `stone_kind`
+choose a model to suit the ground: pines on the knolls, willows on the banks,
+moss in the woods and crags on the slopes. `TINTS` sets the range of colors in
+each family. Neighbors share a tone. Bark and berries keep their own color
+through the `Untinted` face attribute.
+
+[`undergrowth.py`](model/valley/undergrowth.py) runs last. It tints the turf
+under the trees, beds ledges into the bare slopes and fills
+**21 | Forest floor** with ferns, reeds, windfalls, stumps and toadstools.
+`Clearing` keeps them off the trails and away from the landmarks.
+
+[`clouds.py`](model/valley/clouds.py) shapes seven cumulus from the domes listed
+in `CUMULUS` and two high wisps, and sets them around the valley.
 
 ### Juniper Crossing cottage
 
@@ -387,7 +410,7 @@ changing the saved scene.
 ### Model sources
 
 Edit the river sections and lanes in `model/valley/terrain.py`, the cottage in
-`cottage.py`, the well in `well.py`, the bridge and fences in `homestead.py`, the mine in `mine.py`, the linked models and placement in `nature.py`, and the
+`cottage.py`, the well in `well.py`, the bridge and fences in `homestead.py`, the mine in `mine.py`, the linked models in `library.py`, their placement in `nature.py`, and the
 camera waypoints in `flight.py`.
 
 The west lane ends at a timbered mine in the **13 | West adit** collection.
@@ -424,11 +447,11 @@ packs the breathing and blinking offsets separately. It also exports the head
 pivot and orientation at each sample and the eye offsets. Three.js applies
 these to the live camera position, easing the eyes toward it faster than the
 head. It groups linked meshes and copies per-face colors and transforms.
-For firs, aspens, maples, junipers and granite, [nature.py](model/valley/nature.py)
+For trees, junipers and granite, [library.py](model/valley/library.py)
 stores the index of each corner's destination in the `Distant vertex` point
-attribute. The exporter writes those positions and the indices of the
-triangles that survive the transition. Rebuild the scene before exporting
-if you change those meshes or their vertex order.
+attribute and its place in `Distant position`. The exporter writes those
+positions and the indices of the triangles that survive the transition.
+Rebuild the scene before exporting if you change those meshes or their vertex order.
 
 Animated loops are stored as the change from one key to the next, which
 compresses to about a third of the size.

@@ -284,7 +284,7 @@ def garden(basin,mat):
         for j in range(3):
             u,v = x+rand(-.65,.65),y+rand(-.53,.53)
             z,_ = basin.ground(u,v)
-            data = bpy.data.meshes[pick(('Juniper 01','Juniper 02','Juniper 04'))]
+            data = bpy.data.meshes[pick(('Juniper 01','Juniper 02','Juniper 01'))]
             place(group,data,(u,v,z-.05),rand(.32,.74),rand(0,tau))
 
     # Small, sun-bleached chips at the foot of the ferns.

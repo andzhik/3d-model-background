@@ -14,6 +14,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from valley import apiary, cottage, fish, lakeview, meadow, well, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
+from valley.library import TREES
 from valley.terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, LANDING, SITES, samples
 from valley.yoga import PERIOD, POSES, BLINKS
 
@@ -972,14 +973,13 @@ def check(scene):
         assert all(face.calc_area()>1e-10 for face in bm.faces), mesh.name
         bm.free()
     print(f'{len(objects)} meshes from {len(uses)} unique data blocks')
-    tree_names = ('Fir ','Aspen ','Maple ')
-    for prefix in [tree_names,('Granite ',),('Cumulus ',),('Driftwood ',),('Pondweed ',)]:
+    for prefix in [TREES,('Granite ',),('Cumulus ',),('Driftwood ',),('Pondweed ',)]:
         counts = [n for mesh,n in uses.items() if mesh.name.startswith(prefix)]
         assert len(counts)>1 and min(counts)>1
         print(f'{prefix}: {sum(counts)} instances, {len(counts)} variants')
 
     for o in objects:
-        if o.data.name.startswith(tree_names):
+        if o.data.name.startswith(TREES):
             x,y,z = o.location
             hit,p,*_ = terrain.ray_cast((x,y,350),(0,0,-1))
             assert hit and abs(p.z-z)<.002, (o.name,p.z,z)

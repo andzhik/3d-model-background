@@ -41,6 +41,21 @@ def pigment(name,kind='land'):
     color.layer_name='Tint'
     base = color.outputs[0]
     if kind=='land':
+        # Object color tints each copy of a linked plant or stone. Bark and
+        # berries are marked to keep their own color.
+        copy = node(tree,'ObjectInfo',-1260,190)
+        keep = node(tree,'Attribute',-1260,30)
+        keep.attribute_name = 'Untinted'
+        tinted = node(tree,'MixRGB',-835,120)
+        tinted.blend_type = 'MULTIPLY'
+        invert = node(tree,'Math',-1040,30)
+        invert.operation = 'SUBTRACT'
+        invert.inputs[0].default_value = 1
+        links.new(keep.outputs['Fac'],invert.inputs[1])
+        links.new(invert.outputs[0],tinted.inputs[0])
+        links.new(base,tinted.inputs[1])
+        links.new(copy.outputs['Color'],tinted.inputs[2])
+        base = tinted.outputs[0]
         # Fade submerged surfaces by depth within each triangle. The lake
         # bed has much larger faces than the moving surface above it.
         position = node(tree,'NewGeometry',-1260,-205)

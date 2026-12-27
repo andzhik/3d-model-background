@@ -8,6 +8,7 @@ from mathutils.kdtree import KDTree
 from . import apiary, campfire, geometry, lakeview, meadow, woodlot
 from .geometry import Mesh, collection, place
 from .homestead import BARK, CREAM, TEAL
+from .library import TREES
 from .terrain import BELL, BENCH, BEND, CART, EMBER, FOOT, FORK, HONEY, SITES, samples
 
 rng = Random(238)
@@ -46,13 +47,14 @@ def clear(basin):
                 continue
             _,i,d = line.find((x,y,0))
             gap = min(hypot(x-u,y-v)-r for (u,v,h),r in SITES)
-            size = max(obj.scale)
-            if obj.data.name.startswith(('Fir ','Maple ','Aspen ')):
+            tree = obj.data.name.startswith(TREES)
+            size = obj.scale.z if tree else max(obj.scale)
+            if tree:
                 # A tall crown also raises the web clearance grid to either
                 # side. Keep smaller trees on the verge where there is room.
                 height = min(size,(d-.76)*1.16+basin.ground(*route[i])[0]-z,(gap-.65)*1.15)
                 if height>3.15:
-                    obj.scale = (height,)*3
+                    obj.scale *= height/size
                     continue
             elif gap>size and d>size+.74:
                 continue
