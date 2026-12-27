@@ -1,5 +1,6 @@
-"""Snowmelt from a high basin beyond the western ridge. It tumbles down a gully,
-winds over the meadow, drops off the upper fall and feeds the pool of the falls.
+"""Snowmelt from a high basin beyond the western ridge. It leaps down a gully from
+pool to pool, winds over the meadow, drops over the two tiers of the upper fall
+and feeds the pool of the falls.
 
 Runs once everything has been planted, with its own seeds, so that only the
 growth along its banks makes way.
@@ -15,7 +16,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import delaunay_2d_cdt
 
 from .geometry import Mesh, UP, blend, collection, cycle, place, smooth
-from .nature import dress, stone_kind
+from .nature import BLOCK, BOULDER, MOSSY, SPLIT, dress, stone_kind
 from .terrain import cubic
 from .waterfall import BROOK, GRAVITY, SITE, PERIOD, fleck
 
@@ -32,9 +33,13 @@ COURSE = [
     (-76,-116.5,11.2,4.2),(-71,-113,10.95,3.4),(-66.6,-109.2,10.85,3),(-61.6,-107.2,10.75,2.8),
     (-57.6,-108.8,10.6,2.8),(-55.9,-112.6,10.6,3.6),
 ]
-CASCADE = 8,15  # Ledges between these two points
+CASCADE = 7,15  # A chain of falls and pools between these two points
+LEDGES = .8,1.3,.7,1.5,.9,1.2,.65,1.1  # Their relative heights
 OUTLET = 6  # Where the tarn narrows to a stream
 LIP = 24  # The upper fall drops from here to the next point
+TIER,SHELF = 4.4,2.1  # Height of its first tier, and the length of the shelf below
+CLIFF = 4  # Samples from a lip to the foot of the rock behind the water
+FAR = -207  # Falls west of here are only seen from a distance and need less detail
 STEP = 2  # Frames per key
 CENTER = Vector((-168,-164,0))
 STRIDE = .25
@@ -65,45 +70,62 @@ class Course:
         self.along = along/np.hypot(*along.T)[:,None]
         self.left = np.column_stack((-self.along[:,1],self.along[:,0]))
 
-        # Breaks in slope. The ground has a row of points at every one.
+        # Each fall is a lip, the level it leaves and the level where it lands.
         breaks = [(marks[i],p[2]) for i,p in enumerate(COURSE)]
         first,last = CASCADE
-        fine = np.interp(np.arange(len(plan)),*zip(*breaks))
-        top,foot,ledges = COURSE[first][2],COURSE[last][2],8
-        steps = []
-        for k in range(ledges):
-            a,b = (marks[first]+int(np.argmax(fine[marks[first]:]<=top+(foot-top)*(k+e)/ledges)) for e in (0,1))
-            steps += [(a,top+(foot-top)*k/ledges),(a+round(.56*(b-a)),top+(foot-top)*(k+.16)/ledges)]
-        breaks = breaks[:first]+steps+breaks[last:]
+        slope = np.interp(np.arange(len(plan)),*zip(*breaks))
+        top,foot = COURSE[first][2],COURSE[last][2]
+        falls,high = [],top
+        for h in LEDGES:
+            low = high-(top-foot)*h/sum(LEDGES)
+            # Halfway down, so that the pools cut into the hill as much as they stand out.
+            lip = marks[first]+int(np.argmax(slope[marks[first]:]<=(high+low)/2))
+            falls.append((lip,high-.1,low))
+            high = low
         self.outlet,self.lip = marks[OUTLET],marks[LIP]
-        # Rock drops away under the lip and the water leaves it in an arc.
         high,low = COURSE[LIP][2],COURSE[LIP+1][2]
-        at = next(i for i,b in enumerate(breaks) if b[0]==self.lip)
-        breaks.insert(at+1,(self.lip+4,low))
+        shelf = RUN*sqrt(2*TIER/GRAVITY)+SHELF
+        falls += [(self.lip,high,high-TIER),(self.lip+round(shelf/STRIDE),high-TIER-.06,low)]
+
+        # Breaks in slope. The ground has a row of points at every one. Rock
+        # drops away under each lip and the water leaves it in an arc.
+        breaks = [b for i,b in enumerate(breaks) if not first<i<last]
+        breaks += [b for lip,high,low in falls for b in ((lip,high),(lip+CLIFF,low))]
+        breaks = sorted(dict(breaks).items())
         self.breaks = [i for i,_ in breaks]
         self.bed = np.interp(np.arange(len(plan)),*zip(*breaks))
         self.level = self.bed.copy()
-        t = (self.s-self.s[self.lip])/RUN
-        falling = (t>0)&(t<sqrt(2*(high-low)/GRAVITY))
-        self.level[falling] = high-GRAVITY*t[falling]**2/2
-        self.foot = int(np.nonzero(falling)[0][-1])+1
-        self.falling = falling
+        self.fall = np.full(len(plan),-1)  # Which fall a sample is in, if any
+        self.falls = []
+        for k,(lip,high,low) in enumerate(falls):
+            t = (self.s-self.s[lip])/RUN
+            falling = (t>0)&(t<sqrt(2*(high-low)/GRAVITY))
+            self.level[falling] = high-GRAVITY*t[falling]**2/2
+            self.fall[falling] = k
+            self.falls.append((lip,int(np.nonzero(falling)[0][-1])+1,high,low))
+        self.falling = self.fall>=0
+        self.foot = self.falls[-1][1]
+        # The gully pinches the water at each lip and opens into a pool below.
+        ledges = self.falls[:len(LEDGES)]
+        pinch = [(marks[first]-12,1)]+[b for lip,foot,*_ in ledges for b in ((lip,.84),(foot+5,1.22))]+[(marks[last]+8,1)]
+        self.width *= np.convolve(np.pad(np.interp(np.arange(len(plan)),*zip(*pinch)),3,'edge'),np.ones(7)/7,'valid')
         drop = np.maximum(0,-np.gradient(self.level,self.s))
         self.steep = np.convolve(drop,np.ones(7)/7,'same')
         # Slip below the surface of the pool instead of ending at an edge.
         end = self.s[-1]-self.s
         self.level -= .62*np.clip(1-end/3.4,0,1)
         speed = 2+2.6*np.sqrt(np.minimum(self.steep,1))
-        speed[falling] = RUN
+        speed[self.falling] = RUN
         self.time = np.append(0,np.cumsum(2*np.diff(self.s)/(speed[1:]+speed[:-1])))
+        self.wide = np.arange(len(plan))<marks[last]+8  # Where the edges aren't parallel to the course
 
         # The water reaches a little way under its banks.
         self.half = np.array([self.reach(np.arange(len(plan)),side,UNDER) for side in (-1,1)])
 
     def reach(self,i,side,out):
-        """How far to go sideways to be this far outside the edge, also where the tarn widens."""
+        """How far to go sideways to be this far outside the edge, also where the water widens."""
         far = self.width[i]+out
-        wide = i<self.outlet
+        wide = self.wide[i]
         for _ in range(12):
             p = self.plan[i[wide]]+self.left[i[wide]]*side*far[wide,None]
             far[wide] += out-self.margin(p)[0]
@@ -123,6 +145,12 @@ class Course:
     def point(self,i,u=0,z=0):
         x,y = self.plan[i]+self.left[i]*u*self.width[i]
         return Vector((x,y,self.level[i]+z))
+
+    def ride(self,time,u):
+        """Where the current has carried a point by this time, and the section it has passed."""
+        i = min(int(np.searchsorted(self.time,time,'right'))-1,len(self.s)-10)
+        part = (time-self.time[i])/(self.time[i+1]-self.time[i])
+        return i,self.point(i,u).lerp(self.point(i+1,u),part)
 
     def axes(self,i):
         """Downstream along the surface, left and up from it."""
@@ -146,6 +174,7 @@ def graded(line,x,y,z,edge,i):
     return min(max(z,shore-SLOPE*(edge-BANK)),shore+.95*(edge-BANK))
 
 
+OVERLOOK = 6,-164  # Above the tarn, where both falls line up
 RADIUS,SPACING = 6.8,4.2  # Ground replaced on each side, and metres between its sections
 
 
@@ -258,14 +287,19 @@ def settle(scene,basin,line,old):
     """Clear the banks, then let the growth beside them follow the new ground."""
     objects = [o for o in scene.objects if o.type=='MESH' and o.data.users>1 and o.location.z>-.5]
     lip,pool = Vector(line.plan[line.lip]),Vector(line.plan[line.foot+22])
+    sides = [Vector(line.plan[i]) for lip_,foot,*_ in line.falls for i in (lip_,foot)]
+    sight = (Vector(OVERLOOK)-lip).normalized()
     doomed = []
     for obj,edge in zip(objects,line.margin([o.location.xy for o in objects])[0]):
         if edge>36:
             continue
         tall = max(obj.dimensions)>4
         p = obj.location.xy
-        # Leave a view of the upper fall from over the tarn.
-        if edge<(2.6 if tall else .9) or tall and ((p-lip).length<11 or (p-pool).length<11):
+        # Leave room for the crags beside each fall and a view of the upper one from over the tarn.
+        crag = min((p-q).length for q in sides)<7.5
+        ahead = (p-lip).dot(sight)
+        view = 0<ahead<34 and abs((p-lip).cross(sight))<6.5
+        if edge<(2.6 if tall else .9) or tall and (crag or view or (p-lip).length<11 or (p-pool).length<11):
             doomed.append(obj)
             continue
         change = basin.ground(*p)[0]-old(*p)[0]
@@ -280,12 +314,59 @@ def rows(line):
     """Closer sections where the water steepens."""
     result,i = [],0
     last = len(line.s)-1
+    stops = [*line.breaks,*(foot for _,foot,*_ in line.falls),last]
     while i<last:
         result.append(i)
-        gap = 2 if line.falling[i] else 4 if line.steep[i]>.45 else 6 if line.steep[i]>.12 else 8
-        stop = min([b for b in (*line.breaks,line.foot,last) if b>i])
+        gap = 1 if line.falling[i] else 4 if line.steep[i]>.45 else 6 if line.steep[i]>.12 else 8
+        stop = min(b for b in stops if b>i)
         i = stop if stop-i<1.5*gap else i+gap
     return result+[last]
+
+
+def columns(line,i):
+    """Points across the surface. The nearer falls have a finer sheet from lip to foot."""
+    return 21 if any(lip<=i<=foot and line.plan[lip][0]>FAR for lip,foot,*_ in line.falls) else 11
+
+
+def folds(k,u):
+    """Uneven rock at the lip shapes each curtain differently."""
+    return .06+.15*cos(12*u+2.1*k)+.085*sin(27*u+1.3*k)-.22*u**4
+
+
+def brink(k,u):
+    """How far the water carries past the lip before it drops, over broken rock."""
+    return .24+.15*cos(5*u+1.7*k)+.1*cos(14*u+2.9*k)
+
+
+def notch(k,u):
+    """How deep the water has worn the lip."""
+    return .13+.09*cos(6*u+2.3*k)+.05*cos(17*u+k)
+
+
+def lane(k,j,drop):
+    """How white a curtain is at one column and depth. Some lanes fade and others grow."""
+    return .24+.25*cos(1.65*j+1.9*k)+.15*cos(.73*j+.8*k+1.7*drop)
+
+
+def strip(upper,lower):
+    """Triangles between two rows of points, halving or doubling the columns."""
+    a,b = len(upper)-1,len(lower)-1
+    if a==b:
+        for j in range(b):
+            yield j,(lower[j],lower[j+1],upper[j+1])
+            yield j,(lower[j],upper[j+1],upper[j])
+    elif b>a:
+        for j in range(a):
+            p,q,(c,d,e) = upper[j],upper[j+1],lower[2*j:2*j+3]
+            yield 2*j,(c,d,p)
+            yield 2*j,(d,q,p)
+            yield 2*j+1,(d,e,q)
+    else:
+        for j in range(b):
+            p,q,(c,d,e) = lower[j],lower[j+1],upper[2*j:2*j+3]
+            yield 2*j,(p,d,c)
+            yield 2*j,(p,q,d)
+            yield 2*j+1,(q,e,d)
 
 
 def water(seconds,line,sections):
@@ -293,88 +374,140 @@ def water(seconds,line,sections):
     m = Mesh()
     r = Random(812)
     phase = seconds/PERIOD
-    columns = 11
     previous = None
     for i in sections:
         flow,left,up = line.axes(i)
-        fall = line.falling[i]
+        k,n = line.fall[i],columns(line,i)
         rough = min(1,1.4*line.steep[i])
-        half = [line.width[i]+.03]*2 if fall else line.half[:,i].tolist()
+        half = [line.width[i]+.03]*2 if k>=0 else line.half[:,i].tolist()
         a = tau*(phase-line.time[i]/PERIOD)
         center = Vector((*line.plan[i],line.level[i]))-CENTER
+        shelf = next((f for f,b in enumerate(line.falls) if b[0]==i),k)
+        if k>=0:
+            lip,foot,high,low = line.falls[k]
+            # Smooth where it leaves the rock and where it lands.
+            loose = smooth(0,.8,line.s[i]-line.s[lip])*smooth(0,.7,line.s[foot]-line.s[i])
         ring = []
-        for j in range(columns):
-            u = 2*j/(columns-1)-1
+        for j in range(n):
+            u = 2*j/(n-1)-1
             calm = 1-u**4
-            ripple = .034*sin(a+2.6*u)+.022*sin(2*a-5*u)+rough*(.075*sin(2*a+7*u)+.06*sin(9*u+.3*i))
+            ripple = .034*sin(a+2.6*u)+.022*sin(2*a-5*u)
+            if k<0:
+                ripple += .5*rough*(.075*sin(2*a+7*u)+.06*sin(9*u+.3*i))
             if i in (0,sections[-1]):
                 calm,ripple = 1,-.4*u*u  # Both ends stay still, arched and out of sight.
             p = center+left*(half[u>0]*u)+up*ripple*calm
-            if fall:
-                p += up*(.11*cos(9*u)+.07*sin(22*u)-.24*u**4)+left*.09*u**3*sin(3*a+u)
-            elif 0<i<sections[-1]:
+            if k>=0:
+                p += up*loose*(folds(k,u)+.07*sin(3*a+7*u)+.04*sin(5*a-11*u))+left*.09*u**3*sin(3*a+u)
+            elif 0<i<sections[-1] and not any(lip<=i<=foot for lip,foot,*_ in line.falls):
                 p += flow*r.uniform(-.2,.2)*calm
+            if shelf>=0:
+                lip,foot,*_ = line.falls[shelf]
+                spill = calm*smooth(0,1.2,line.s[foot]-line.s[i])
+                p += (Vector((*line.along[i],0))*brink(shelf,u)-UP*notch(shelf,u))*spill
             ring.append(m.point(p))
         for e in (1,-1):
             ring.append(m.point(center+left*(half[e>0]*e)-up*.5))
         if previous:
-            slope = smooth(.1,.9,line.steep[i])
-            churn = .5*smooth(16,0,i-line.foot)*(i>=line.foot)+.16*smooth(12,2,sections[-1]-i)
-            for j in range(len(ring)):
-                q,s,t,v = ring[j-1],ring[j],previous[j],previous[j-1]
-                foam = slope*(.46+.1*cos(1.9*j+.6)+.16*sin(.62*i+2.3*j))+churn
-                base = blend('1c7a9e','38b0cc',.25+.75*slope)
-                for f in ((q,s,t),(q,t,v)):
-                    m.face(f,blend(base*r.uniform(.93,1.07),'e5fcff',foam+r.uniform(-.09,.14)*(1+slope)))
+            churn = .16*smooth(12,2,sections[-1]-i)
+            for lip,foot,high,low in line.falls:
+                if i>=foot:
+                    # Foam from each plunge drifts across the pool.
+                    churn += min(.95,.45+.12*(high-low))*smooth(5.6,-.6,line.s[i]-line.s[foot])
+            slope = 0 if k>=0 else smooth(.1,.9,line.steep[i])
+            if k>=0:
+                lip,foot,high,low = line.falls[k]
+                base = blend('2191b6','3bb3ce',smooth(0,1.4,high-line.level[i]))
+                drop = (high-line.level[i])/(high-low)
+            else:
+                base = blend('1c7a9e','38b0cc',.25+.6*slope)
+            surface,upper = ring[:n],previous[:-2]
+            shades = [r.uniform(-.06,.09) for _ in range(20)]
+            for j,f in strip(upper,surface):
+                j *= 20//max(len(surface)-1,len(upper)-1)
+                if k>=0:
+                    # Lanes run the whole height of the curtain and whiten toward the pool.
+                    white = .5*smooth(.5+.2*cos(2.3*j+k)+.12*cos(5.1*j),1.05,drop)
+                    foam = lane(k,j,drop)*smooth(-.1,.8,high-line.level[i])+white+shades[j]+r.uniform(-.025,.025)
+                else:
+                    foam = churn*(.78+.3*cos(1.9*j+.7*i))+.3*slope+r.uniform(-.09,.14)
+                m.face(f,blend(base*r.uniform(.96,1.04),'e5fcff',foam))
+            under = blend(base,'e5fcff',.2)
+            edge = [surface[-1],*ring[-2:],surface[0]]
+            above = [upper[-1],*previous[-2:],upper[0]]
+            for j in range(3):
+                q,s,t,v = edge[j],edge[j+1],above[j+1],above[j]
+                m.face((q,s,t),under)
+                m.face((q,t,v),under)
         else:
             m.face(ring,'277891')
         previous = ring
     m.face(ring[::-1],'277891')
 
-    # White crests ride the current for one period, growing and shrinking
-    # at the ends of their run. Most gather on the cascades and the fall.
-    weight = np.cumsum(.05+np.minimum(line.steep,1.2)*(line.plan[:,0]>-214)+.16*(line.plan[:,0]>-190)+.7*line.falling)
-    for k in range(240):
-        start = line.time[int(np.searchsorted(weight,r.random()*weight[-1]))]
+    # White crests ride the current for one period, growing and shrinking at the
+    # ends of their run. Most of them stream down the falls and stretch as they go.
+    near = line.plan[:,0]
+    weight = np.cumsum(.05+.5*np.minimum(line.steep,1.2)*(near>FAR)+.12*(near>-190)
+                       +line.falling*(.25+.75*(near>FAR)+1.6*(near>-100)))
+    for n in range(300):
+        start = line.time[int(np.searchsorted(weight,r.random()*weight[-1]))]-.45*PERIOD
         t = (phase+r.random())%1
-        i = min(int(np.searchsorted(line.time,start+PERIOD*t)),len(line.s)-10)
+        u = r.uniform(-.9,.9)
+        i,p = line.ride(max(start,1)+PERIOD*t,u)
         flow,left,up = line.axes(i)
-        white = min(1,1.3*line.steep[i])
+        k = line.fall[i]
         size = .16+.84*smooth(0,.2,t)*smooth(1,.8,t)  # The web export keeps 4 mm steps.
-        p = line.point(i,r.uniform(-.86,.86),0)-CENTER+up*(.05+.12*white)
-        fleck(m,p,flow*(r.uniform(.2,.4)+.3*white)*size,left*r.uniform(.07,.17)*size,up*.07*size,
-              blend('8fdcec','ffffff',.35+.65*r.random()))
+        length,width,front = r.uniform(.2,.4),r.uniform(.06,.15),r.uniform(.04,.16)
+        if k>=0:
+            lip,foot,high,low = line.falls[k]
+            speed = sqrt(RUN**2+2*GRAVITY*(high-line.level[i]))
+            loose = smooth(0,.8,line.s[i]-line.s[lip])*smooth(0,.7,line.s[foot]-line.s[i])
+            front += loose*folds(k,u)
+            length *= .6+.3*speed
+            spill = (1-u**4)*smooth(0,1.2,line.s[foot]-line.s[i])
+            p += (Vector((*line.along[i],0))*brink(k,u)-UP*notch(k,u))*spill
+        p += up*(.03+front)-CENTER
+        fleck(m,p,flow*length*size,left*width*size,up*.07*size,blend('8fdcec','ffffff',.4+.6*r.random()))
 
-    foot = line.foot
+    for lip,foot,high,low in line.falls:
+        plunge(m,r,line,phase,lip,foot,high-low)
+    return m
+
+
+def plunge(m,r,line,phase,lip,foot,height):
+    """Boiling foam, spray and spreading waves where a fall lands."""
+    near,far = line.plan[foot][0]>-100,line.plan[lip][0]<FAR
     flow,left = Vector((*line.along[foot],0)),Vector((*line.left[foot],0))
     impact = line.point(foot)-CENTER
     impact.z = line.bed[foot]
-    half = line.width[line.lip]
-    for k in range(34):
+    half = line.width[lip]
+    power = min(1.2,.7+.08*height)
+    for n in range(round(half*(8 if near else 3.5 if far else 7))):
         a = tau*(phase*3+r.random())
-        p = impact+left*r.uniform(-1.04,1.04)*half+flow*r.uniform(-.7,.9)+UP*(.05+.09*sin(a))
-        fleck(m,p,UP*(.3+.11*cos(a)),left*r.uniform(.34,.85),flow*r.uniform(.35,.8),
-              blend('74d6e4','ffffff',r.random()))
-    for k in range(44):
+        p = impact+left*r.uniform(-1.04,1.04)*half+flow*(1.9*r.random()**1.6-.75)+UP*(.06+.1*sin(a))
+        fleck(m,p,UP*(.36+.13*cos(a))*power,left*r.uniform(.34,.9)*power,flow*r.uniform(.35,.85)*power,
+              blend('8adcec','effcff',r.random()))
+    for n in range(0 if far else round(half*(11 if near else 5))):
         t = (phase*2+r.random())%1
         p = impact+left*r.uniform(-1,1)*half
-        p += (left*r.uniform(-1.1,1.1)+flow*r.uniform(-.4,2.2))*t
-        p.z += 4*t*(1-t)*r.uniform(.5,1.1)-.1
-        size = r.uniform(.036,.105)
+        p += (left*r.uniform(-1.2,1.2)+flow*r.uniform(-.4,2.3))*t
+        p.z += 4*t*(1-t)*r.uniform(.5,1.35)*power-.1
+        size = r.uniform(.04,.115)*(1 if near else 1.35)
         fleck(m,p,UP*size*1.38,left*size,flow*size,blend('b4edf5','ffffff',r.random()))
-    for k in range(2):
-        t = (phase+k/2)%1
+    if foot!=line.foot:
+        return
+    for n in range(2):
+        t = (phase+n/2)%1
         for j in range(11):
             a = (j-5)*.24+r.uniform(-.05,.05)
             out = flow*cos(a)+left*sin(a)
             p = impact+left*sin(a)*half*.8+out*(.6+3.2*t+r.uniform(-.17,.17))+UP*(-.13+.19*sin(tau*t/2))
             fleck(m,p,UP*.085,UP.cross(out)*r.uniform(.26,.8),out*r.uniform(.08,.21),
                   blend('56b4cd','c4eff3',r.random()))
-    return m
 
 
 def boulders(group,basin,line,rocks):
-    """Worn stones along the banks and a broken cliff on both sides of the fall."""
+    """Worn stones along the banks and broken crags on both sides of each fall."""
     r = Random(7307)
 
     def stone(x,y,z,size,yaw=None,kind=None):
@@ -388,7 +521,7 @@ def boulders(group,basin,line,rocks):
 
     i = 150
     while i<len(line.s)-24:
-        clear = not -10<i-line.lip<30
+        clear = not any(lip-10<i<foot+10 for lip,foot,*_ in line.falls)
         for side in (-1,1):
             # Fewer up in the gully, which can only be seen from a distance.
             if clear and r.random()<(.5 if line.plan[i][0]>-190 else .3):
@@ -401,25 +534,37 @@ def boulders(group,basin,line,rocks):
             stone(x,y,z-.12,(s*1.25,s,s*.8))
         i += r.randint(11,24)
 
-    lip,foot = line.lip,line.foot
-    high,low = line.bed[lip],line.bed[foot]
-    heading = float(np.arctan2(*line.along[lip][::-1]))
-    for u,s in ((-.44,.78),(.6,.62)):
-        x,y,z = line.point(lip-2,u)
-        stone(x,y,z-.08,(s*1.1,s*1.2,s*1.05))
-    for side in (-1,1):
-        for k in range(3):
-            for back in range(2 if k<2 else 1):
-                z = low+(high-low)*(k+.12)/2.2
-                out = line.width[lip]+1.3+2.4*back+r.uniform(-.05,.45)+.3*(2-k)
-                x,y = line.plan[lip]+line.left[lip]*side*out+line.along[lip]*(.5-.55*k+r.uniform(-.4,.6)-.9*back)
-                h = (high-low)/2*r.uniform(.62,.85)
-                stone(x,y,min(z-.35*h,bedded(x,y,2)-.1*h if back else basin.ground(x,y)[0]+.5*h),(r.uniform(1.6,2.3),r.uniform(1.6,2.2),h),heading+r.uniform(-.4,.4))
-        for _ in range(4):
-            i = foot+r.randint(-2,24)
-            x,y = line.plan[i]+line.left[i]*side*(line.width[i]+r.uniform(-.2,1.2))
-            s = r.uniform(.6,1.35)
-            stone(x,y,low+.1,(s*1.2,s,s*.9))
+    crags = [(BLOCK,1.25,.35,1.12,1.75),(BOULDER,1.5,1.9,.62,1.45),(SPLIT,3.2,-.5,.96,1.95),(MOSSY,3.6,1.5,.55,1.6)]
+
+    def beside(i,side,out,ahead):
+        return line.plan[i]+line.left[i]*side*(line.width[i]+out)+line.along[i]*ahead
+
+    for k,(lip,foot,high,low) in enumerate(line.falls):
+        h = high-low
+        yaw = float(np.arctan2(*line.along[lip][::-1]))
+        upper = k>=len(LEDGES)
+        for side in (-1,1):
+            # A buttress beside the lip, a lower one toward the pool and one back in the slope.
+            kinds = [c[0] for c in crags] if upper else r.sample((BLOCK,BOULDER,SPLIT),3)
+            for kind,(_,out,ahead,rise,wide) in zip(kinds,crags):
+                x,y = beside(lip,side,out+r.uniform(-.15,.35),ahead+r.uniform(-.3,.3))
+                top = low+h*rise*r.uniform(.9,1.1)+.25
+                bottom = min(low,basin.ground(x,y)[0])-.7
+                wide *= r.uniform(.88,1.16)*(1 if h>4 else .85)
+                stone(x,y,(top+bottom)/2,(wide,wide*r.uniform(.85,1.1),(top-bottom)/2),yaw+r.uniform(-.5,.5),kind)
+            for _ in range(3 if upper else 2):
+                x,y = beside(min(foot+r.randint(0,12),len(line.s)-1),side,r.uniform(-.25,.9),0)
+                s = r.uniform(.55,1.15)
+                stone(x,y,low+.1,(s*1.2,s,s*.9))
+    # Boulders part the water above each brink. A rib of rock stands
+    # in the lower pool and splits the second curtain from top to bottom.
+    for (lip,*_,),spots in zip(line.falls[-2:],([(-.44,.85),(.55,.66)],[(-.5,.6)])):
+        for u,s in spots:
+            x,y,z = line.point(lip-2,u)
+            stone(x,y,z-.08,(s*1.1,s*1.25,s*1.05),None,MOSSY)
+    lip,foot,high,low = line.falls[-1]
+    x,y,_ = line.point(lip+4,.3)
+    stone(x,y,low+.2,(1.5,1.05,high-low+.35),float(np.arctan2(*line.along[lip][::-1])),MOSSY)
 
 
 def river(scene,basin,mats,rocks):
@@ -433,5 +578,5 @@ def river(scene,basin,mats,rocks):
     stream.visible_shadow = False
     count = round(PERIOD*scene.render.fps)//STEP
     cycle(stream,'Flow',[water(i*STEP/scene.render.fps,line,sections).v for i in range(1,count+1)],STEP)
-    print(f'{line.s[-1]:.0f} m river with a {line.bed[line.lip]-line.bed[line.foot]:.1f} m upper fall. '
-          f'{cleared} plants and stones made way.')
+    print(f'{line.s[-1]:.0f} m river with {len(LEDGES)} falls in the gully and a {line.bed[line.lip]-line.bed[line.foot]:.1f} m '
+          f'upper fall. {cleared} plants and stones made way.')

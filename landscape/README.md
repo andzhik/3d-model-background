@@ -169,14 +169,18 @@ and press **Space** to watch the water fall 9.5 m into the tarn. The lip is
 at `(-45, -126, 9.5)`. The Flight camera stays on its route north of here.
 
 The water comes from a snowmelt tarn beyond the western ridge, outside the
-flying area. **River | snowmelt & upper fall** runs 286 m down a gully and over
-the meadow, and drops 7 m about 45 m behind the lip.
+flying area. **River | snowmelt & upper fall** runs 286 m. It leaps down a gully
+in eight falls of 3 to 7 m with a pool below each, crosses the meadow, and drops 7 m
+in two tiers about 45 m behind the lip. A mossy rib splits the second tier.
 
 [`river.py`](model/valley/river.py) follows the points in `COURSE`, each with a
 water level and half width. It digs the bed and banks after everything has been
 planted. Growth within the banks is removed and the rest settles onto the new
-ground, so changing the course moves nothing elsewhere. The river uses 21 shape
-keys, two frames apart.
+ground, so changing the course moves nothing elsewhere. `LEDGES` sets the relative
+heights of the falls in the gully, `TIER` and `SHELF` the first tier of the upper
+fall and the ledge below it. `lane`, `folds`, `brink` and `notch` shape each curtain,
+`plunge` the foam where it lands, and `boulders` the crags beside it. The river uses
+21 shape keys, two frames apart.
 
 [`waterfall.py`](model/valley/waterfall.py) builds the granite shelf and
 pool from the same cross sections. The stream bends over the lip in one
@@ -469,8 +473,9 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
   At South Tarn the checks cover folds, flow, splash, contact with the
   lake and sightlines from above and at water level. The `river` check covers
-  folds, a downhill course, gaps along the banks, the join with the pool and
-  the view of the upper fall from over the tarn.
+  folds, a downhill course, gaps along the banks, rock showing through a fall, a pool
+  below each one, the join with the lower pool and the view of both tiers of the upper
+  fall from over the tarn.
 - **Fish checks** cover the clearance of every fish from the surface, bed, rocks and
   other fish along its whole route, check that schools stay in a cluster, and compare the Blender motion with
   the formula the browser uses.

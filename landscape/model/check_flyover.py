@@ -682,24 +682,31 @@ def check_river(scene,terrain):
     mesh,at = stream.data,stream.matrix_world.translation
     line = river.Course()
     sections = river.rows(line)
-    size = 13  # Eleven points across the surface and two below
+    # Eleven points across the surface, 21 in the falls, and two below each row.
+    sizes = [river.columns(line,i)+2 for i in sections]
+    ends = np.cumsum(sizes)
+    owner = np.repeat(sections,sizes)
     sheet = connected(mesh,0)
-    assert sheet==set(range(size*len(sections)))
+    assert sheet==set(range(ends[-1]))
     keys = [np.array([v.co for v in key.data]) for key in mesh.shape_keys.key_blocks]
     assert abs(keys[0]-keys[-1]).max()<.001
     assert (scene.frame_end-scene.frame_start)%((len(keys)-1)*mesh['Frames per key'])==0
     faces = [tuple(t.vertices) for t in mesh.loop_triangles if t.vertices[0] in sheet]
     shore = lambda p: terrain.ray_cast((p[0],p[1],350),(0,0,-1))[1].z
-    ends = np.array([line.s[-1]-line.s[i] for i in sections])
     for k,points in enumerate(keys):
-        surface = BVHTree.FromPolygons([Vector(p) for p in points[:size*len(sections)]],faces,all_triangles=True)
+        surface = BVHTree.FromPolygons([Vector(p) for p in points[:ends[-1]]],faces,all_triangles=True)
         for a,b in surface.overlap(surface):
-            assert set(faces[a]).intersection(faces[b]), ('Folded river',k,sections[a//(2*size)])
-        world = points[:size*len(sections)].reshape(-1,size,3)+at
-        middle = world[:,5]
+            assert set(faces[a]).intersection(faces[b]), ('Folded river',k,owner[faces[a][0]])
+        # The surface of each row, at the same eleven places.
+        world = [(points[end-size:end-2]+at)[::(size-3)//10] for end,size in zip(ends,sizes)]
+        middle = np.array([row[5] for row in world])
         assert np.diff(middle[:,2]).max()<.13, ('Uphill',k,middle[np.diff(middle[:,2]).argmax()])
-        for row,i,end in zip(world,sections,ends):
-            if line.falling[i] or end<3.5:
+        for row,i in zip(world,sections):
+            if line.falling[i]:
+                # The water clears the rock behind it.
+                for p in row[1:10]:
+                    assert shore(p)<p[2], ('Rock through a fall',k,i,p,shore(p))
+            if line.falling[i] or line.s[-1]-line.s[i]<3.5:
                 continue
             for p in (row[0],row[10]):
                 assert shore(p)>p[2]-.02, ('Dry edge',k,i,p,shore(p))
@@ -717,6 +724,9 @@ def check_river(scene,terrain):
         assert hit and q.z>z, (p,q)
     high,low = line.level[line.lip],line.level[line.foot]
     assert high-low>7
+    for lip,foot,above,below in line.falls:
+        assert above-below>2 and line.level[foot]<=below+.001, (lip,above,below)
+        assert foot<min([b for b,*_ in line.falls if b>lip],default=len(line.s)), ('No pool',lip)
     # Nothing grows in the water.
     group = scene.collection.children['14  |  South Tarn falls']
     own = {o.name for o in group.objects}
@@ -724,13 +734,14 @@ def check_river(scene,terrain):
               and o.name not in own and not o.data.name.startswith('Fish')]
     gap = line.margin([o.location.xy for o in plants])[0].min()
     assert gap>.8, gap
-    # The upper fall shows above the lower one from over the tarn.
+    # Both tiers of the upper fall show above the lower fall from over the tarn.
     deps = bpy.context.evaluated_depsgraph_get()
-    x,y = line.plan[line.lip+5]
-    for eye in ((-6,-150,30),(6,-164,33)):
-        ray = Vector((x,y,high-1.6))-Vector(eye)
-        hit = scene.ray_cast(deps,eye,ray.normalized())
-        assert hit[4]==stream, (eye,hit[4])
+    for lip,_,above,_ in line.falls[-2:]:
+        x,y = line.plan[lip+5]
+        for eye in ((-6,-150,30),(6,-164,33)):
+            ray = Vector((x,y,above-1.6))-Vector(eye)
+            hit = scene.ray_cast(deps,eye,ray.normalized())
+            assert hit[4]==stream, (lip,eye,hit[4])
     print(f'{line.s[-1]:.0f} m of river runs downhill from outside the map into the pool, without folds or dry '
           f'edges in {len(keys)-1} keys. Upper fall {high-low:.1f} m. Nearest plant {gap:.1f} m from the water.')
 

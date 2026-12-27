@@ -73,8 +73,9 @@ in `moving` (`export_web.py`), `populate` (`src/valley.js`) and `draw`
   (0.5 m) times 0.5, so a raised part near a trail or landing point can still
   break a limit. Trail limits are in `test/trail-clearance.json`.
 - **Rendering:** at most 58 draws and 450,000 triangles from any landmark. Hidden
-  loops don't count. Props count in every view, and Woodcutter's Bend is within
-  1,000 triangles of the limit. The web test log lists the count for each landmark.
+  loops don't count. Props count in every view. Woodcutter's Bend is within 1,000
+  triangles of the limit and South Tarn, where the whole river counts, within
+  1,500. The web test log lists the count for each landmark.
   A new moving mesh adds one draw while in view. The shadow pass isn't counted: it
   draws every copy at full detail while the sun moves.
 - **Fish routes:** the fish are planned last, around everything below the water.
