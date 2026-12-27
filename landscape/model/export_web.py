@@ -187,7 +187,10 @@ def yoga(skin):
     inhale.value = blink.value = 0
     scene.frame_set(1)
     samples = np.array(samples)
-    output = packed_motion(skin.data, samples, scale)
+    # Store the change since the previous sample. Breath and blink each follow their own.
+    steps = np.rint(samples*scale)
+    steps[3:] -= steps[:-3].copy()
+    output = packed_motion(skin.data, steps/scale, scale)
     # Include the full reach of the stretches when building the clearance grid.
     bounds = np.vstack([samples[::3], samples[::3]+samples[1::3]]).reshape(-1, 3)
     bounds += np.array(skin.matrix_world.translation)

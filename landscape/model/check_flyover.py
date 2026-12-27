@@ -1,11 +1,12 @@
 """Check the saved flyover workspace in a separate Blender process."""
 from collections import Counter
-from math import ceil, cos, hypot, isfinite, radians, sin, tau
+from math import atan2, ceil, cos, degrees, hypot, isfinite, radians, sin, tau
 from pathlib import Path
 import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Euler, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
@@ -51,6 +52,92 @@ def lotus_border(scene,skin):
     return BVHTree.FromPolygons(vertices,faces,all_triangles=True)
 
 
+def center_of_mass(points,triangles):
+    """Weigh the closed skin as a solid of even density."""
+    a,b,c = (points[triangles[:,i]] for i in range(3))
+    volume = np.einsum('ij,ij->i',a,np.cross(b,c))
+    return ((a+b+c)/4*volume[:,None]).sum(0)/volume.sum()
+
+
+def facing(rig,name):
+    """The way a joint faces. The viewer is at -y."""
+    turn = rig.pose.bones[name].matrix @ rig.data.bones[name].matrix_local.inverted()
+    return turn.to_quaternion() @ Vector((0,-1,0))
+
+
+def check_new_holds(scene,rig):
+    """The shapes that tell the standing poses apart."""
+    bones = rig.pose.bones
+    def pose(label):
+        scene.frame_set(POSES[label])
+        return {n:bones[n].head.copy() for n in
+                [j+s for s in ('.L','.R') for j in ('Arm','Hand','Thigh','Shin','Foot')]+['Head']}
+    def flex(p,side):
+        return degrees((p['Shin'+side]-p['Thigh'+side]).angle(p['Foot'+side]-p['Shin'+side]))
+
+    mountain = pose('Mountain')
+    tree = pose('Tree')
+    assert tree['Foot.R'].z>.7 and tree['Foot.L'].z<.08
+    assert tree['Shin.R'].x<tree['Thigh.R'].x-.45, 'The raised knee opens to the side'
+    assert flex(tree,'.L')<20<100<flex(tree,'.R')
+    assert min(tree['Hand.L'].z,tree['Hand.R'].z)>tree['Head'].z+.3
+    chair = pose('Chair')
+    assert .35<mountain['Head'].z-chair['Head'].z
+    assert all(70<flex(chair,s)<110 for s in ('.L','.R'))
+    first = pose('Warrior I')
+    ahead = facing(rig,'Chest')
+    assert ahead.x<-.85 and min(first['Hand.L'].z,first['Hand.R'].z)>first['Head'].z+.3
+    second = pose('Warrior II')
+    assert facing(rig,'Chest').y<-.95 and facing(rig,'Head pose').x<-.9
+    for p in (first,second):
+        assert abs(p['Shin.R'].x-p['Foot.R'].x)<.12, 'The front knee stacks over the ankle'
+        assert flex(p,'.L')<25<50<flex(p,'.R')
+    for side in ('.L','.R'):
+        assert (first['Foot'+side]-second['Foot'+side]).length<.001, 'Both feet stay down between the warriors'
+        assert abs(second['Hand'+side].z-second['Arm'+side].z)<.1
+    assert second['Hand.L'].x-second['Hand.R'].x>1.9
+    print('Tree, Chair, Warrior I and Warrior II hold their shapes.')
+
+
+def check_steps(steps):
+    """Follow the weight through the flow. Each step has the height of the hips above the
+    seat, the center of mass, the flex of both knees, three turns and the points of both feet."""
+    for side in ('.L','.R'):
+        flex = np.array([s['flex'][side] for s in steps])
+        rate = np.diff(flex)
+        assert flex.min()>8, ('Knee locks straight',side,flex.argmin()+1)
+        assert np.abs(rate).max()<6, ('Knee bends too fast',side,np.abs(rate).argmax()+1)
+        assert np.abs(np.diff(rate)).max()<4.5, ('Knee pops',side,np.abs(np.diff(rate)).argmax()+1)
+    for name in steps[0]['turns']:
+        speed = [degrees(a['turns'][name].rotation_difference(b['turns'][name]).angle)
+                 for a,b in zip(steps,steps[1:])]
+        assert max(speed)<2.5, ('Turns abruptly',name,speed.index(max(speed))+1,max(speed))
+    slip,sway = 0,0
+    for f,(a,b) in enumerate(zip(steps,steps[1:]),1):
+        if min(a['hips'],b['hips'])<.15:
+            continue  # Seated. The feet are free to cross.
+        planted = []
+        for side in ('.L','.R'):
+            p,q = a['feet'][side],b['feet'][side]
+            contact = (p[:,2]<.003)&(q[:,2]<.003)
+            if contact.any():
+                planted.append(side)
+                slide = np.linalg.norm((q-p)[contact,:2],axis=1).max()
+                assert slide<.003, ('Supporting foot slides',side,f,slide)
+                slip = max(slip,slide)
+        assert planted, ('Both feet leave the ground',f)
+        if len(planted)==1:
+            sole = a['feet'][planted[0]][:,:2]
+            center = a['mass'][:2]
+            over = float(np.linalg.norm(np.maximum(0,np.maximum(sole.min(0)-center,center-sole.max(0)))))
+            # The Tree balances over its foot. A walking step can lean towards its landing.
+            tree = POSES['Bend right']+60<f<POSES['Chair']-40
+            assert over<(.01 if tree else .3), ('Off balance',f,over)
+            sway = max(sway,over)
+    print(f'Planted feet slide less than {slip*1000:.1f} mm. The Tree balances over its standing foot '
+          f'and steps lean up to {sway:.2f} m. Knees and torso move without a jolt.')
+
+
 def check_lemur(scene):
     rig, = (o for o in scene.objects if o.type=='ARMATURE')
     skin, = rig.children
@@ -59,6 +146,9 @@ def check_lemur(scene):
         assert abs(sum(g.weight for g in v.groups)-1)<1e-5, v.index
     flow = rig.animation_data.action
     assert flow.name=='Yoga | Flow'
+    # Flight loops with the flow and arrives in Lotus.
+    assert (scene.frame_end-scene.frame_start)%PERIOD==0
+    assert (scene.timeline_markers['Lotus Point'].frame-1)%PERIOD+1==POSES['Lotus']
     for label,frame in POSES.items():
         scene.frame_set(frame)
         expected = [b.tail.copy() for b in rig.pose.bones]
@@ -71,7 +161,7 @@ def check_lemur(scene):
         indices = {v.index for v in skin.data.vertices if all(g.group in groups for g in v.groups)}
         return [tuple(p.vertices) for p in skin.data.polygons if indices.issuperset(p.vertices)]
 
-    limbs,feet = {},{}
+    limbs,feet,hands = {},{},{}
     for side in ('.L','.R'):
         arm = rig.data.bones['Arm'+side]
         direction = (arm.tail_local-arm.head_local).normalized()
@@ -90,6 +180,14 @@ def check_lemur(scene):
         limbs['Arm'+side] = faces_for({skin.vertex_groups[n+side].index
                                        for n in ('Arm','Forearm','Hand')})
         feet[side] = faces_for({skin.vertex_groups['Foot'+side].index})
+        hands[side] = faces_for({skin.vertex_groups[n+side].index for n in
+                                 ('Forearm','Hand','Thumb','Index','Middle','Ring','Little')})
+    body = {'Torso':('Pelvis','Spine','Chest','Neck'),'Head':('Head','Ear.L','Ear.R'),
+            # The first links leave the pelvis between the thighs.
+            'Tail':[f'Tail.{i:02}' for i in range(5,22)]}
+    body = {name:faces_for({skin.vertex_groups[n].index for n in joints}) for name,joints in body.items()}
+    sole = {side:sorted({i for face in faces for i in face}) for side,faces in feet.items()}
+    triangles = np.array([p.vertices for p in skin.data.polygons])
     length = sum(b.length for b in rig.data.bones if b.name.startswith('Tail.'))
     assert 3<length<3.2 and -1.15<rig.pose.bones['Tail.21'].tail.y<-1
     deps = bpy.context.evaluated_depsgraph_get()
@@ -101,8 +199,10 @@ def check_lemur(scene):
     print(f'Rest and {len(POSES)} holds checked, {len(rig.data.bones)} bones, '
           f'{len(skin.data.polygons)} triangles, normalized weights and shared wrist/elbow/knee rings.')
     keys = skin.data.shape_keys.key_blocks
+    check_new_holds(scene,rig)
     border = lotus_border(scene,skin)
-    radius = 0
+    radius,steps = 0,[]
+    seat = rig.data.bones['Pelvis'].head_local.z-1.2444
     for f in range(1,PERIOD+2):
         scene.frame_set(f)
         bones = rig.pose.bones
@@ -133,9 +233,29 @@ def check_lemur(scene):
             foot = BVHTree.FromPolygons(verts,feet[side],all_triangles=True)
             trees['Foot'+side] = foot
             assert not foot.overlap(trees['Leg'+other]), ('Toes through leg',side,f)
-            low = min(verts[i].z for face in feet[side] for i in face)
-            assert -.002 < low < .01, ('Sole clearance',side,f,low)
+            low = min(verts[i].z for i in sole[side])
+            assert -.002<low, ('Sole clearance',side,f,low)
         assert not trees['Foot.L'].overlap(trees['Foot.R']), ('Feet intersect',f)
+        for name,faces in body.items():
+            trees[name] = BVHTree.FromPolygons(verts,faces,all_triangles=True)
+        hips = bones['Pelvis'].head.z-seat
+        for side in ('.L','.R'):
+            hand = BVHTree.FromPolygons(verts,hands[side],all_triangles=True)
+            # The right hand rests on the thigh in Lotus.
+            for name in ['Torso','Head']+(['Leg.L','Leg.R'] if hips>.05 else []):
+                assert not hand.overlap(trees[name]), ('Hand through body',side,name,f)
+            for name in ('Leg','Foot'):
+                assert not trees['Tail'].overlap(trees[name+side]), ('Tail through leg',name+side,f)
+            assert not trees['Foot'+side].overlap(trees['Torso']), ('Foot through body',side,f)
+        if f==POSES['Tree']:
+            gap = min(trees['Leg.L'].find_nearest(verts[i])[3] for i in sole['.R'])
+            assert gap<.02, ('The raised foot rests on the calf',gap)
+        points = np.array(verts)
+        steps.append(dict(hips=hips,mass=center_of_mass(points,triangles),
+                          flex={s:degrees((bones['Shin'+s].head-bones['Thigh'+s].head).angle(
+                              bones['Foot'+s].head-bones['Shin'+s].head)) for s in ('.L','.R')},
+                          turns={n:bones[n].matrix.to_quaternion() for n in ('Pelvis','Chest','Head pose')},
+                          feet={s:points[i] for s,i in sole.items()}))
         assert -.002<min(v.z for v in verts)<.01, f
         radius = max(radius,max(v.length for v in verts))
         if f==1:
@@ -144,9 +264,10 @@ def check_lemur(scene):
             assert max((p-q).length for p,q in zip(previous,verts))<.4, f
         previous = verts
     assert max((p-q).length for p,q in zip(first,verts))<.0001
+    check_steps(steps)
     print(f'{PERIOD} frames of grounded, looping motion with blinks and breathing. '
           'Lemur clears the Lotus Point planting and stones. '
-          'No arm or leg self-intersections. Both soles stay near the ground and cross cleanly.')
+          'No limb passes through itself, the body or the tail. The feet cross cleanly.')
     return skin,radius
 
 
@@ -216,15 +337,18 @@ def check_gaze(scene,skin):
     # Sweep across the entire moving figure, including entry to and exit
     # from Lotus. Measure the added turn independently of the underlying pose.
     for i in range(PERIOD+1):
-        x = 4*cos(tau*i/PERIOD)
+        x = 4*sin(tau*i/PERIOD)
         scout.location = rig.location+Vector((x,-5,3.8))
         scene.frame_set(i+1)
+        # The warriors look along the front leg, so measure from where the head points.
+        aim = (rig.matrix_world @ rig.pose.bones['Head pose'].matrix).inverted() @ scout.location
+        yaw = atan2(aim.x,aim.z)
         angles = Vector((head.rotation_euler.y,-head.rotation_euler.x))
         assert angles.length<=radians(30.01) and abs(angles.y)<=radians(11.01)
         if i:
             assert (angles-last).length<=radians(55.01)/scene.render.fps, i+1
-        if abs(x)>2:
-            side = 1 if x>0 else -1
+        if abs(yaw)>radians(24) and aim.z>.5*aim.length:
+            side = 1 if yaw>0 else -1
             assert side*angles.x>radians(6), i+1
             if keys['Blink'].value==0:
                 assert side*keys['Look sideways'].value>.25, i+1
@@ -235,7 +359,7 @@ def check_gaze(scene,skin):
     scene.camera = flight
     scene.frame_set(1)
     print('Gaze fades in at 20 m. Eyes lead a turn limited to 30 degrees and 55 degrees/s through the flow. '
-          'Hands stay put in all five poses and the eyelids close.')
+          f'Hands stay put in all {len(POSES)} poses and the eyelids close.')
 
 
 def check_framing(scene,skin,eyes,channels):

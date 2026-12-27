@@ -74,8 +74,9 @@ export function unpack(buffer) {
       const samples = mesh.yoga ? 3 * period / step : period + 1
       motion.indices = read(Uint32Array, 3 * mesh.count)
       motion.samples = read(Int16Array, 3 * vertices * samples)
-      // Loops store the change since the previous sample.
-      if (mesh.cascade) for (let i = 3 * vertices; i < motion.samples.length; i++) motion.samples[i] += motion.samples[i - 3 * vertices]
+      // Samples store the change since the previous one. A yoga sample is the pose, then its breath and blink.
+      const stride = 3 * vertices * (mesh.yoga ? 3 : 1)
+      for (let i = stride; i < motion.samples.length; i++) motion.samples[i] += motion.samples[i - stride]
     }
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected valley data size')

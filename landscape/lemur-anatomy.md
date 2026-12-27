@@ -21,7 +21,8 @@ To watch the lemur, [visit Lotus Point](../README.md#places-to-visit) or
 ## Matching views
 
 The images compare `ccc4a81` with `493db7d`. Each pair uses the same
-orthographic camera, light, frame and neutral gaze.
+orthographic camera, light, frame and neutral gaze. The flow was shorter then.
+Lotus is now at frame 421.
 The front view shows the masks and taper of the limbs. The profile shows
 the muzzle, belly and length of the feet. Open either image to inspect it
 at full size.
@@ -42,16 +43,16 @@ foot and its separate big toe.
 ## Motion checks
 
 The [Blender checks](README.md#rebuild-and-check-the-scene) exercise all
-336 frames of the flow. They check the elbows, wrists and knees for folds,
-measure each sole against the ground and check the feet against each other
-and the opposite leg. They also test blink closure, gaze tracking and the
+840 frames of the flow. They check the elbows, wrists and knees for folds,
+keep each supporting foot still on the ground and check the limbs against
+each other, the body and the tail. They also test blink closure, gaze tracking and the
 five seconds of framing at Lotus Point.
 
 With the [web export](README.md#export-for-threejs) rebuilt, run `npm test`
 from the project root. The tests follow both soles, check for collapsed
 body triangles and track the eyes and nose as the viewer moves through a
 full cycle. In the browser, open the map with **M**, choose **Lotus Point**
-and use the **Lemur** menu to switch between the five holds and the flow.
+and use the **Lemur** menu to switch between the nine holds and the flow.
 
 The web player interpolates between samples three frames apart. In a
 neutral-gaze comparison at `493db7d`, the web mesh matched

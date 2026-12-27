@@ -7,7 +7,7 @@ import { shadowCameras } from '../src/daylight.js'
 import { lampGrid, lampRadius } from '../src/lamps.js'
 import { unpack, populate, decodeValley, trees } from '../src/valley.js'
 import { locate } from '../src/fish.js'
-import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3, Vector4 } from 'three'
+import { Frustum, Matrix4, PerspectiveCamera, Quaternion, Scene, Vector3, Vector4 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
 import trails from './trail-clearance.json' with { type: 'json' }
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
@@ -396,6 +396,12 @@ test('both shadow maps project along the sky direction all the way to the ground
     tip.z += lemur.mesh.geometry.boundingBox.max.z
     checkProjection(world, sun, tip, 0)
     checkProjection(local, sun, tip, 0)
+    // The warriors reach wider than the other poses. Keep fingertips and tail in the lemur's own map.
+    const { position } = lemur.mesh.geometry.attributes
+    for (let i = 0; i < position.count; i++) {
+      const { x, y } = new Vector3().fromBufferAttribute(position, i).applyMatrix4(lemur.mesh.matrix).project(local)
+      assert.ok(Math.max(Math.abs(x), Math.abs(y)) < .98, `${pose} leaves the shadow map`)
+    }
   }
 })
 
@@ -424,7 +430,8 @@ test('the yoga loop and held poses keep breathing, blinking and ground clearance
   const { mesh, poses } = lemur
   const { geometry, position: origin } = mesh
   const { position, normal } = geometry.attributes
-  assert.deepEqual(poses, ['Mountain', 'Upward salute', 'Bend left', 'Bend right', 'Lotus'])
+  assert.deepEqual(poses, ['Mountain', 'Upward salute', 'Bend left', 'Bend right', 'Tree', 'Chair',
+    'Lotus', 'Warrior I', 'Warrior II'])
   function height(time, pose) {
     lemur.animate(time, pose)
     geometry.computeBoundingBox()
@@ -435,9 +442,19 @@ test('the yoga loop and held poses keep breathing, blinking and ground clearance
   assert.ok(standing > 2.95 && standing < 3.05)
   const start = position.array.slice()
   assert.ok(height(69 / 24) > standing + .2)
-  assert.ok(height(252 / 24) < 1.8)
-  height(14)
+  assert.ok(height(420 / 24) < 1.8)
+  height(35)
   assert.deepEqual(position.array, start)
+  const outlines = poses.map(pose => {
+    const top = height(0, pose)
+    const { min, max } = geometry.boundingBox
+    return [min.x, max.x, top]
+  })
+  for (const [i, a] of outlines.entries()) {
+    for (const [j, b] of outlines.slice(0, i).entries()) {
+      assert.ok(a.some((v, k) => Math.abs(v - b[k]) > .04), `${poses[i]} looks like ${poses[j]}`)
+    }
+  }
   for (const pose of poses) {
     const resting = height(0, pose)
     // Raised fingertips can stay still while the chest expands.
@@ -463,22 +480,35 @@ function standingSoles(position) {
   return soles
 }
 
-test('the interpolated limbs keep their facets and both soles stay grounded through the crossing', () => {
+test('the interpolated limbs keep their facets and the supporting foot holds still through every step', () => {
   const source = meshes.find(m => m.yoga)
   const { lemur } = populate(new Scene(), [source])
   const { position, normal } = lemur.mesh.geometry.attributes
-  const { period, fps, indices, gaze } = source.yoga
+  const { period, fps, step, poses, indices, gaze } = source.yoga
   lemur.animate(0)
   const soles = standingSoles(position)
   const vertices = Array.from({ length: position.count }, (_, i) => i)
   const head = new Set(gaze.head)
   const body = vertices.filter(i => i % 3 === 0 && !head.has(indices[i]))
+  const seat = gaze.frames[poses.Lotus / step][2]
+  let previous
   for (let f = 0; f < period; f++) {
     lemur.animate(f / fps)
-    for (const sole of soles) {
-      const z = Math.min(...sole.map(i => position.getZ(i)))
-      assert.ok(z > -.002 && z < .01, `sole at frame ${f + 1}: ${z}`)
-    }
+    const feet = soles.map(sole => sole.map(i => new Vector3().fromBufferAttribute(position, i)))
+    // The feet are free to cross while seated. Otherwise one of them carries the weight.
+    const seated = gaze.frames[Math.floor(f / step)][2] < seat + .2
+    let planted = 0
+    feet.forEach((sole, side) => {
+      assert.ok(sole.every(p => p.z > -.002), `sole below the shelf at frame ${f + 1}`)
+      const contacts = sole.filter((p, i) => p.z < .002 && (!previous || previous[side][i].z < .002))
+      if (contacts.length) planted++
+      if (previous && !seated) sole.forEach((p, i) => {
+        const q = previous[side][i]
+        if (p.z < .002 && q.z < .002) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < .004, `foot slides at frame ${f + 1}`)
+      })
+    })
+    assert.ok(seated || planted, `airborne at frame ${f + 1}`)
+    previous = feet
     for (const i of body) {
       const length = normal.getX(i) ** 2 + normal.getY(i) ** 2 + normal.getZ(i) ** 2
       assert.ok(length > .99 && length < 1.01, `collapsed face at frame ${f + 1}, vertex ${i}`)
@@ -561,26 +591,32 @@ test('nearby flight leads with the eyes and eases the head through a comfortable
 
 test('a slow strafe keeps the eyes and head tracking through every frame of the yoga flow', () => {
   const neutral = observeLemur(), watching = observeLemur()
-  const { period, fps, blink } = meshes.find(m => m.yoga).yoga
+  const { period, fps, step, poses, blink, gaze: { frames, eyeHeight } } = meshes.find(m => m.yoga).yoga
   // A longer muzzle travels farther under the same 30 degree head turn.
   const maxTravel = 2 * neutral.noseRadius * Math.sin(Math.PI / 12)
   let previous
   for (let i = 0; i <= period; i++) {
     const t = (period + i) / fps // Resume after a pause and cross the loop boundary.
-    const x = 4 * Math.cos(2 * Math.PI * i / period)
+    const x = 4 * Math.sin(2 * Math.PI * i / period)
     watching.move(x, -5, 3.8)
+    // The warriors look along the front leg, so measure from where the head points.
+    const head = frames[Math.floor(i / step) % frames.length]
+    const level = new Quaternion(...head.slice(3)).invert()
+    const aim = new Vector3(x, -5, 3.8).sub(new Vector3(...head)).applyQuaternion(level)
+    aim.y -= eyeHeight
+    const yaw = Math.atan2(aim.x, aim.z)
     const rest = neutral.sample(t), gaze = watching.sample(t)
     const turn = gaze.nose.sub(rest.nose)
     const eye = gaze.eye - rest.eye
     assert.deepEqual(gaze.foot, rest.foot)
     assert.ok(turn.length() <= maxTravel && Math.abs(eye) < .009, `limits at frame ${i + 1}`)
     if (previous) assert.ok(turn.distanceTo(previous) < .01, `jump at frame ${i + 1}`)
-    if (Math.abs(x) > 2) {
-      assert.ok(Math.sign(x) * turn.x > .04, `nose at frame ${i + 1}`)
-      if (!blink[i % period]) assert.ok(Math.sign(x) * eye > .002, `eyes at frame ${i + 1}`)
+    if (Math.abs(yaw) > .42 && aim.z > .5 * aim.length()) {
+      assert.ok(Math.sign(yaw) * turn.clone().applyQuaternion(level).x > .04, `nose at frame ${i + 1}`)
+      if (!blink[i % period]) assert.ok(Math.sign(yaw) * eye > .002, `eyes at frame ${i + 1}`)
     }
     if (blink[i % period] === 1) assert.ok(Math.abs(eye) < .00001, 'eyes close completely')
-    if (i === 252) assert.ok(turn.z > .025, 'looks up from Lotus')
+    if (i === poses.Lotus) assert.ok(turn.z > .025, 'looks up from Lotus')
     previous = turn
   }
 })
@@ -599,21 +635,21 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
 
   camera.position.copy(origin).add(new Vector3(0, -180, 45))
   update(camera, 1)
-  lemur.animate(252 / 24)
+  lemur.animate(420 / 24)
   assert.ok(position.array.some((v, i) => Math.abs(v - standing[i]) > 1), 'settled into Lotus')
-  assert.ok(lemur.animate(14))
+  assert.ok(lemur.animate(35))
   assert.deepEqual(position.array, standing)
 
   camera.rotateY(Math.PI)
   update(camera, 1)
-  assert.equal(lemur.animate(252 / 24), false)
+  assert.equal(lemur.animate(420 / 24), false)
   assert.deepEqual(position.array, standing)
 
   // From above the lake the figure is behind us, but its shadow is in view.
   camera.position.copy(origin).add(new Vector3(-4, -56, 12))
   camera.lookAt(origin.clone().add(new Vector3(-5, -69, 0)))
   update(camera, 1)
-  assert.ok(lemur.animate(252 / 24), 'visible shadow keeps moving')
+  assert.ok(lemur.animate(420 / 24), 'visible shadow keeps moving')
 
   // Stay over the lake and turn the sun. Only the long southerly shadow
   // reaches this view, even though the figure itself never moves into it.
@@ -624,7 +660,7 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   update(camera, 1, new Vector3(0, -1, 0))
   assert.equal(lemur.animate(13), false, 'horizontal light from the south casts away from the lake')
   update(camera, 1, new Vector3(0, 1, 0))
-  assert.ok(lemur.animate(14))
+  assert.ok(lemur.animate(35))
 })
 
 test('North Pass ridge light fades across facets and stays flat within each triangle', () => {

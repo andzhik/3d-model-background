@@ -30,7 +30,7 @@ Press **M** again or tap the minimap to visit another place.
 | Woodcutter's Bend | Watch the red-crowned woodpecker tap at the cart while the lantern sways and leaves drift off the woodshed roof. Follow the west lane to the mine. |
 | Lakeview Bench | A ginger cat watches the lake from the arm of a carved bench, with tea steaming under the string lights. Open the sun controls, choose **Clockwise** and press **P** to hold the low sun over Mirror Lake. Use **High** graphics for reflections. |
 | Mirror Island | Look down at the rowboat by the east jetty. Drop closer to see the mooring ropes and the ladder. |
-| Lotus Point | Choose a pose from the **Lemur** menu or watch the 14-second yoga flow. |
+| Lotus Point | Choose a pose from the **Lemur** menu or watch the 35-second yoga flow. |
 | North Pass | Look north along the snowy ridges. Adjust the sun to watch the light move across the slopes. |
 | South Tarn | Find the falls on the left. Pass the island on its right, turn left toward the spray and climb over the lip to find the spring. |
 | Ember Cove | Watch sparks rise past the kettle, then look across the tarn toward the falls. |
@@ -188,5 +188,5 @@ The [scene guide](landscape/README.md) covers the cameras, lemur rig and how to 
 
 - [Valley map](landscape/flyover-map.png)
 - [Opening frame](landscape/flyover.png)
-- [Five yoga poses](landscape/lemur-poses.png)
+- [Nine yoga poses](landscape/lemur-poses.png)
 - [Original reference](images/yoga-lemur.png)

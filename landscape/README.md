@@ -309,15 +309,16 @@ the calculation in `locate`.
 
 ### Inspect the lemur
 
-![Mountain, upward salute, left and right bends, and Lotus](lemur-poses.png)
+![Mountain, upward salute, left and right bends, Tree, Chair, Lotus, Warrior I and Warrior II](lemur-poses.png)
 
 See the [photo references and matched views](lemur-anatomy.md) for the
 changes to the face, body, hands, feet and tail in Mountain and Lotus.
 
 Choose **Lotus Point | still** under **Scene Properties → Camera**. Start
-at frame 1 and press **Space** to see the entire 14-second cycle. The
-default **Flight** camera arrives during Lotus at frame 1261 and catches
-the rise back to standing.
+at frame 1 and press **Space** to see the entire 35-second cycle. The
+default **Flight** camera flies in over Tree and Chair, arrives during
+Lotus at frame 1261 and catches the rise back to standing. The flow lasts
+840 frames and plays twice during the flight, so both loop together.
 
 | Pose | Frame in the first cycle |
 | --- | --- |
@@ -325,7 +326,23 @@ the rise back to standing.
 | Upward salute | 70 |
 | Bend left | 112 |
 | Bend right | 175 |
-| Lotus | 253 |
+| Tree | 265 |
+| Chair | 340 |
+| Lotus | 421 |
+| Warrior I | 631 |
+| Warrior II | 712 |
+
+The lemur steps between poses instead of sliding its feet.
+
+| Frames | Weight shift |
+| --- | --- |
+| 172–260 | Coming up from the right bend, it stands on the right foot, steps the left forward and moves over it. The right foot rises to the calf for Tree. |
+| 272–346 | The right foot comes down beside the left and the hips sink into Chair. |
+| 346–412 | The hips sink through a squat to the seat. The legs cross, then the tail wraps around the front. |
+| 452–518 | The legs uncross, the chest leans over the feet and the lemur stands up. |
+| 524–616 | The right foot takes a long step to the side while the chest turns to follow it into Warrior I. |
+| 644–698 | Both feet stay down as the hips open and the arms lower into Warrior II. |
+| 715–834 | It pushes off the front foot, then brings back the right foot and the left to Mountain. |
 
 To hold a pose, select **Lemur | Lotus** in the **11 | Ring-tailed lemur**
 collection. Open the **Dope Sheet**, switch its mode to **Action Editor**
@@ -359,8 +376,13 @@ See [the overhead view](lemur-overhead.png), [the hand](lemur-hand.png)
 and [the eyelids](lemur-blink.png).
 
 [`lemur.py`](model/valley/lemur.py) builds the model and rig.
-[`yoga.py`](model/valley/yoga.py) sets the pose timing, solves the knees
-as the legs cross, curls the tail and keys the actions.
+[`yoga.py`](model/valley/yoga.py) sets the pose timing, solves the knees,
+curls the tail and keys the actions. Each table near the top holds
+`(frame, value)` keys: `HIPS` and `SINK` move the pelvis, `STEPS` plants the
+feet, `TURN` and `LEAN` move the spine and `ARMS` the arms. `dips` lowers the
+hips where a foot would be out of reach. To retime a pose, move its keys in
+every table and its frame in `POSES`. Keep each frame in `POSES` one more than a multiple of
+three, where the web export takes its samples.
 [`gaze.py`](model/valley/gaze.py) sets the tracking range, timing and limits for
 both Blender and the web export.
 
@@ -385,9 +407,10 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 
 - **Terrain and lighting checks** cover mesh reuse, tree grounding, North Pass shading,
   sky direction, viewport shadows and the shadow of a 1 m post in Cycles.
-- **Lemur and camera checks** cover rest pose, five holds, skin weights, limb
-  intersections, foot contact and clearance from nearby plants and stones
-  over 336 frames. Scout tests blinking, hand positions, the neck pivot and
+- **Lemur and camera checks** cover rest pose, nine holds, skin weights, limb
+  intersections and clearance from nearby plants and stones over 840 frames.
+  They follow the weight through each step: supporting feet hold still, Tree
+  balances over its standing foot and the knees and torso move without a jolt. Scout tests blinking, hand positions, the neck pivot and
   gaze during a strafe and reversal. Flight checks cover camera clearance
   along the route and framing through the five seconds at Lotus Point.
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
