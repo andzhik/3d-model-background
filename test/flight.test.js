@@ -28,8 +28,8 @@ test('both static gzip files and HTTP-decoded responses load the same valley', a
 })
 
 test('the export includes the posed lemur and reuses the original mesh library', () => {
-  assert.equal(meshes.length, 108)
-  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 16087)
+  assert.equal(meshes.length, 109)
+  assert.equal(meshes.reduce((sum, m) => sum + m.instances, 0), 16104)
   assert.equal(meshes.find(m => m.name.startsWith('Lakeview Landing |')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Rowboat & oars')).instances, 1)
   assert.equal(meshes.find(m => m.name.startsWith('Lemur')).count, 3108)
@@ -951,6 +951,44 @@ test('the South Tarn view includes the animated falls, with a looping drop and s
   }
   assert.deepEqual(position.array, start)
   falls.animate(70)
+  assert.deepEqual(position.array, start)
+})
+
+test('the river runs from beyond the ridge to the falls, loops and hides when out of view', () => {
+  const { river, falls, update } = populate(new Scene(), meshes)
+  const flight = new Flight(grid)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  const look = ({ eye, aim }) => {
+    flight.visit({ eye, aim })
+    camera.position.copy(flight.position)
+    camera.rotation.set(Math.PI / 2 + flight.pitch, 0, -flight.heading, 'ZXY')
+    update(camera, 1)
+  }
+  look(landmarks.find(place => place.name === "Woodcutter's Bend"))
+  assert.ok(!river.mesh.visible)
+  look({ eye: [6, -164, 33], aim: [-86, -126, 15] })
+  assert.ok(river.mesh.visible && falls.mesh.visible)
+
+  const { position, normal } = river.mesh.geometry.attributes
+  const { fps, period } = meshes.find(m => m.name.startsWith('River')).cascade
+  const point = new Vector3()
+  river.animate(0)
+  const start = position.array.slice()
+  for (let frame = 0; frame <= period; frame++) {
+    river.animate(frame / fps)
+    let west = Infinity, east = -Infinity, moved = 0
+    for (let i = 0; i < position.count; i++) {
+      assert.ok(point.fromBufferAttribute(normal, i).lengthSq() > .99, `flat triangle ${i} in frame ${frame}`)
+      point.fromBufferAttribute(position, i).applyMatrix4(river.mesh.matrix)
+      west = Math.min(west, point.x)
+      east = Math.max(east, point.x)
+      if (Math.abs(position.array[3 * i + 2] - start[3 * i + 2]) > .01) moved++
+      if (point.x > -215) assert.ok(minimumAltitude(grid, point.x, point.y) > point.z + .5)
+    }
+    assert.ok(west < -bounds.east - 60 && east > -60)
+    if (frame > 0 && frame < period) assert.ok(moved > position.count / 4, `river frame ${frame}`)
+  }
+  river.animate(70)
   assert.deepEqual(position.array, start)
 })
 

@@ -15,6 +15,7 @@ from mathutils.noise import noise
 from .geometry import UP, blend, clamp, collection, place, smooth
 from .library import TREES
 from .nature import dress
+from .waterfall import PLOT
 from .terrain import CART, FOOT, FORK, ISLANDS, LANDING, POINT, SITES, river, samples, shore
 
 NEEDLES, GOLD, RUST = '6d7440', 'd0a746', 'c07f41'
@@ -108,7 +109,7 @@ class Clearing:
     def __init__(self,scene,basin):
         self.basin = basin
         self.route = index([p for line in (CART,FOOT,FORK) for p in samples(line,.4)])
-        self.boxes,self.fresh,stones = [],[],[]
+        self.boxes,self.fresh,stones = list(PLOT),[],[]
         for obj in scene.objects:
             if obj.type!='MESH' or not obj.data.polygons or obj.data.name.startswith(('Watershed','Mirror Lake','Cumulus','Fish','Meadow',*TREES)):
                 continue

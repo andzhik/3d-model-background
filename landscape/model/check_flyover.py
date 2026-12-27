@@ -12,7 +12,7 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from valley import apiary, cottage, fish, lakeview, meadow, well, woodlot
+from valley import apiary, cottage, fish, lakeview, meadow, river, well, woodlot
 from valley.daylight import SUN
 from valley.geometry import alone
 from valley.lemur import DIGITS
@@ -660,24 +660,87 @@ def check_shallows(scene,terrain):
     print(f'{len(group.objects)} riverbed objects grounded and below the lowest trough.')
 
 
-def check_waterfall(scene,terrain):
-    jet, = (o for o in scene.objects if o.name.startswith('Waterfall |'))
-    lake, = (o for o in scene.objects if o.name.startswith('Mirror Lake'))
-    site = jet.matrix_world
-    assert site.translation.y < -110
-    # Follow mesh edges from the spring. Detached spray cannot bridge a gap.
-    edges = [[] for v in jet.data.vertices]
-    for edge in jet.data.edges:
+def connected(mesh,start):
+    """Follow mesh edges from a vertex. Detached spray cannot bridge a gap."""
+    edges = [[] for v in mesh.vertices]
+    for edge in mesh.edges:
         a,b = edge.vertices
         edges[a].append(b)
         edges[b].append(a)
-    todo = [max(jet.data.vertices,key=lambda v:v.co.y).index]
-    sheet = set()
+    todo,sheet = [start],set()
     while todo:
         i = todo.pop()
         if i not in sheet:
             sheet.add(i)
             todo.extend(edges[i])
+    return sheet
+
+
+def check_river(scene,terrain):
+    stream, = (o for o in scene.objects if o.name.startswith('River |'))
+    jet, = (o for o in scene.objects if o.name.startswith('Waterfall |'))
+    mesh,at = stream.data,stream.matrix_world.translation
+    line = river.Course()
+    sections = river.rows(line)
+    size = 13  # Eleven points across the surface and two below
+    sheet = connected(mesh,0)
+    assert sheet==set(range(size*len(sections)))
+    keys = [np.array([v.co for v in key.data]) for key in mesh.shape_keys.key_blocks]
+    assert abs(keys[0]-keys[-1]).max()<.001
+    assert (scene.frame_end-scene.frame_start)%((len(keys)-1)*mesh['Frames per key'])==0
+    faces = [tuple(t.vertices) for t in mesh.loop_triangles if t.vertices[0] in sheet]
+    shore = lambda p: terrain.ray_cast((p[0],p[1],350),(0,0,-1))[1].z
+    ends = np.array([line.s[-1]-line.s[i] for i in sections])
+    for k,points in enumerate(keys):
+        surface = BVHTree.FromPolygons([Vector(p) for p in points[:size*len(sections)]],faces,all_triangles=True)
+        for a,b in surface.overlap(surface):
+            assert set(faces[a]).intersection(faces[b]), ('Folded river',k,sections[a//(2*size)])
+        world = points[:size*len(sections)].reshape(-1,size,3)+at
+        middle = world[:,5]
+        assert np.diff(middle[:,2]).max()<.13, ('Uphill',k,middle[np.diff(middle[:,2]).argmax()])
+        for row,i,end in zip(world,sections,ends):
+            if line.falling[i] or end<3.5:
+                continue
+            for p in (row[0],row[10]):
+                assert shore(p)>p[2]-.02, ('Dry edge',k,i,p,shore(p))
+            if i<20:
+                continue  # The back of the tarn runs in under its bank.
+            for p in row[3:8:2]:
+                assert shore(p)<p[2], ('Ground above the water',k,i,p,shore(p))
+    # Beyond the flying area it starts high. Here it ends inside the pool.
+    start,end = world[0],world[-1]
+    assert start[:,0].max()<-250 and start[:,2].min()>60
+    local = jet.matrix_world.inverted()
+    for p in end:
+        x,y,z = local@Vector(p)
+        hit,q,*_ = jet.ray_cast((x,y,14),(0,0,-1))
+        assert hit and q.z>z, (p,q)
+    high,low = line.level[line.lip],line.level[line.foot]
+    assert high-low>7
+    # Nothing grows in the water.
+    group = scene.collection.children['14  |  South Tarn falls']
+    own = {o.name for o in group.objects}
+    plants = [o for o in scene.objects if o.type=='MESH' and o.data.users>1 and o.location.z>0
+              and o.name not in own and not o.data.name.startswith('Fish')]
+    gap = line.margin([o.location.xy for o in plants])[0].min()
+    assert gap>.8, gap
+    # The upper fall shows above the lower one from over the tarn.
+    deps = bpy.context.evaluated_depsgraph_get()
+    x,y = line.plan[line.lip+5]
+    for eye in ((-6,-150,30),(6,-164,33)):
+        ray = Vector((x,y,high-1.6))-Vector(eye)
+        hit = scene.ray_cast(deps,eye,ray.normalized())
+        assert hit[4]==stream, (eye,hit[4])
+    print(f'{line.s[-1]:.0f} m of river runs downhill from outside the map into the pool, without folds or dry '
+          f'edges in {len(keys)-1} keys. Upper fall {high-low:.1f} m. Nearest plant {gap:.1f} m from the water.')
+
+
+def check_waterfall(scene,terrain):
+    jet, = (o for o in scene.objects if o.name.startswith('Waterfall |'))
+    lake, = (o for o in scene.objects if o.name.startswith('Mirror Lake'))
+    site = jet.matrix_world
+    assert site.translation.y < -110
+    sheet = connected(jet.data,max(jet.data.vertices,key=lambda v:v.co.y).index)
     faces = [tuple(t.vertices) for t in jet.data.loop_triangles if t.vertices[0] in sheet]
     deps = bpy.context.evaluated_depsgraph_get()
     original = scene.frame_current
@@ -1300,6 +1363,7 @@ def check(scene):
     objects = [o for o in scene.objects if o.type=='MESH' and o.data.polygons]
     terrain = next(o for o in objects if o.name.startswith('Watershed'))
     check_shallows(scene,terrain)
+    check_river(scene,terrain)
     check_waterfall(scene,terrain)
     check_campfire(scene)
     check_apiary(scene)

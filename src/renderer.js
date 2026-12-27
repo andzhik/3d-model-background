@@ -98,7 +98,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     transparent: true, depthWrite: false,
   })
   const valley = populate(scene, meshes, land, water, transition)
-  const { lemur, falls, fire, bees, herd, woodlot, lakeside, smoke, fish } = valley
+  const { lemur, falls, river, fire, bees, herd, woodlot, lakeside, smoke, fish } = valley
   // Hold the light among the flame tips, above the stones that ring them.
   const glow = uniforms.firelight.value.setFromMatrixPosition(fire.mesh.matrix)
   glow.z += .64
@@ -203,6 +203,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     }
     if (flight || lightChanged) valley.update(camera, levels[level].detail, direction, uniforms.reflections.value)
     if (falls.mesh.visible) falls.animate(time)
+    if (river.mesh.visible) river.animate(time)
     if (fire.mesh.visible) fire.animate(time)
     if (bees.mesh.visible) bees.animate(time)
     // Farther off the cattle, woodpecker, cat, lights and smoke stay in view but hold their pose.

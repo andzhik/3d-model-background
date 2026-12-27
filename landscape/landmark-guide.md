@@ -16,6 +16,7 @@ It replaces reading the exporter, renderer and tests up front.
 | Juniper Crossing well | `well.py` | `well` | none |
 | Mine | `mine.py` | `mine` | none |
 | South Tarn falls | `waterfall.py` | `waterfall` | `Waterfall \|` |
+| Snowmelt river and upper fall | `river.py` | `river` | `River \|` |
 | Fish, throughout the water | `fish.py` | `fish` | `Fish \|` |
 
 - Trees, stones, shrubs and grasses are in `library.py` and `nature.py`, clouds in
@@ -73,7 +74,7 @@ in `moving` (`export_web.py`), `populate` (`src/valley.js`) and `draw`
   break a limit. Trail limits are in `test/trail-clearance.json`.
 - **Rendering:** at most 58 draws and 450,000 triangles from any landmark. Hidden
   loops don't count. Props count in every view, and Woodcutter's Bend is within
-  3,000 triangles of the limit. The web test log lists the count for each landmark.
+  1,000 triangles of the limit. The web test log lists the count for each landmark.
   A new moving mesh adds one draw while in view. The shadow pass isn't counted: it
   draws every copy at full detail while the sun moves.
 - **Fish routes:** the fish are planned last, around everything below the water.

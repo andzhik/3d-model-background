@@ -170,6 +170,9 @@ def cascade(obj):
     samples = np.empty((period+1, count, 3), np.float32)
     for i, points in enumerate(samples):
         keys[i].data.foreach_get('co', points.ravel())
+    # About a millimetre, or four for the length of the river.
+    while np.abs(samples).max()*scale >= 32767:
+        scale //= 2
     matrix = np.array(obj.matrix_world)
     bounds = samples.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
     info = dict(fps=bpy.context.scene.render.fps/mesh['Frames per key'], period=period, vertices=count, scale=scale)
@@ -285,7 +288,7 @@ def clearance(groups, output, motion):
 def moving(scene):
     """One object for each animated mesh. Fish of a kind share theirs."""
     return list({obj.data: obj for obj in scene.objects if obj.type == 'MESH' and
-                 obj.name.startswith(('Waterfall |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |', 'Lakeview |', 'Cottage |', 'Fish |'))}.values())
+                 obj.name.startswith(('Waterfall |', 'River |', 'Campfire | flames', 'Bees |', 'Highland |', 'Woodlot |', 'Lakeview |', 'Cottage |', 'Fish |'))}.values())
 
 
 def swimming(scene):

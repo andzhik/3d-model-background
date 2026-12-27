@@ -105,7 +105,7 @@ function movingMesh({ name, geometry, matrices }, { indices, vertices }, materia
   return { mesh, points, apply }
 }
 
-// Loop the shape keys of the falls, campfire, bees, cattle, woodlot, bench or smoke at any frame
+// Loop the shape keys of the falls, river, campfire, bees, cattle, woodlot, bench or smoke at any frame
 // rate. The last sample looks like the first, but each bee may end a period
 // in the place of another, so blend into it rather than back to the start.
 function looping(source, material) {
@@ -369,7 +369,7 @@ function scenery(parts, material) {
 }
 
 export function populate(scene, meshes, land, water, transition) {
-  let lemur, falls, fire, bees, herd, woodlot, lakeside, smoke
+  let lemur, falls, river, fire, bees, herd, woodlot, lakeside, smoke
   let fish
   const shoals = []
   const cells = new Map()
@@ -419,6 +419,7 @@ export function populate(scene, meshes, land, water, transition) {
         // They stay close to one place, so one still pose serves for the shadows.
         shadows.push(geometry.clone().applyMatrix4(new THREE.Matrix4().fromArray(matrices)))
       }
+      else if (name.startsWith('River ')) river = loop
       else falls = loop
       scene.add(loop.mesh)
       continue
@@ -514,7 +515,7 @@ export function populate(scene, meshes, land, water, transition) {
       for (const show of finds) show(camera.position, detail)
     }
     lemur.cull(camera.position, frustum, sun)
-    for (const loop of [falls, fire, herd, woodlot, lakeside, smoke]) {
+    for (const loop of [falls, river, fire, herd, woodlot, lakeside, smoke]) {
       if (!loop) continue
       loop.mesh.updateMatrixWorld()
       loop.mesh.visible = frustum.intersectsObject(loop.mesh)
@@ -525,5 +526,5 @@ export function populate(scene, meshes, land, water, transition) {
       bees.mesh.visible = camera.position.distanceToSquared(bees.mesh.position) < 75 ** 2 && frustum.intersectsObject(bees.mesh)
     }
   }
-  return { lake, landscape, lemur, falls, fire, bees, herd, woodlot, lakeside, smoke, fish, update }
+  return { lake, landscape, lemur, falls, river, fire, bees, herd, woodlot, lakeside, smoke, fish, update }
 }

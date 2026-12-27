@@ -20,7 +20,7 @@ Press **Space** to play or pause the local animation.
 | Mirror Island | Frame **901** for the jetty or **1081** for the island |
 | Lotus Point | Frame **1261** or the [still camera and pose guide](#inspect-the-lemur) |
 | North Pass | Frame **1681**, looking along the ridge |
-| South Tarn | Collection **14**, [spring, cascade & spray](#south-tarn-falls) |
+| South Tarn | Collection **14**, [river, twin falls & spray](#south-tarn-falls) |
 | Ember Cove | Collection **18**, [kettle & fire ring](#ember-cove-campfire) |
 | River and both lakes | Collection **20**, [trout, char and dace](#fish) |
 
@@ -123,7 +123,7 @@ moss in the woods and crags on the slopes. `TINTS` sets the range of colors in
 each family. Neighbors share a tone. Bark and berries keep their own color
 through the `Untinted` face attribute.
 
-[`undergrowth.py`](model/valley/undergrowth.py) runs last. It tints the turf
+[`undergrowth.py`](model/valley/undergrowth.py) runs once everything is planted. It tints the turf
 under the trees, beds ledges into the bare slopes and fills
 **21 | Forest floor** with ferns, reeds, windfalls, stumps and toadstools.
 `Clearing` keeps them off the trails and away from the landmarks.
@@ -163,13 +163,23 @@ out of it. The well has its own seed.
 
 ### South Tarn falls
 
-In **14 | South Tarn falls**, select **Waterfall | spring, cascade & spray**
+In **14 | South Tarn falls**, select **Waterfall | lower fall, pool & spray**
 and press **Numpad .** in the 3D viewport to frame it. Orbit to the southeast
 and press **Space** to watch the water fall 9.5 m into the tarn. The lip is
 at `(-45, -126, 9.5)`. The Flight camera stays on its route north of here.
 
+The water comes from a snowmelt tarn beyond the western ridge, outside the
+flying area. **River | snowmelt & upper fall** runs 286 m down a gully and over
+the meadow, and drops 7 m about 45 m behind the lip.
+
+[`river.py`](model/valley/river.py) follows the points in `COURSE`, each with a
+water level and half width. It digs the bed and banks after everything has been
+planted. Growth within the banks is removed and the rest settles onto the new
+ground, so changing the course moves nothing elsewhere. The river uses 21 shape
+keys, two frames apart.
+
 [`waterfall.py`](model/valley/waterfall.py) builds the granite shelf and
-stream from the same cross sections. The stream bends over the lip in one
+pool from the same cross sections. The stream bends over the lip in one
 continuous mesh that reaches below the lowest wave. The sheet, white streaks,
 spray and spreading foam use 42 frames of absolute shape keys. The web
 export stores those frames and includes their motion in the clearance grid.
@@ -458,7 +468,9 @@ $blender = 'E:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
   along the route and framing through the five seconds at Lotus Point.
 - **Water checks** cover tint, facets, transparency, wave loops and submerged details.
   At South Tarn the checks cover folds, flow, splash, contact with the
-  lake and sightlines from above and at water level.
+  lake and sightlines from above and at water level. The `river` check covers
+  folds, a downhill course, gaps along the banks, the join with the pool and
+  the view of the upper fall from over the tarn.
 - **Fish checks** cover the clearance of every fish from the surface, bed, rocks and
   other fish along its whole route, check that schools stay in a cluster, and compare the Blender motion with
   the formula the browser uses.

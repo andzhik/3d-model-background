@@ -32,7 +32,7 @@ Press **M** again or tap the minimap to visit another place.
 | Mirror Island | Look down at the rowboat by the east jetty. Drop closer to see the mooring ropes and the ladder. |
 | Lotus Point | Choose a pose from the **Lemur** menu or watch the 35-second yoga flow. |
 | North Pass | Look north along the snowy ridges. Adjust the sun to watch the light move across the slopes. |
-| South Tarn | Find the falls on the left. Pass the island on its right, turn left toward the spray and climb over the lip to find the spring. |
+| South Tarn | Find the falls on the left. Pass the island on its right, turn left toward the spray and climb over the lip. Follow the river past the upper fall to the cascades on the ridge. |
 | Ember Cove | Watch sparks rise past the kettle, then look across the tarn toward the falls. |
 
 Look into the water for schools of trout, char and dace. Most stay near
@@ -152,7 +152,7 @@ labels, trail clearance, flight limits and rendering budgets.
 They also check switching between daylight and moonlight, local light
 emissions, low-angle shadow motion on both paths, pause and
 replay, shadow coverage at the horizon and zenith, off-screen shadow casters,
-waterfall motion and clearance, firelight, bee routes, and the cattle,
+waterfall and river motion and clearance, firelight, bee routes, and the cattle,
 woodlot, bench, chimney smoke and fish animation.
 
 Run `npm run build` and `npm run preview` to serve the production build.

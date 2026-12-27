@@ -19,7 +19,8 @@ from valley.gaze import tracking
 from valley.lemur import lemur
 from valley.shallows import shallows
 from valley.mine import mine
-from valley.waterfall import waterfall
+from valley.waterfall import clear, waterfall
+from valley.river import river
 from valley.landmarks import landmarks
 from valley.lotus import garden
 from valley.undergrowth import undergrowth
@@ -69,10 +70,12 @@ def build():
     skin = lemur(scene,mats['land'])
     shallows(scene,basin,mats['land'],rocks)
     mine(scene,basin,mats,rocks)
-    waterfall(scene,mats,rocks)
+    clear(scene,8)  # The first outline, which the forest floor grew around
     landmarks(scene,basin,mats)
     garden(basin,mats['land'])
     undergrowth(scene,basin)
+    river(scene,basin,mats,rocks)
+    waterfall(scene,mats,rocks)
     fish(scene,basin,mats['land'])
     cameras(scene)
     tracking(scene,skin)
