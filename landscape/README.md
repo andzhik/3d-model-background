@@ -451,6 +451,11 @@ For trees, junipers and granite, [library.py](model/valley/library.py)
 stores the index of each corner's destination in the `Distant vertex` point
 attribute and its place in `Distant position`. The exporter writes those
 positions and the indices of the triangles that survive the transition.
+Trees also carry a `Middle vertex` attribute. It points to original vertices
+that keep branch tiers, rounded crowns and trunk bends at middle distance.
+The exporter writes this level first and checks that every distant face
+survives both transitions. See [tree detail](detail/README.md#how-the-switch-works)
+for the browser thresholds.
 Rebuild the scene before exporting if you change those meshes or their vertex order.
 
 Animated loops are stored as the change from one key to the next, which

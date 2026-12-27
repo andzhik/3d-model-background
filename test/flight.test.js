@@ -7,7 +7,7 @@ import { shadowCameras } from '../src/daylight.js'
 import { lampGrid, lampRadius } from '../src/lamps.js'
 import { unpack, populate, decodeValley, trees } from '../src/valley.js'
 import { locate } from '../src/fish.js'
-import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Frustum, Matrix4, PerspectiveCamera, Scene, Vector3, Vector4 } from 'three'
 import water from '../landscape/model/valley/water.json' with { type: 'json' }
 import trails from './trail-clearance.json' with { type: 'json' }
 import daylight from '../landscape/model/valley/daylight.json' with { type: 'json' }
@@ -15,6 +15,9 @@ import daylight from '../landscape/model/valley/daylight.json' with { type: 'jso
 const compressed = readFileSync(new URL('../public/valley.bin.gz', import.meta.url))
 const bytes = gunzipSync(compressed)
 const { grid, meshes } = unpack(bytes.buffer)
+
+const sceneryBatch = scene => scene.children.find(o => o.isBatchedMesh && !o.geometry.attributes.coarsePosition)
+const treeBatch = scene => scene.children.find(o => o.isBatchedMesh && o.geometry.attributes.coarsePosition)
 
 test('both static gzip files and HTTP-decoded responses load the same valley', async () => {
   for (const body of [bytes, compressed]) {
@@ -58,9 +61,8 @@ test('Lotus Point blooms on both sides of the view and leaves clear the highest 
   assert.deepEqual(sides, new Set([-1, 1]))
 })
 
-test('distant meshes retain the source pigments, ground contact and peaks, with no open edges', () => {
-  for (const { name, geometry, low, count, distant } of meshes) {
-    if (!trees.test(name) && !/^(Granite|Juniper) \d+$/.test(name)) continue
+test('reduced meshes retain the source pigments, ground contact and peaks, with no open edges', () => {
+  function check({ name, geometry, count }, low, distant) {
     assert.ok(distant > 0 && distant < count, name)
     assert.equal(low.attributes.pigment, geometry.attributes.pigment)
     assert.equal(low.index.count, 3 * distant)
@@ -88,51 +90,109 @@ test('distant meshes retain the source pigments, ground contact and peaks, with 
     assert.deepEqual([...low.index.array], retained, name)
     assert.ok([...edges.values()].every(balance => balance === 0), name)
   }
+  for (const model of meshes) {
+    const { name, mid, middle, low, distant } = model
+    assert.equal(Boolean(mid), trees.test(name), name)
+    if (mid) {
+      check(model, mid, middle)
+      const kept = new Set(mid.index.array)
+      assert.ok(middle > distant && low.index.array.every(i => kept.has(i)), name)
+    }
+    if (mid || /^(Granite|Juniper) \d+$/.test(name)) check(model, low, distant)
+  }
 })
 
 test('approach, retreat and hover pack one copy and switch only at matching geometry', () => {
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
   for (const model of meshes.filter(m => m.low)) {
-    const tree = trees.test(model.name)
-    const size = /^(Fir|Larch) /.test(model.name) ? .135 : tree ? .165 : .082
-    const transform = new Matrix4().makeScale(2, 2, 2)
+    const size = model.mid ? 1 : .082
+    const scale = model.mid ? 10 : 2
+    const transform = new Matrix4().makeScale(scale, scale, scale)
     const sphere = model.geometry.boundingSphere.clone().applyMatrix4(transform)
     // One centred subject and a second copy well outside the frustum.
     const matrices = new Float32Array([...transform.elements, ...new Matrix4().makeTranslation(5000, 0, 0).elements])
     const scene = new Scene()
     const { update } = populate(scene, [meshes.find(m => m.yoga), { ...model, matrices, instances: 2 }])
     const [near, far] = scene.children.filter(obj => obj.isInstancedMesh)
+    const mid = treeBatch(scene)
     const { coarsePosition, coarseNormal, lodBlend } = near.geometry.attributes
-    assert.equal(coarsePosition, far.geometry.attributes.position)
-    assert.equal(coarseNormal, far.geometry.attributes.normal)
-    function observe(ratio, distant, detail = 1) {
+    assert.equal(coarsePosition, (model.mid ?? model.low).attributes.position)
+    assert.equal(coarseNormal, (model.mid ?? model.low).attributes.normal)
+    function observe(ratio, active, detail = 1) {
       camera.position.copy(sphere.center)
       camera.position.z += sphere.radius * camera.projectionMatrix.elements[5] / (ratio * size)
       update(camera, detail)
-      assert.equal(near.count + far.count, 1, model.name)
-      assert.equal(far.count, Number(distant), model.name)
+      const inMiddle = Boolean(mid?.visible && mid.getVisibleAt(0))
+      assert.equal(near.count + far.count + Number(inMiddle), 1, model.name)
+      assert.equal(far.count, Number(active === far), model.name)
+      assert.equal(near.count, Number(active === near), model.name)
       const matrix = new Matrix4()
-      const active = distant ? far : near
       active.getMatrixAt(0, matrix)
       assert.ok(matrix.equals(transform))
+      if (active === mid) {
+        const tint = mid.getColorAt(0, new Vector4())
+        assert.deepEqual(tint.toArray().slice(0, 3), Array.from(model.tints.slice(0, 3), x => x / 128))
+        return tint.w
+      }
       return lodBlend.getX(0)
     }
-    assert.equal(observe(2, false), 0)
+    assert.equal(observe(mid ? .54 : 2, near), 0)
     const version = near.instanceMatrix.version
     const initialBlend = lodBlend.version
-    assert.ok(Math.abs(observe(1.4, false) - .5) < .001)
+    assert.ok(Math.abs(observe(mid ? .345 : 1.4, near) - .5) < .001)
     assert.equal(near.instanceMatrix.version, version, 'movement within the same batch only updates the blend')
     assert.ok(lodBlend.version > initialBlend)
-    for (const ratio of [.99, .86, .98, .87]) assert.equal(observe(ratio, false), 1)
-    for (const ratio of [.84, .99, .86, .99]) observe(ratio, true)
-    observe(1.01, false)
+    if (mid) {
+      for (const [source, target] of [[near, mid], [mid, far]]) {
+        const { coarsePosition, coarseNormal } = source.geometry.attributes
+        assert.deepEqual(coarsePosition.array, target.geometry.attributes.position.array)
+        assert.deepEqual(coarseNormal.array, target.geometry.attributes.normal.array)
+      }
+      for (const detail of [1, .5]) {
+        assert.ok(observe(.27001, near, detail) > .99999)
+        assert.equal(observe(.26999, mid, detail), 0)
+        assert.ok(Math.abs(observe(.1065, mid, detail) - .5) < .001)
+        assert.ok(observe(.09001, mid, detail) > .99999)
+        observe(.08999, far, detail)
+        observe(.04, far, detail)
+        assert.ok(observe(.09001, mid, detail) > .99999)
+        assert.equal(observe(.26999, mid, detail), 0)
+      }
+      observe(.12, mid)
+    } else {
+      for (const ratio of [.99, .86, .98, .87]) assert.equal(observe(ratio, near), 1)
+      for (const ratio of [.84, .99, .86, .99]) observe(ratio, far)
+      observe(1.01, near)
+    }
     camera.fov = 82
     camera.updateProjectionMatrix()
     update(camera, 1)
     assert.equal(far.count, 1, 'a wider lens makes the same subject smaller')
     camera.fov = 46
     camera.updateProjectionMatrix()
-    if (tree) observe(.04, true, .5) // Still on the skyline in Performance.
+  }
+})
+
+test('small trees keep their middle crowns alongside taller neighbours on Performance', () => {
+  const model = meshes.find(m => m.name === 'Fir 04')
+  const matrices = new Float32Array([...new Matrix4().makeScale(2, 2, 2).elements,
+    ...new Matrix4().makeScale(8, 8, 8).setPosition(4, 0, 0).elements])
+  const scene = new Scene()
+  const { update } = populate(scene, [meshes.find(m => m.yoga), { ...model, matrices, instances: 2 }])
+  const mid = treeBatch(scene)
+  const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
+  const center = model.geometry.boundingSphere.center.clone().multiplyScalar(2)
+  for (const distance of [60, 80, 96, 60]) {
+    camera.position.copy(center)
+    camera.position.z += distance
+    update(camera, .5)
+    assert.equal(mid.getVisibleAt(0), distance < 96)
+    assert.ok(mid.getVisibleAt(1))
+    if (distance < 96) {
+      const blend = mid.getColorAt(0, new Vector4()).w
+      if (distance === 60) assert.equal(blend, 0)
+      else assert.ok(blend > 0 && blend < 1)
+    }
   }
 })
 
@@ -231,6 +291,8 @@ test('patch culling keeps trees visible in either view, including reflection-onl
   const scene = new Scene()
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
   const { update } = populate(scene, meshes)
+  const middle = treeBatch(scene)
+  const species = meshes.filter(m => m.mid)
   const flight = new Flight(grid)
   const matrix = new Matrix4()
   function frustum(view) {
@@ -252,6 +314,12 @@ test('patch culling keeps trees visible in either view, including reflection-onl
       const batches = scene.children.filter(o => o.isInstancedMesh &&
         (o.geometry.attributes.position === geometry.attributes.position || o.geometry === low))
       const packed = new Set()
+      for (let i = 0; i < middle.instanceCount; i++) {
+        if (!middle.getVisibleAt(i) || species[middle.getGeometryIdAt(i)].name !== name) continue
+        middle.getMatrixAt(i, matrix)
+        assert.ok(!packed.has(matrix.elements.join()), name)
+        packed.add(matrix.elements.join())
+      }
       for (const batch of batches) {
         let inMain = false
         let inMirror = false
@@ -746,7 +814,7 @@ test('windfalls, stumps and toadstools share the scenery draw and hide at a dist
   assert.equal(finds.length, 3)
   const scene = new Scene()
   const { update } = populate(scene, meshes)
-  const props = scene.children.find(o => o.isBatchedMesh)
+  const props = sceneryBatch(scene)
   const camera = new PerspectiveCamera()
   const shown = () => Array.from({ length: props.instanceCount }, (_, i) => props.getVisibleAt(i)).filter(Boolean).length
   camera.position.set(0, 0, 5000)
@@ -1050,7 +1118,7 @@ test('chimney smoke rises from the cottage in a seamless loop and rests out of v
   assert.ok(smoke.mesh.visible)
   const { position } = smoke.mesh.geometry.attributes
   // The puffs are drawn as one part of the shared scenery, so check that copy too.
-  const batch = scene.children.find(o => o.isBatchedMesh)
+  const batch = sceneryBatch(scene)
   const drawn = () => {
     const { array } = batch.geometry.attributes.position
     for (let id = 0; id < batch.instanceCount; id++) {
@@ -1121,7 +1189,7 @@ test('fish follow the Blender routes, circle at home or tour the whole valley, a
 
   const scene = new Scene()
   const { fish, update } = populate(scene, meshes)
-  const batch = scene.children.find(o => o.isBatchedMesh)
+  const batch = sceneryBatch(scene)
   const shown = () => Array.from({ length: batch.instanceCount }, (_, i) => batch.getVisibleAt(i)).filter(Boolean).length
   const camera = new PerspectiveCamera(46, 16 / 9, .08, 1100)
   function look(height, pitch) {
@@ -1249,7 +1317,7 @@ test('instancing and culling keep the scene within the per-pass geometry budget'
     let busiest = 0
     for (let t = 0; t < 840; t += 20) {
       valley.fish.animate(t, camera.position)
-      const batch = scene.children.find(o => o.isBatchedMesh)
+      const batch = sceneryBatch(scene)
       let n = 0
       for (let i = 0; i < batch.instanceCount; i++) if (batch.getVisibleAt(i)) n++
       if (n > shoal) [shoal, busiest] = [n, t]

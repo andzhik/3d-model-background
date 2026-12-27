@@ -96,7 +96,9 @@ export const vertexShader = /* glsl */ `
   #ifdef LOD
     attribute vec3 coarsePosition;
     attribute vec3 coarseNormal;
-    attribute float lodBlend;
+    #ifndef USE_BATCHING
+      attribute float lodBlend;
+    #endif
   #endif
   #ifdef WATER
     attribute vec4 waveSin;
@@ -124,6 +126,13 @@ export const vertexShader = /* glsl */ `
     vec3 p = position;
     vec3 n = normal;
     #ifdef LOD
+      #ifdef USE_BATCHING
+        // The middle tree batch stores its blend alongside the per-copy tint.
+        int id = int(getIndirectIndex(gl_DrawID));
+        int width = textureSize(batchingColorTexture, 0).x;
+        vec4 treeColor = texelFetch(batchingColorTexture, ivec2(id % width, id / width), 0);
+        float lodBlend = treeColor.a;
+      #endif
       p = mix(p, coarsePosition, lodBlend);
       n = mix(n, coarseNormal, lodBlend);
     #endif
@@ -137,7 +146,9 @@ export const vertexShader = /* glsl */ `
       landNormal = normalize(axes * (n / scale2));
     #endif
     tint = pigment;
-    #ifdef USE_INSTANCING_COLOR
+    #if defined(USE_BATCHING) && defined(LOD)
+      tint = vec4(pigment.rgb * mix(treeColor.rgb, vec3(1.), pigment.a), 0.);
+    #elif defined(USE_INSTANCING_COLOR)
       // Plants and stones never glow. Their strength marks bark and berries,
       // which keep their own color.
       tint = vec4(pigment.rgb * mix(instanceColor, vec3(1.), pigment.a), 0.);
@@ -287,6 +298,12 @@ export const fragmentShader = atmosphere + /* glsl */ `
     #endif
     vec3 haze = mix(night ? vec3(.09, .16, .31) * skyBrightness() : vec3(.46, .55, .78), horizon(), smoothstep(180., 520., range));
     float fog = min(1., .00049 * range + .77 * smoothstep(155., 570., range));
+    #ifndef WATER
+      // The reflected view already includes the mist along its entire ray.
+      float lowAir = 1. - smoothstep(10., 68., .5 * (abs(cameraPosition.z) + max(point.z, 0.)));
+      float mist = .24 * smoothstep(15., 115., range) * lowAir;
+      rgb = mix(rgb, mix(haze, horizon(), .48), mist);
+    #endif
     gl_FragColor = vec4(mix(rgb, haze, fog), alpha);
   }
 `

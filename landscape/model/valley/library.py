@@ -4,7 +4,7 @@ Each model stands on its root at the origin and has its own seed, so a change to
 one leaves the others and the planting in place. Trees are one unit tall.
 """
 from contextlib import contextmanager
-from math import cos, pi, sin, tau
+from math import atan2, cos, hypot, pi, sin, tau
 from random import Random
 
 from mathutils import Vector
@@ -23,19 +23,23 @@ class LodMesh(Mesh):
     """Keep the destination of each edge collapse with the linked Blender mesh.
 
     `targets` names the corner that stands for each vertex at a distance. `far`
-    moves that corner, to fill the space left by the detail around it."""
+    moves that corner, to fill the space left by the detail around it.
+    Trees override some targets at middle distance, using the original positions."""
     def __init__(self,seed):
         super().__init__()
         self.rng = Random(seed)
         self.targets,self.far = {},{}
+        self.middle = {}
         self.untinted = set()
 
-    def thin(self,row,sides):
+    def thin(self,row,sides,targets=None):
         # Keep evenly spaced corners in winding order, including the first.
+        if targets is None:
+            targets = self.targets
         stride = len(row)/sides
         for j,index in enumerate(row):
             corner = round(j/stride)%sides
-            self.targets[index] = row[round(corner*stride)]
+            targets[index] = row[round(corner*stride)]
 
     @contextmanager
     def fine(self):
@@ -74,6 +78,9 @@ class LodMesh(Mesh):
         self.thin(rows[0],3)
         self.thin(rows[-1],1)
         if points[0].z<0:
+            # Keep the bends and bark markings until the skyline.
+            for row in rows[1:-1]:
+                self.thin(row,3,self.middle)
             # Make up for the taper where the trunk is in view.
             for i in {self.targets[v] for v in rows[0]}:
                 self.far[i] = points[0].lerp(self.v[i],1.2)
@@ -81,9 +88,18 @@ class LodMesh(Mesh):
             self.targets.update((v,self.targets[root]) for v,root in zip(row,rows[0]))
         return rows
 
-    def lump(self,*args,corners=None):
+    def lump(self,*args,corners=None,filler=False):
         # Each lobe retains its own colour, waist, base and peak.
         base,(lower,waist,upper),tip = super().lump(*args)
+        if filler:
+            # Secondary lobes keep a small waist before disappearing entirely.
+            self.targets.update(dict.fromkeys(range(base,tip+1),base))
+            self.thin(waist,5,self.middle)
+            self.middle.update(dict.fromkeys((*upper,tip),tip))
+            return base,tip
+        # The broad shoulder and full waist give the middle crown its volume.
+        self.middle.update((v,v) for v in waist)
+        self.thin(upper,corners or 4,self.middle)
         self.targets.update(dict.fromkeys(lower,base))
         self.targets.update(dict.fromkeys(upper,tip))
         self.thin(waist,corners or (4 if len(waist)<8 else 6))
@@ -113,6 +129,9 @@ class LodMesh(Mesh):
         data.attributes.new('Distant vertex','INT','POINT').data.foreach_set('value',ends)
         spots = [c for i in ends for c in self.far.get(i,self.v[i])]
         data.attributes.new('Distant position','FLOAT_VECTOR','POINT').data.foreach_set('vector',spots)
+        if name.startswith(TREES):
+            middle = [self.middle.get(i,end) for i,end in enumerate(ends)]
+            data.attributes.new('Middle vertex','INT','POINT').data.foreach_set('value',middle)
         if self.untinted:
             keep = data.attributes.new('Untinted','FLOAT','FACE')
             keep.data.foreach_set('value',[float(i in self.untinted) for i in range(len(self.f))])
@@ -121,12 +140,10 @@ class LodMesh(Mesh):
 
 # Conifers
 
-def boughs(m,h,rise,reach,count,low,high,droop,notch,x=0,far=None):
+def boughs(m,h,rise,reach,count,low,high,droop,notch,x,peak):
     """One tier of a conifer. Each bough has a ridge and a drooping tip, with
-    a gap on either side of it that shows the shaded tier below. `far` is the
-    height of the plain cone that stands for it and the next tier at a distance."""
+    a gap on either side of it that shows the shaded tier below."""
     r = m.rng.uniform
-    first = len(m.v)
     phase = r(0,tau)
     tips,gaps,ridges = [],[],[]
     for j in range(count):
@@ -147,18 +164,27 @@ def boughs(m,h,rise,reach,count,low,high,droop,notch,x=0,far=None):
         m.face((ridges[j-1],ridges[j],tip),c*r(.92,1.08))
         m.face((tips[j],gaps[j-1],foot),tint(low)*.6)
         m.face((gaps[j],tips[j],foot),tint(low)*.6)
-    if far:
-        m.thin(tips,min(count,5))
-        m.targets.update((g,m.targets[t]) for g,t in zip(gaps,tips))
-        m.targets.update(dict.fromkeys(ridges,tip))
-        m.targets[foot] = m.targets[tips[0]]
-        m.far[tip] = Vector((x,0,far))
-    else:
-        m.targets.update(dict.fromkeys(range(first,tip),tip))
+    # Both levels fold the ridges into the apex. Only the small top cone
+    # loses its notches at middle distance.
+    m.targets.update(dict.fromkeys(ridges,tip))
+    m.thin(tips,min(count,5) if peak else 3)
+    m.targets.update((g,m.targets[t]) for g,t in zip(gaps,tips))
+    m.targets[foot] = tips[0]
+    if peak:
+        return
+    m.middle.update((v,v) for v in (*tips,*gaps,foot))
+    # One triangular spray per tier, with its original twist and a wider skirt.
+    p = m.v[tips[0]]
+    angle = atan2(p.y,p.x-x)
+    for i in range(3):
+        k = tips[round(i*count/3)]
+        p = m.v[k]
+        radius = 1.2*(.65*reach+.35*hypot(p.x-x,p.y))
+        m.far[k] = radial(angle+i*tau/3,radius,p.z)+Vector((x,0,0))
 
 
 def conifer(seed,width,tiers,count,start,low,high,droop=.3,notch=.58,overlap=2.6,sweep=0,bark=BARK,taper=.9,crown=.62):
-    """An odd number of tiers. Every second one remains at a distance."""
+    """A stack of overlapping boughs tapering to a small peak."""
     m = LodMesh(seed)
     r = m.rng.uniform
     m.limb([(0,0,-.068),(0,0,.025),(sweep*crown**2,0,crown)],[.034,.021,.007],[tint(bark)*.86,bark],5)
@@ -176,7 +202,7 @@ def conifer(seed,width,tiers,count,start,low,high,droop=.3,notch=.58,overlap=2.6
         c = blend(low,high,.34*t+r(-.03,.05))
         boughs(m,h,rise,reach,count if t<.7 else max(5,count-1),c,blend(c,high,.45+.3*t),
                droop*(1-.55*t),notch,sweep*h*h if i<tiers-1 else sweep,
-               None if i%2 else min(1,h+rise+.8*step))
+               i==tiers-1)
     return m
 
 
@@ -194,8 +220,7 @@ def pine():
         if keep:
             m.lump(p,(w,w*r(.85,1),h),tone,7,.13,corners=5)
         else:
-            with m.fine():
-                Mesh.lump(m,p,(w,w*.9,h),tone,7,.13)
+            m.lump(p,(w,w*.9,h),tone,7,.13,filler=True)
         if reach>.1:
             root = radial(angle,.012,z-r(.09,.12))
             with m.fine():
@@ -219,15 +244,11 @@ def crown(m,lobes,low,high,flecks=0,sides=7,size=.05):
     r = m.rng.uniform
     zs = [z for _,_,z,*_ in lobes]
     top = max(z+h for _,_,z,_,h,*_ in lobes)
-    for x,y,z,w,h,*keep in lobes:
+    for x,y,z,w,h,*flags in lobes:
         t = (z-min(zs))/(max(zs)-min(zs))
         c = blend(low,high,t*.85+r(-.12,.12))
         args = (x,y,z),(w,w*r(.86,1.08),h),c,sides,.13
-        if keep:
-            with m.fine():
-                Mesh.lump(m,*args)
-        else:
-            m.lump(*args,corners=5 if w>.15 else 4)
+        m.lump(*args,corners=5 if w>.15 else 4,filler=flags==[False])
         for k in range(flecks):
             # Sprays of leaves, laid like shingles down the sides of the lobe.
             a,lift = k*2.4+r(-.5,.5),r(-.45,.8)

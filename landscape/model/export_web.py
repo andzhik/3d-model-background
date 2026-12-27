@@ -57,7 +57,7 @@ def triangles(mesh, output, water=False, tinted=False):
                 key.data.foreach_get('co', positions.ravel())
                 fields.append(positions[:, 2] / wave['amplitude'])
             output.extend(np.rint(np.column_stack(fields) * 127).astype(np.int8).tobytes())
-        return count, 0
+        return count, 0, 0
     loops = np.empty_like(indices)
     mesh.loop_triangles.foreach_get('loops', loops.ravel())
     output.extend(positions[indices].tobytes())
@@ -83,22 +83,31 @@ def triangles(mesh, output, water=False, tinted=False):
             plain.data.foreach_get('value', keep)
             rgba[:, 3] = np.rint(keep[faces] * 255)
     output.extend(rgba.tobytes())
-    target = mesh.attributes.get('Distant vertex')
-    if target is None:
-        return count, 0
-    # The near shader moves each corner to this exact position. At the end of
-    # the transition only triangles with three distinct corners survive.
-    remap = np.empty(len(positions), np.int32)
-    target.data.foreach_get('value', remap)
-    collapsed = remap[indices]
-    a, b, c = collapsed.T
-    keep = (a != b) & (a != c) & (b != c)
-    visible = np.arange(count * 3, dtype='<u4').reshape(-1, 3)[keep]
-    assert 0 < len(visible) < count, mesh.name
-    mesh.attributes['Distant position'].data.foreach_get('vector', positions.ravel())
-    output.extend(positions[indices].tobytes())
-    output.extend(visible.tobytes())
-    return count, len(visible)
+    if 'Distant vertex' not in mesh.attributes:
+        return count, 0, 0
+
+    # Retain the original face order and pigments through both transitions.
+    # A face removed at one level must never reappear at the next.
+    def level(name, previous=None):
+        remap = np.empty(len(positions), np.int32)
+        mesh.attributes[name + ' vertex'].data.foreach_get('value', remap)
+        collapsed = remap[indices]
+        a, b, c = collapsed.T
+        keep = (a != b) & (a != c) & (b != c)
+        assert 0 < keep.sum() < count, mesh.name
+        if previous is not None:
+            assert keep.sum() < previous.sum() and previous[keep].all(), mesh.name
+        if name == 'Middle':
+            output.extend(positions[collapsed].tobytes())
+        else:
+            mesh.attributes['Distant position'].data.foreach_get('vector', positions.ravel())
+            output.extend(positions[indices].tobytes())
+        output.extend(np.arange(count * 3, dtype='<u4').reshape(-1, 3)[keep].tobytes())
+        return keep
+
+    middle = level('Middle') if 'Middle vertex' in mesh.attributes else None
+    distant = level('Distant', middle)
+    return count, int(distant.sum()), int(middle.sum()) if middle is not None else 0
 
 
 def gaze(skin):
@@ -287,10 +296,12 @@ def export():
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
         colors = tints(objects)
-        count, distant = triangles(mesh, data, water, colors is not None)
+        count, distant, middle = triangles(mesh, data, water, colors is not None)
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
+        if middle:
+            meshes[-1]['middle'] = middle
         if colors:
             meshes[-1]['tinted'] = True
             data.extend(colors)

@@ -34,23 +34,29 @@ The aerial pair shows the varied crowns and granite shoulders along the shore.
 
 For each copy, [valley.js](../../src/valley.js) estimates the diameter of
 its bounding sphere as a fraction of the view height. It multiplies this
-by the square root of the preset's detail setting. The table gives the
-thresholds at Auto's initial setting. The cottage, bridge and jetty keep
-their full geometry. Three.js batches these one-off props and culls each
-one independently.
+by the square root of the preset's detail setting. Trees use at least
+Auto's initial detail even when the pixel budget drops.
 
-| Family | Full detail above | Switch on approach | Switch on retreat | Triangles per copy, full → distant |
-| --- | ---: | ---: | ---: | ---: |
-| Fir and larch | 24.3% | 13.5% | 11.48% | 262–340 → 28–44 |
-| Pine, aspen, maple and willow | 29.7% | 16.5% | 14.03% | 602–838 → 60–90 |
-| Juniper | 14.76% | 8.2% | 6.97% | 248–296 → 32 |
-| Granite | 14.76% | 8.2% | 6.97% | 78–114 → 20–34 |
+| Family | Full triangles | Middle triangles | Distant triangles |
+| --- | ---: | ---: | ---: |
+| Fir and larch | 262–340 | 142–202 | 28–44 |
+| Pine, aspen, maple and willow | 602–838 | 178–302 | 60–90 |
+| Juniper | 248–296 | — | 32 |
+| Granite | 78–114 | — | 20–34 |
 
-The shader moves corners and normals to the distant mesh before switching
-draws. In the overlap both draws have the same visible faces and colors.
-The renderer submits only one of them. A tree can stay on the skyline all
-the way to the far plane. Small plants and rocks have a separate distance
-limit and reappear at 90% of that distance.
+As a tree shrinks from 42% to 27% of the view height, the shader moves
+its corners and normals to the middle mesh. Firs and larches keep their
+notched tiers, and broadleaf trees keep rounded crowns. All 13 tree models
+share one draw at this distance. From 12.3% to 9%, trees simplify again.
+This second transition uses the larger of the projected size and 8.5 m
+divided by distance, so even small trees keep their crowns to about 69 m.
+Trees stay visible out to the far plane. Mist softens the valley floor
+between 15 and 115 m and appears once in lake reflections.
+
+Junipers and granite simplify from 14.76% to 8.2%. They switch draws at
+6.97% on retreat and 8.2% on approach. Small plants and rocks also have a
+distance limit and reappear at 90% of that distance. The cottage, bridge
+and jetty keep their full geometry.
 
 The camera and lake reflection check visibility independently and share
 one set of transforms. A tree above the screen can still appear in the water.

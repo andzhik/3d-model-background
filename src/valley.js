@@ -47,22 +47,24 @@ export function unpack(buffer) {
     result.computeBoundingSphere()
     return result
   }
+  function reduced(mesh, count) {
+    const result = new THREE.BufferGeometry()
+    result.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
+    result.setAttribute('pigment', mesh.geometry.attributes.pigment)
+    result.setAttribute('bakedSun', mesh.geometry.attributes.bakedSun)
+    // Compute flat normals for the transition before dropping collapsed faces.
+    result.computeVertexNormals()
+    result.setIndex(new THREE.BufferAttribute(read(Uint32Array, count * 3), 1))
+    return result
+  }
   grid.heights = read(Uint16Array, grid.size ** 2)
   for (const mesh of meshes) {
     mesh.geometry = geometry(mesh)
     // Each fish carries its closed route and its place in the group.
     mesh.swim = mesh.swim?.map(([route, phase, ahead, string, side, depth, length, sway, period, shift]) =>
       ({ route: routes[route], phase, ahead, string, side, depth, length, sway, period, shift }))
-    if (mesh.distant) {
-      const low = new THREE.BufferGeometry()
-      low.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
-      low.setAttribute('pigment', mesh.geometry.attributes.pigment)
-      low.setAttribute('bakedSun', mesh.geometry.attributes.bakedSun)
-      // Compute flat normals for the transition before dropping collapsed faces.
-      low.computeVertexNormals()
-      low.setIndex(new THREE.BufferAttribute(read(Uint32Array, mesh.distant * 3), 1))
-      mesh.low = low
-    }
+    if (mesh.middle) mesh.mid = reduced(mesh, mesh.middle)
+    if (mesh.distant) mesh.low = reduced(mesh, mesh.distant)
     mesh.matrices = read(Float32Array, mesh.instances * 16)
     // One multiplier per copy, 128 for no change.
     if (mesh.tinted) mesh.tints = read(Uint8Array, mesh.instances * 4)
@@ -242,30 +244,76 @@ function transitionGeometry(geometry, low, instances) {
   for (const [key, value] of Object.entries(geometry.attributes)) result.setAttribute(key, value)
   result.setAttribute('coarsePosition', low.attributes.position)
   result.setAttribute('coarseNormal', low.attributes.normal)
-  result.setAttribute('lodBlend', new THREE.InstancedBufferAttribute(new Float32Array(instances), 1)
-    .setUsage(THREE.DynamicDrawUsage))
+  if (geometry.index) result.setIndex(geometry.index)
+  if (instances) {
+    result.setAttribute('lodBlend', new THREE.InstancedBufferAttribute(new Float32Array(instances), 1)
+      .setUsage(THREE.DynamicDrawUsage))
+  }
   return result
 }
 
+// Share one middle-distance draw across all tree species. Each copy keeps
+// its matrix while the alpha channel of its tint carries the skyline blend.
+function middleTrees(models, material) {
+  const capacity = models.reduce((n, m) => n + m.instances, 0)
+  const vertices = models.reduce((n, m) => n + m.count * 3, 0)
+  const indices = models.reduce((n, m) => n + m.mid.index.count, 0)
+  const mesh = new THREE.BatchedMesh(capacity, vertices, indices, material)
+  mesh.sortObjects = false
+  mesh.frustumCulled = false
+  const active = []
+  const color = new THREE.Vector4()
+  function reset() {
+    for (const id of active) mesh.setVisibleAt(id, false)
+    active.length = 0
+  }
+  function register(mid, low) {
+    const type = mesh.addGeometry(transitionGeometry(mid, low))
+    return (copy, blend) => {
+      if (copy.middleId === undefined) {
+        copy.middleId = mesh.addInstance(type)
+        mesh.setMatrixAt(copy.middleId, copy.matrix)
+      }
+      const id = copy.middleId
+      active.push(id)
+      mesh.setVisibleAt(id, true)
+      if (copy.tint) color.set(...copy.tint, blend)
+      else color.set(1, 1, 1, blend)
+      mesh.setColorAt(id, color)
+    }
+  }
+  function upload() {
+    mesh.visible = active.length > 0
+  }
+  return { mesh, register, reset, upload }
+}
+
 // Pack only visible copies into each draw call. Reuse the arrays every frame.
-function family(scene, source, material, transition, cells, batches) {
-  const { name, geometry, low, instances, matrices, tints } = source
+function family(scene, source, material, transition, cells, batches, middle) {
+  const { name, geometry, mid, low, instances, matrices, tints } = source
   const tree = trees.test(name)
-  // Fraction of the vertical field occupied by the bounding sphere. The
-  // two batches coincide throughout the hysteresis band below this size.
-  // Full crowns carry twice the detail of a fir, so they change over sooner.
-  const coarse = /^(Fir|Larch) /.test(name) ? .135 : tree ? .165 : .082
-  const near = low ? batch(scene, transitionGeometry(geometry, low, instances), transition, instances, tints)
+  const packMiddle = mid && middle.register(mid, low)
+  const near = low ? batch(scene, transitionGeometry(geometry, mid ?? low, instances), transition, instances, tints)
     : batch(scene, geometry, material, instances, tints)
   const far = low && batch(scene, low, material, instances, tints)
   batches.push(near)
   if (far) batches.push(far)
   // Grasses and flowers are slight, and the water veils the weeds.
   const range = name.startsWith('Meadow ') ? 90 : name.startsWith('Pondweed ') ? 60 : 145
-  function packCopy(copy, eye, visible, reflected, detail, scale) {
+  function packCopy(copy, eye, visible, reflected, detail, scale, treeScale) {
     const { sphere } = copy
     const d2 = eye.distanceToSquared(sphere.center)
-    // A skyline tree can still be conspicuous across the entire valley.
+    if (packMiddle) {
+      const distance = Math.sqrt(d2)
+      const size = treeScale * sphere.radius / distance
+      // Keep small crowns beside their taller neighbours until the whole
+      // grove is distant enough to share the skyline silhouette.
+      const canopy = Math.max(size, 8.5 / distance)
+      if (size >= .27) near.pack(copy, visible, reflected, Math.fround(1 - THREE.MathUtils.smoothstep(size, .27, .42)))
+      else if (canopy > .09) packMiddle(copy, 1 - THREE.MathUtils.smoothstep(canopy, .09, .123))
+      else far.pack(copy, visible, reflected, 0)
+      return
+    }
     if (!tree) {
       const limit = sphere.radius * detail * range
       copy.hidden = d2 > limit * limit * (copy.hidden ? .81 : 1)
@@ -273,6 +321,7 @@ function family(scene, source, material, transition, cells, batches) {
     }
     let amount = 0
     if (low) {
+      const coarse = .082
       const diameter = scale * sphere.radius / Math.sqrt(d2)
       copy.distant = diameter < coarse * (copy.distant ? 1 : .85)
       if (!copy.distant) amount = Math.fround(1 - THREE.MathUtils.smoothstep(diameter, coarse, coarse * 1.8))
@@ -322,6 +371,8 @@ export function populate(scene, meshes, land, water, transition) {
   const shoals = []
   const cells = new Map()
   const batches = []
+  const crowns = meshes.filter(m => m.mid)
+  const middle = crowns.length && middleTrees(crowns, transition)
   const fixed = []
   const finds = []
   const shadows = []
@@ -380,7 +431,7 @@ export function populate(scene, meshes, land, water, transition) {
       // Share the scenery draw across leaf and flower variants, windfalls
       // and toadstools while retaining per-plant culling.
       if (scattered.test(name)) fixed.push(source)
-      else family(scene, source, land, transition, cells, batches)
+      else family(scene, source, land, transition, cells, batches, middle)
       continue
     }
     const surface = Boolean(source.waterVertices)
@@ -424,6 +475,10 @@ export function populate(scene, meshes, land, water, transition) {
     }
     if (shoals.length) fish = createFish(shoals, props, ids, frustum)
   }
+  if (middle) {
+    scene.add(middle.mesh)
+    batches.push(middle)
+  }
   if (shadows.length) landscape.add(new THREE.Mesh(mergeGeometries(shadows), land))
   function update(camera, detail, sun = initialSun, reflections = false) {
     camera.updateMatrixWorld()
@@ -439,6 +494,7 @@ export function populate(scene, meshes, land, water, transition) {
         for (const plane of mirror.planes) plane.normal.z *= -1
       }
       const scale = camera.projectionMatrix.elements[5] * Math.sqrt(detail)
+      const treeScale = camera.projectionMatrix.elements[5] * Math.sqrt(Math.max(1, detail))
       for (const batch of batches) batch.reset()
       for (const { bounds, copies } of cells.values()) {
         const inView = frustum.intersectsSphere(bounds)
@@ -448,7 +504,7 @@ export function populate(scene, meshes, land, water, transition) {
           const { sphere } = copy
           const visible = inView && frustum.intersectsSphere(sphere)
           const reflected = inMirror && sphere.center.z + sphere.radius > 0 && mirror.intersectsSphere(sphere)
-          if (visible || reflected) copy.packCopy(copy, camera.position, visible, reflected, detail, scale)
+          if (visible || reflected) copy.packCopy(copy, camera.position, visible, reflected, detail, scale, treeScale)
         }
       }
       for (const batch of batches) batch.upload()
