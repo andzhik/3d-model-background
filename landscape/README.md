@@ -573,6 +573,19 @@ Cycles lighting by blending two cached landscape shadows as the sun moves.
 It uses a separate shadow map for the moving lemur and a lower-resolution
 reflection pass.
 
+On High, the browser estimates the distance to shadow casters by sampling
+four depth intervals. It widens the filter with distance. Auto, Performance
+and the reflection pass keep fixed filtering. Two small upward-facing
+cameras shade the granite under the lemur and the surfaces beneath the tea
+set and book. The bench map is rendered once. If you change the seat or
+table height, update the clipping range in [renderer.js](../src/renderer.js).
+
+`prop_occlusion` in [export_web.py](model/export_web.py) casts 16 rays out
+to 24 cm from each selected static prop corner. It packs one byte per
+triangle vertex. [shaders.js](../src/shaders.js) applies this to sky and
+ground light only. Re-export after changing the props. See the
+[Phase 1 comparison](rendering-roadmap.md#phase-1-comparison) for views and timings.
+
 For the browser's night view, `LitMesh` in [homestead.py](model/valley/homestead.py)
 records each source's local position, strength, color and focus in the mesh's
 `Lamps` property. `PATH` sets the strength of the lamps beside the paths. A focus

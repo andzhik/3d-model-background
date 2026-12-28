@@ -5,6 +5,28 @@ import { shadowCameras } from './daylight.js'
 import { lampGrid } from './lamps.js'
 import waterSettings from '../landscape/model/valley/water.json'
 
+// Look up through the support plane. Inverted depth gives the nearest
+// underside full weight at contact and fades it out as the caster lifts.
+function contactMap(renderer, caster, floor, height, width, rows) {
+  const scene = new THREE.Scene()
+  scene.overrideMaterial = new THREE.MeshDepthMaterial()
+  scene.add(caster)
+  const target = new THREE.WebGLRenderTarget(width, rows, { format: THREE.RedFormat })
+  const y = 2.5 * rows / width
+  const camera = new THREE.OrthographicCamera(-2.5, 2.5, y, -y, 0, height)
+  camera.position.setFromMatrixPosition(caster.matrix)
+  camera.position.z += floor
+  camera.rotation.y = Math.PI
+  camera.updateMatrixWorld()
+  const matrix = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  function draw() {
+    renderer.setRenderTarget(target)
+    renderer.render(scene, camera)
+    renderer.setRenderTarget(null)
+  }
+  return { draw, matrix, texture: target.texture }
+}
+
 function shadowMap(renderer, scene, light, width, height) {
   const depth = new THREE.DepthTexture(width, height)
   depth.compareFunction = THREE.LessEqualCompare
@@ -31,15 +53,21 @@ function sunlight(renderer, landscape, lemur, uniforms) {
   const casters = new THREE.Scene()
   casters.add(lemur.clone()) // Shares the animated geometry.
   const moving = shadowMap(renderer, casters, local, 512, 512)
+  const feet = contactMap(renderer, lemur.clone(), -.025, .2, 256, 256)
   Object.assign(uniforms, {
     sunlight: { value: current.depth },
     nextSunlight: { value: next.depth },
     shadowMix: { value: 0 },
+    softShadows: { value: false },
+    landscapeWidth: { value: world.right - world.left },
+    lemurWidth: { value: local.right - local.left },
     texel: { value: new THREE.Vector2(1 / width, 1 / height) },
     lightMatrix: { value: current.matrix },
     nextLightMatrix: { value: next.matrix },
     lemurShadow: { value: moving.depth },
     lemurMatrix: { value: moving.matrix },
+    feetContact: { value: feet.texture },
+    feetMatrix: { value: feet.matrix },
   })
   function project(map, direction) {
     if (map.direction.equals(direction)) return
@@ -63,6 +91,7 @@ function sunlight(renderer, landscape, lemur, uniforms) {
       aim(uniforms.sun.value)
     }
     if (lightChanged || animated) moving.draw()
+    if (animated) feet.draw()
   }
 }
 
@@ -104,6 +133,14 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
   const glow = uniforms.firelight.value.setFromMatrixPosition(fire.mesh.matrix)
   glow.z += .64
   const updateShadows = sunlight(renderer, valley.landscape, lemur.mesh, uniforms)
+  // Clip past the cushion base, just under the .53 m tea table (lakeview.py).
+  const bench = meshes.find(m => m.name.startsWith('Lakeview Bench |'))
+  const props = new THREE.Mesh(bench.geometry, land)
+  props.applyMatrix4(new THREE.Matrix4().fromArray(bench.matrices))
+  const tea = contactMap(renderer, props, .52, .16, 512, 128)
+  uniforms.benchContact = { value: tea.texture }
+  uniforms.benchMatrix = { value: tea.matrix }
+  tea.draw()
 
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16),
     new THREE.ShaderMaterial({ ...sky, uniforms, side: THREE.BackSide, depthWrite: false }))
@@ -137,6 +174,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     camera.updateProjectionMatrix()
     if (width) reflection.setSize(width, Math.round(width / Math.max(.6, camera.aspect)))
     uniforms.reflections.value = width > 0
+    uniforms.softShadows.value = level === 3
   }
 
   function quality(value) {

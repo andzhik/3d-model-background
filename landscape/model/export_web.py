@@ -8,7 +8,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Euler
+from mathutils import Euler, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -34,7 +34,62 @@ def tints(objects):
     return packed.tobytes()
 
 
-def triangles(mesh, output, water=False, tinted=False):
+def prop_occlusion(groups):
+    """Bake short-range ambient obstruction per face corner for the web shader."""
+    sites = defaultdict(list)
+    for mesh, objects in groups.items():
+        if len(objects) != 1 or mesh.shape_keys:
+            continue
+        obj = objects[0]
+        group = obj.users_collection[0]
+        if group.name.startswith('Chalet |') or mesh.name.startswith((
+                "Woodcutter's Bend |", 'Lakeview Bench |', 'Lakeview Landing |',
+                'Juniper crossing |', 'Well |', 'East jetty |', 'Honey Hill |',
+                'Bell Meadow |', 'Ember Cove |', 'Rowboat &')):
+            sites[group].append(obj)
+
+    # A fixed cosine-weighted disk keeps neighboring coplanar faces consistent.
+    rays = []
+    for i in range(16):
+        r2 = (i + .5) / 16
+        a = i * 2.39996323
+        rays.append(Vector((np.cos(a) * r2**.5, np.sin(a) * r2**.5, (1 - r2)**.5)))
+    radius = .24
+    baked = {}
+    for objects in sites.values():
+        # The chalet is split into walls, roof, porch, etc. Trace them together.
+        points, faces = [], []
+        for obj in objects:
+            offset = len(points)
+            faces.extend([offset + i for i in f.vertices] for f in obj.data.polygons)
+            points.extend(obj.matrix_world @ v.co for v in obj.data.vertices)
+        tree = BVHTree.FromPolygons(points, faces)
+        for obj in objects:
+            mesh = obj.data
+            values = np.zeros(len(mesh.loops), np.uint8)
+            normals = obj.matrix_world.to_3x3().inverted().transposed()
+            for face in mesh.polygons:
+                normal = (normals @ face.normal).normalized()
+                rotation = normal.to_track_quat('Z', 'Y')
+                directions = [rotation @ ray for ray in rays]
+                center = obj.matrix_world @ face.center
+                for loop in face.loop_indices:
+                    p = obj.matrix_world @ mesh.vertices[mesh.loops[loop].vertex_index].co
+                    # Avoid sampling the wrong side of a joint. Limit corner
+                    # shading on long boards where interpolation spans metres.
+                    span = (center - p).length
+                    origin = p.lerp(center, min(.2, .006 / max(span, .001))) + normal * .002
+                    blocked = 0
+                    for direction in directions:
+                        distance = tree.ray_cast(origin, direction, radius)[3]
+                        if distance is not None:
+                            blocked += 1 - distance / radius
+                    values[loop] = round(255 * blocked / len(rays) * min(1, radius / max(span, .001)))
+            baked[mesh] = values
+    return baked
+
+
+def triangles(mesh, output, water=False, tinted=False, occlusion=None):
     # Positions in Blender metres, followed by a single sRGB tint and emission
     # per triangle. Repeated coordinates compress well and keep flat edges.
     count = len(mesh.loop_triangles)
@@ -84,6 +139,9 @@ def triangles(mesh, output, water=False, tinted=False):
             plain.data.foreach_get('value', keep)
             rgba[:, 3] = np.rint(keep[faces] * 255)
     output.extend(rgba.tobytes())
+    if occlusion is not None:
+        output.extend(occlusion[loops].tobytes())
+        output.extend(bytes(-loops.size % 4))
     if 'Rim weight' in mesh.attributes:
         # XYZ carries smooth normals independently of the flat face colors.
         # Signed W selects the source, positive for sky and negative for fire.
@@ -338,13 +396,16 @@ def export():
 
     data, meshes = bytearray(), []
     grid = clearance(groups, data, np.vstack([bounds, *(reach for _, _, reach in loops.values())]))
+    occlusion = prop_occlusion(groups)
     for mesh, objects in sorted(groups.items(), key=lambda item: item[0].name):
         water = mesh.name.startswith('Mirror Lake')
         colors = tints(objects)
-        count, distant, middle = triangles(mesh, data, water, colors is not None)
+        count, distant, middle = triangles(mesh, data, water, colors is not None, occlusion.get(mesh))
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
+        if mesh in occlusion:
+            meshes[-1]['occlusion'] = True
         if 'Rim weight' in mesh.attributes:
             meshes[-1]['rim'] = True
         if middle:

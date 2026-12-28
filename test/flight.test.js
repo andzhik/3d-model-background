@@ -826,6 +826,23 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   assert.ok(lemur.animate(35))
 })
 
+test('ambient occlusion varies across static prop corners and leaves moving meshes clear', () => {
+  for (const prefix of ["Woodcutter's Bend |", 'Mossy clay roof', 'Porch,', 'Lakeview Bench |']) {
+    const { geometry } = meshes.find(m => m.name.startsWith(prefix))
+    const { occlusion, position } = geometry.attributes
+    assert.equal(occlusion.count, position.count)
+    assert.ok(occlusion.normalized)
+    assert.ok(occlusion.array.some(value => value === 0), prefix)
+    assert.ok(occlusion.array.some(value => value > 128), prefix)
+    assert.ok(occlusion.array.some((value, i, a) => i % 3 && value !== a[i - 1]), prefix)
+  }
+  for (const mesh of meshes) {
+    if (mesh.cascade || mesh.yoga || mesh.instances > 1 || mesh.waterVertices) {
+      assert.ok(!mesh.geometry.attributes.occlusion.array.some(Boolean), mesh.name)
+    }
+  }
+})
+
 test('rim lighting follows the animals and fire ring without lighting neighboring props', () => {
   const { lemur, herd, lakeside } = populate(new Scene(), meshes)
   const marked = meshes.filter(m => m.rim)

@@ -1,4 +1,5 @@
 import { lampRadius } from './lamps.js'
+import { shadowRange } from './daylight.js'
 
 // The sky, land and water share the shadow cameras' direction. Work in display RGB after
 // shading the exported sRGB pigments so the reflection uses the same palette.
@@ -108,6 +109,8 @@ export const vertexShader = /* glsl */ `
   #endif
   attribute vec4 pigment;
   attribute float bakedSun;
+  attribute float occlusion;
+  varying float obstruction;
   #ifndef WATER
     attribute vec4 rim;
     varying vec4 edgeLight;
@@ -155,6 +158,7 @@ export const vertexShader = /* glsl */ `
       }
     #endif
     tint = pigment;
+    obstruction = occlusion;
     #if defined(USE_BATCHING) && defined(LOD)
       tint = vec4(pigment.rgb * mix(treeColor.rgb, vec3(1.), pigment.a), 0.);
     #elif defined(USE_INSTANCING_COLOR)
@@ -173,6 +177,9 @@ export const fragmentShader = atmosphere + /* glsl */ `
   uniform sampler2DShadow sunlight;
   uniform sampler2DShadow nextSunlight;
   uniform float shadowMix;
+  uniform bool softShadows;
+  uniform float landscapeWidth;
+  uniform float lemurWidth;
   uniform sampler2DShadow lemurShadow;
   uniform mat4 lemurMatrix;
   uniform vec2 texel;
@@ -181,6 +188,7 @@ export const fragmentShader = atmosphere + /* glsl */ `
   uniform vec4 firelight; // Position and flickering strength.
   uniform highp sampler2D lamps;
   uniform vec4 lampBounds;
+  varying float obstruction;
   varying vec4 tint;
   varying vec3 point;
   varying vec3 landNormal;
@@ -202,6 +210,23 @@ export const fragmentShader = atmosphere + /* glsl */ `
     }
   #else
     varying vec4 edgeLight;
+    uniform sampler2D feetContact;
+    uniform sampler2D benchContact;
+    uniform mat4 feetMatrix;
+    uniform mat4 benchMatrix;
+
+    float contact(sampler2D underside, mat4 projection, float limit) {
+      vec3 q = (projection * vec4(point, 1.)).xyz * .5 + .5;
+      if (any(lessThan(q, vec3(0.))) || any(greaterThan(q, vec3(1., 1., limit)))) return 0.;
+      vec2 stepSize = 1.4 / vec2(textureSize(underside, 0));
+      float shade = 0.;
+      for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+          shade += texture2D(underside, q.xy + vec2(x, y) * stepSize).r;
+        }
+      }
+      return shade / 9. * (1. - smoothstep(limit - .08, limit, q.z));
+    }
 
     vec3 rimLight(vec3 ray, vec3 toFire) {
       float weight = edgeLight.w;
@@ -253,12 +278,38 @@ export const fragmentShader = atmosphere + /* glsl */ `
     return total;
   }
 
+  float pcf(sampler2DShadow map, vec3 p, vec2 d) {
+    return .25 * (texture(map, p + vec3(d, 0.)) + texture(map, p - vec3(d, 0.))
+                + texture(map, p + vec3(d.x, -d.y, 0.)) + texture(map, p + vec3(-d.x, d.y, 0.)));
+  }
+
+  // Estimate mean blocker separation from the area still blocked at
+  // successive depths. This keeps hardware PCF and needs no raw depth copy.
+  float softVisibility(sampler2DShadow map, vec3 p, float width) {
+    vec2 pixel = 1. / vec2(textureSize(map, 0));
+    vec2 search = pixel * 1.25;
+    float blocked = 1. - pcf(map, p, search);
+    if (blocked < .01) return pcf(map, p, pixel * .42);
+    // Stop the search where the Cycles sun (.0063 rad radius) would
+    // produce a penumbra two texels wide on either side of the edge.
+    float reach = 2. * width * pixel.x / .0063;
+    vec3 dz = vec3(0., 0., reach / ${(2 * shadowRange - 1).toFixed(1)});
+    float farArea = 0.;
+    for (int i = 0; i < 4; i++) {
+      farArea += 1. - pcf(map, p - dz * ((float(i) + .5) * .25), search);
+    }
+    float fraction = .25 * farArea / max(blocked, .25);
+    vec2 radius = pixel * (.42 + 2. * fraction);
+    return .5 * (pcf(map, p, radius * .72) +
+      .25 * (texture(map, p + vec3(radius.x, 0., 0.)) + texture(map, p - vec3(radius.x, 0., 0.))
+           + texture(map, p + vec3(0., radius.y, 0.)) + texture(map, p - vec3(0., radius.y, 0.))));
+  }
+
   float landscapeVisibility(sampler2DShadow map, vec3 p) {
     if (any(lessThan(p, vec3(0.))) || any(greaterThan(p, vec3(1.)))) return 1.;
     p.z -= .000035;
-    vec2 d = texel * .56;
-    return .25 * (texture(map, p + vec3(d, 0.)) + texture(map, p - vec3(d, 0.))
-                + texture(map, p + vec3(d.x, -d.y, 0.)) + texture(map, p + vec3(-d.x, d.y, 0.)));
+    if (softShadows && !mirrored) return softVisibility(map, p, landscapeWidth);
+    return pcf(map, p, texel * .56);
   }
 
   float visibility() {
@@ -270,7 +321,9 @@ export const fragmentShader = atmosphere + /* glsl */ `
     vec3 q = (lemurMatrix * vec4(point, 1.)).xyz * .5 + .5;
     if (all(lessThan(abs(q - .5), vec3(.5)))) {
       // About 5 mm in the shared valley depth range.
-      lit *= texture(lemurShadow, q - vec3(0., 0., .000004));
+      q.z -= .000004;
+      lit *= softShadows && !mirrored ? softVisibility(lemurShadow, q, lemurWidth)
+                                     : texture(lemurShadow, q);
     }
     return lit;
   }
@@ -294,11 +347,20 @@ export const fragmentShader = atmosphere + /* glsl */ `
     float visible = incidence > 0. ? visibility() : 0.;
     // Keep grazing light distinct from shade on the level valley floor.
     float light = mix(incidence, sqrt(incidence), .5) * visible;
-    // Diffuse sky and ground bounce in the shade of the mountains.
-    vec3 ambient = mix(vec3(.17, .14, .18), vec3(.69, .68, .82), faceNormal.z * .5 + .5);
-    vec3 direct = mix(vec3(2.86, 1.97, 1.35), vec3(1.55, 1.46, 1.32), daylight()) * light;
+    // Cool open sky above, warm reflected sunlight under eaves and branches.
+    float skyWeight = faceNormal.z * .5 + .5;
+    float day = daylight();
+    vec3 bounce = mix(vec3(.17, .082, .046), vec3(.17, .12, .07), day);
+    vec3 skylight = mix(vec3(.34, .405, .66), vec3(.46, .56, .78), day);
+    vec3 ambient = mix(bounce, skylight, skyWeight);
+    // The bright part of the sky stays above the disc even while the
+    // mountains hide the low sun. Let its broad light pick out facing facets.
+    vec3 skyAxis = normalize(sun + vec3(0., 0., .55));
+    float facingSky = max(0., dot(faceNormal, skyAxis));
+    ambient += mix(vec3(.86, .45, .18), vec3(.18, .15, .10), day) * facingSky * facingSky;
+    vec3 direct = mix(vec3(2.45, 1.72, 1.21), vec3(1.34, 1.26, 1.14), day) * light;
     if (night) {
-      ambient = mix(vec3(.018, .025, .065), vec3(.064, .107, .29), faceNormal.z * .5 + .5);
+      ambient = mix(vec3(.018, .025, .065), vec3(.064, .107, .29), skyWeight);
       ambient *= mix(.18, 1., moonlight);
       light *= moonlight;
       direct = vec3(.34, .56, 1.08) * light + lamplight(faceNormal);
@@ -314,6 +376,14 @@ export const fragmentShader = atmosphere + /* glsl */ `
         float facing = max(dot(faceNormal, toFire) / sqrt(d2 + .01), 0.);
         direct += vec3(2.9, 1.15, .32) * firelight.w * facing * fade * fade / (1. + d2);
       }
+      float closeShade = 0.;
+      if (faceNormal.z > .5) {
+        closeShade = max(contact(feetContact, feetMatrix, .23), contact(benchContact, benchMatrix, .63));
+        closeShade *= smoothstep(.5, .95, faceNormal.z);
+      }
+      // Keep the stronger obstruction at a joint instead of stacking both.
+      ambient *= 1. - max(.75 * obstruction, .85 * closeShade);
+      direct *= 1. - .48 * closeShade;
     #endif
     vec3 rgb = pigmentColor * sqrt(ambient + direct + tint.a * 3.1875);
     #ifndef WATER

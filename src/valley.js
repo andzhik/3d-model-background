@@ -22,7 +22,7 @@ export function unpack(buffer) {
     offset = Math.ceil((offset + values.byteLength) / 4) * 4
     return values
   }
-  function geometry({ name, count, waterVertices, rim }) {
+  function geometry({ name, count, waterVertices, rim, occlusion }) {
     const result = new THREE.BufferGeometry()
     const vertices = waterVertices || 3 * count
     if (waterVertices) result.setIndex(new THREE.BufferAttribute(read(Uint32Array, 3 * count), 1))
@@ -45,6 +45,8 @@ export function unpack(buffer) {
     if (/^(Cumulus|Cottage) /.test(name)) sunlit.fill(1)
     if (name.startsWith('Watershed ')) sunlit.fill(2) // Rose-lit ridges use their own rim.
     result.setAttribute('bakedSun', new THREE.BufferAttribute(sunlit, 1))
+    const ao = occlusion ? read(Uint8Array, vertices) : new Uint8Array(vertices)
+    result.setAttribute('occlusion', new THREE.BufferAttribute(ao, 1, true))
     const edges = rim ? read(Int8Array, 4 * vertices) : new Int8Array(4 * vertices)
     result.setAttribute('rim', new THREE.BufferAttribute(edges, 4, true))
     result.computeBoundingSphere()
@@ -55,6 +57,7 @@ export function unpack(buffer) {
     result.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
     result.setAttribute('pigment', mesh.geometry.attributes.pigment)
     result.setAttribute('bakedSun', mesh.geometry.attributes.bakedSun)
+    result.setAttribute('occlusion', mesh.geometry.attributes.occlusion)
     result.setAttribute('rim', mesh.geometry.attributes.rim)
     // Compute flat normals for the transition before dropping collapsed faces.
     result.computeVertexNormals()
