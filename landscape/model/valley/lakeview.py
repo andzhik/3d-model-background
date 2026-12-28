@@ -636,6 +636,7 @@ def bustle():
         starts[name] = len(m.v)
     begin('cat')
     cat(live,begin)
+    m.rim_from(starts['cat'],.72)
     begin('lights')
     with live.part(breeze):
         glow = strand(m)
@@ -660,7 +661,7 @@ def release(scene,group,mats,site):
     live,glow,_ = bustle()
     rest = live.m.v
     live.m.v = live.at(0)
-    obj = live.m.emit(group,'Lakeview | cat, lights & fireflies',mats['land'],Vector(site)+UP*.003)
+    obj = live.m.emit(group,'Lakeview | cat, lights & fireflies',mats['coat'],Vector(site)+UP*.003)
     live.m.v = rest
     obj.data.materials.append(mats['light'])
     for i in glow:

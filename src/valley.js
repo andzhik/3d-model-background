@@ -22,7 +22,7 @@ export function unpack(buffer) {
     offset = Math.ceil((offset + values.byteLength) / 4) * 4
     return values
   }
-  function geometry({ name, count, waterVertices }) {
+  function geometry({ name, count, waterVertices, rim }) {
     const result = new THREE.BufferGeometry()
     const vertices = waterVertices || 3 * count
     if (waterVertices) result.setIndex(new THREE.BufferAttribute(read(Uint32Array, 3 * count), 1))
@@ -42,8 +42,11 @@ export function unpack(buffer) {
     // Clouds, smoke and summit faces carry baked sunlight in the same channel
     // as lamps and flames. Keep that distinction when batching scenery.
     const sunlit = new Uint8Array(vertices)
-    if (/^(Cumulus|Watershed|Cottage) /.test(name)) sunlit.fill(1)
+    if (/^(Cumulus|Cottage) /.test(name)) sunlit.fill(1)
+    if (name.startsWith('Watershed ')) sunlit.fill(2) // Rose-lit ridges use their own rim.
     result.setAttribute('bakedSun', new THREE.BufferAttribute(sunlit, 1))
+    const edges = rim ? read(Int8Array, 4 * vertices) : new Int8Array(4 * vertices)
+    result.setAttribute('rim', new THREE.BufferAttribute(edges, 4, true))
     result.computeBoundingSphere()
     return result
   }
@@ -52,6 +55,7 @@ export function unpack(buffer) {
     result.setAttribute('position', new THREE.BufferAttribute(read(Float32Array, mesh.count * 9), 3))
     result.setAttribute('pigment', mesh.geometry.attributes.pigment)
     result.setAttribute('bakedSun', mesh.geometry.attributes.bakedSun)
+    result.setAttribute('rim', mesh.geometry.attributes.rim)
     // Compute flat normals for the transition before dropping collapsed faces.
     result.computeVertexNormals()
     result.setIndex(new THREE.BufferAttribute(read(Uint32Array, count * 3), 1))
@@ -84,7 +88,7 @@ export function unpack(buffer) {
 }
 
 // Expand shared animated points back into flat-shaded triangle buffers.
-function movingMesh({ name, geometry, matrices }, { indices, vertices }, material) {
+function movingMesh({ name, geometry, matrices, rim }, { indices, vertices }, material) {
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = name
   mesh.applyMatrix4(new THREE.Matrix4().fromArray(matrices))
@@ -93,12 +97,24 @@ function movingMesh({ name, geometry, matrices }, { indices, vertices }, materia
   position.setUsage(THREE.DynamicDrawUsage)
   normal.setUsage(THREE.DynamicDrawUsage)
   const points = new Float32Array(vertices * 3)
+  // Recompute only the masked animals' smooth rim after the pose and gaze.
+  // Shared indices keep adjacent triangles continuous without rounding the base.
+  const smooth = rim && new THREE.BufferGeometry()
+  if (smooth) {
+    smooth.setIndex(new THREE.BufferAttribute(indices, 1))
+    smooth.setAttribute('position', new THREE.BufferAttribute(points, 3))
+    geometry.attributes.rim.setUsage(THREE.DynamicDrawUsage)
+  }
   function apply() {
+    if (smooth) smooth.computeVertexNormals()
+    const normals = smooth && smooth.attributes.normal.array
     for (let i = 0; i < indices.length; i++) {
       const j = indices[i] * 3
       position.setXYZ(i, points[j], points[j + 1], points[j + 2])
+      if (smooth) geometry.attributes.rim.setXYZ(i, normals[j], normals[j + 1], normals[j + 2])
     }
     position.needsUpdate = true
+    if (smooth) geometry.attributes.rim.needsUpdate = true
     geometry.computeVertexNormals()
     geometry.computeBoundingSphere()
   }

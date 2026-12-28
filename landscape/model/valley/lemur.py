@@ -133,6 +133,14 @@ class Skin(Mesh):
                 bone.align_roll(self.pads[name])
         data.edit_bones['Head pose'].use_deform = False
         bpy.ops.object.mode_set(mode='OBJECT')
+        # Keep the eyes, muzzle and fingertips dark against the sunset.
+        for i,(p,weights) in enumerate(zip(self.v,self.weights)):
+            joint = max(weights,key=weights.get)
+            if joint=='Head' and p.y < -42:
+                continue
+            if joint.startswith(('Thumb','Index','Middle','Ring','Little','Foot','Toe')):
+                continue
+            self.rim[i] = .13 if joint.startswith('Tail') else 1
         self.v = [v*MM4 for v in self.v]
         skin = self.emit(group,'Lemur | pied coat',mat)
         skin.parent = rig

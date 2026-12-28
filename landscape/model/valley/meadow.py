@@ -237,7 +237,9 @@ def face(m,calf=False):
         if i==5:
             return blend(coat[-1],'f0cda8',.62)
         return blend(blend(coat[0],coat[2],.5+.6*t),coat[-1],.2*i*max(0,t))
+    first = len(m.v)
     loft(m,[(y,z,w*k,a,b) for y,z,w,a,b in rows],paint,12,'y',.035)
+    m.rim_from(first,.32)
     nostrils(m,k)
     for s in (-1,1):
         size = 1.28 if calf else 1.15
@@ -516,7 +518,9 @@ def head(herd,matrix,delta,calf=False):
         start = len(m.f)
         face(m,calf)
         # The skin has to be read before this frame moves into place.
+        first = len(m.v)
         locks_on_head(m,surface(m,start),matrix,palette,calf)
+        m.rim_from(first,.48)
         if calf:
             for s in (-1,1):
                 m.pole((s*.12,-.03,.12),(s*.165,-.05,.225),.036,'cdb07c',6,.014)
@@ -530,10 +534,12 @@ def head(herd,matrix,delta,calf=False):
     for s in (-1,1):
         times = {(-1,False):(2.2,2.65),(1,False):(5.8,),(-1,True):(8.1,),(1,True):(3.6,4)}[s,calf]
         with herd.part(flick(matrix,delta,s,times)), within(m,matrix):
+            first = len(m.v)
             a,b,side = ear(m,s,coat)
             for i in range(6):
                 p = a.lerp(b,.25+.14*i)
                 tassel(m,p+down*.03,rand(.15,.23)*(.8 if calf else 1),.055,shades(palette),down+Vector((s*.25,0,0)))
+            m.rim_from(first,.48)
 
 
 def neck(herd,points,radii,palette,delta,calf=False):
@@ -562,6 +568,7 @@ def neck(herd,points,radii,palette,delta,calf=False):
                     root = p+side*s*r[0]*cos(a)+up*r[1]*sin(a)
                     lock(m,skin,root,length*k*rand(.85,1.15),.15*(.62 if calf else 1)*rand(.9,1.1),
                          shades(palette,.07*j-.05),(.026+.005*(4-j))*k,tuple(side*s*.1-axis*rand(-.05,.2)))
+        m.rim_from(vertex,.48)
 
 
 def reclining(m):
@@ -723,7 +730,9 @@ def herd():
         cowbell(h.m,pivot,1.12)
     head(h,HEAD,nod)
     with h.part(swish):
+        first = len(h.m.v)
         tail(h.m)
+        h.m.rim_from(first,.48)
     young = [CALF@Vector(p) for p in ((-.36,0,.36),(-.46,-.01,.5),(-.55,-.03,.64),(-.6,-.05,.74))]
     neck(h,young,[(.2,.2),(.17,.18),(.14,.15),(.1,.11)],BLOND,look,True)
     small = CALF @ CALF_HEAD @ Matrix.Scale(.62,4)
@@ -747,9 +756,10 @@ def release(scene,group,mats,site):
     offset = len(h.m.v)
     m = Mesh()
     m.v = points
+    m.rim = h.m.rim
     m.f = h.m.f+[tuple(offset+i for i in f) for f in water.f]
     m.colors = h.m.colors+water.colors
-    obj = m.emit(group,'Highland | cow, calf & spring',mats['land'],Vector(site)+UP*.003)
+    obj = m.emit(group,'Highland | cow, calf & spring',mats['coat'],Vector(site)+UP*.003)
     step = STEP/scene.render.fps
     cycle(obj,'Graze',[pose(i*step%PERIOD)[1] for i in range(1,round(PERIOD/step)+1)],STEP)
 
@@ -974,8 +984,10 @@ def meadow(m):
     pail(m,.86,2.2)
     hayrack(m)
     waysign(m)
+    start = len(m.v)
     mother(m)
     reclining(m)
+    m.rim_from(start,.48)
 
 
 # Planting

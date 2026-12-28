@@ -6,7 +6,7 @@ import bpy
 from mathutils import Vector
 
 from .geometry import collection, place
-from .terrain import WATER
+from .terrain import EMBER, WATER
 
 # World-space direction toward the disc, shared with the web renderer.
 SUN = Vector(json.loads(Path(__file__).with_name('daylight.json').read_text())['sunDirection']).normalized()
@@ -29,6 +29,92 @@ def ramp(tree, socket, stops, x, y):
     return n.outputs[0]
 
 
+def rim_normals(scene):
+    """Average normals after posing, keeping the original flat shading intact."""
+    tree = bpy.data.node_groups.new('Rim | posed normals','GeometryNodeTree')
+    for direction in ('INPUT','OUTPUT'):
+        tree.interface.new_socket(name='Geometry',in_out=direction,socket_type='NodeSocketGeometry')
+    source = tree.nodes.new('NodeGroupInput')
+    source.location = (-250,0)
+    normal = tree.nodes.new('GeometryNodeInputNormal')
+    normal.location = (-250,-160)
+    store = tree.nodes.new('GeometryNodeStoreNamedAttribute')
+    store.domain,store.data_type = 'POINT','FLOAT_VECTOR'
+    store.inputs['Name'].default_value = 'Rim normal'
+    target = tree.nodes.new('NodeGroupOutput')
+    target.location = (250,0)
+    tree.links.new(source.outputs[0],store.inputs['Geometry'])
+    tree.links.new(normal.outputs[0],store.inputs['Value'])
+    tree.links.new(store.outputs[0],target.inputs[0])
+    for obj in scene.objects:
+        if obj.type=='MESH' and 'Rim weight' in obj.data.attributes:
+            obj.modifiers.new('Rim | posed normals','NODES').node_group = tree
+
+
+def rim_light(tree,kind,base,alpha):
+    """Edge light for camera and reflections before haze. See shaders.js."""
+    def attribute(name,output,y):
+        a = node(tree,'Attribute',-2060,y)
+        a.attribute_name = name
+        return a.outputs[output]
+
+    def op(x,y,operation,*args,vector=False):
+        n = node(tree,'VectorMath' if vector else 'Math',x,y)
+        n.operation = operation
+        for socket,value in zip(n.inputs,args):
+            if isinstance(value,bpy.types.NodeSocket):
+                tree.links.new(value,socket)
+            else:
+                socket.default_value = value
+        return n.outputs['Value' if operation=='DOT_PRODUCT' else 0]
+
+    geo = node(tree,'NewGeometry',-2060,-960).outputs
+    normal = geo['Normal']
+    weight = alpha
+    if kind!='peaks':
+        normal = op(-1850,-620,'NORMALIZE',attribute('Rim normal','Vector',-620),vector=True)
+        weight = attribute('Rim weight','Fac',-1480)
+    view = geo['Incoming']
+    facing = op(-1630,-610,'DOT_PRODUCT',normal,view,vector=True)
+    cosine = op(-1430,-610,'ABSOLUTE',facing)
+    edge = op(-1230,-610,'SUBTRACT',1,cosine)
+    edge.node.use_clamp = True
+    rim = op(-1030,-610,'POWER',edge,5 if kind=='coat' else 3)
+    if kind=='fire rim':
+        # Broad coal bed below the flame tips. Wrap some light onto the
+        # kettle sides even where the centre lies under the pot.
+        center = Vector(EMBER)+Vector((0,0,.37))
+        delta = op(-1850,-1070,'SUBTRACT',center,geo['Position'],vector=True)
+        light = op(-1640,-1070,'NORMALIZE',delta,vector=True)
+        bias = op(-1430,-1070,'DOT_PRODUCT',normal,light,vector=True)
+        wrap = op(-1230,-1070,'MULTIPLY_ADD',bias,.65,.65)
+        wrap.node.use_clamp = True
+        direction = op(-1010,-1070,'MULTIPLY',wrap,1)
+        direction.node.name = 'Fire flicker'
+        color = (1,.23,.035)
+    else:
+        # Favor upward edges and the side toward the low sun.
+        bias = op(-1630,-950,'DOT_PRODUCT',normal,SUN+Vector((0,0,.55)),vector=True)
+        side = op(-1430,-950,'ADD',bias,.56)
+        side.node.use_clamp = True
+        angle = op(-1630,-1200,'DOT_PRODUCT',view,SUN,vector=True)
+        back = op(-1430,-1200,'MULTIPLY_ADD',angle,-.4,.6)
+        direction = op(-1200,-950,'MULTIPLY',side,back)
+        color = (1.15,.495,.155) if kind=='coat' else (.68,.195,.26)
+    lit = op(-810,-610,'MULTIPLY',rim,direction)
+    strength = op(-600,-610,'MULTIPLY',lit,weight)
+    rays = node(tree,'LightPath',-610,-850)
+    camera = op(-390,-610,'ADD',rays.outputs['Is Camera Ray'],rays.outputs['Is Glossy Ray'])
+    visible = op(-180,-610,'MULTIPLY',strength,camera)
+    glow = node(tree,'Emission',20,-610)
+    glow.inputs['Color'].default_value = (*color,1)
+    tree.links.new(visible,glow.inputs['Strength'])
+    add = node(tree,'AddShader',95,-110)
+    tree.links.new(base,add.inputs[0])
+    tree.links.new(glow.outputs[0],add.inputs[1])
+    return add.outputs[0]
+
+
 def pigment(name,kind='land'):
     mat = bpy.data.materials.new(name)
     tree = mat.node_tree
@@ -40,7 +126,7 @@ def pigment(name,kind='land'):
     color = node(tree,'VertexColor',-440,0)
     color.layer_name='Tint'
     base = color.outputs[0]
-    if kind=='land':
+    if kind in ('land','coat','fire rim'):
         # Object color tints each copy of a linked plant or stone. Bark and
         # berries are marked to keep their own color.
         copy = node(tree,'ObjectInfo',-1260,190)
@@ -82,14 +168,14 @@ def pigment(name,kind='land'):
     if kind=='water':
         # Look through the surface from above, see reflections at grazing angles.
         fresnel = node(tree,'Fresnel',-900,-190)
-        fresnel.inputs['IOR'].default_value = 1.333
+        fresnel.inputs['IOR'].default_value = WATER['ior']
         opacity = node(tree,'MapRange',-670,-190)
         opacity.inputs['To Min'].default_value = WATER['opacity']
         links.new(fresnel.outputs[0],opacity.inputs['Value'])
         links.new(opacity.outputs[0],shader.inputs['Alpha'])
         shader.inputs['Roughness'].default_value = .052
         shader.inputs['Metallic'].default_value = .08
-        shader.inputs['IOR'].default_value = 1.333
+        shader.inputs['IOR'].default_value = WATER['ior']
         shader.inputs['Specular IOR Level'].default_value = .68
     if kind in ('light','flame','cloud','lamplight','foam'):
         links.new(color.outputs[0],shader.inputs['Emission Color'])
@@ -135,7 +221,10 @@ def pigment(name,kind='land'):
     links.new(haze,mist.inputs[0])
     mix = node(tree,'MixShader',315,45)
     links.new(factor,mix.inputs[0])
-    links.new(shader.outputs[0],mix.inputs[1])
+    surface = shader.outputs[0]
+    if kind in ('coat','fire rim','peaks'):
+        surface = rim_light(tree,kind,surface,color.outputs['Alpha'])
+    links.new(surface,mix.inputs[1])
     links.new(mist.outputs[0],mix.inputs[2])
     if kind=='water':
         # Sunlight reaching the bed loses more red than blue. Keep this
@@ -225,4 +314,5 @@ def daylight(scene):
     scene.render.filepath = '//frames/alpenglow_'
     return {k:pigment(n,k) for k,n in [('land','Alpine pigments'),('water','Glacial water'),
         ('cloud','Sunlit mist'),('light','Hearth'),('flame','Campfire'),('lamplight','Lamplight | mine'),
+        ('coat','Sunset | coat'),('fire rim','Ember | fire ring'),
         ('peaks','Rose light | summit faces'),('foam','Whitewater')]}

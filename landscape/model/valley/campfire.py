@@ -333,6 +333,8 @@ def ignite(scene,group,mats,site):
     place(group,lamp,Vector(site)+UP*.72)
     pulse = lamp.driver_add('energy').driver
     pulse.expression = f'95+11*sin(frame*{tau*3/frames:.6f})+7*sin(frame*{tau*7/frames:.6f})'
+    flicker = mats['fire rim'].node_tree.nodes['Fire flicker'].inputs[1]
+    flicker.driver_add('default_value').driver.expression = f'({pulse.expression})/95'
 
 
 def camp(m):
@@ -340,10 +342,14 @@ def camp(m):
     m.rng = rng
     glow = []
     clearing(m)
+    start = len(m.v)
     ring_stones(m)
+    m.rim_from(start,.64)
     fuel(m,glow)
     tripod(m)
+    start = len(m.v)
     kettle(m)
+    m.rim_from(start,1)
     seat(m)
     woodpile(m)
     return glow

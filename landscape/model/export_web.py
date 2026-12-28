@@ -84,6 +84,18 @@ def triangles(mesh, output, water=False, tinted=False):
             plain.data.foreach_get('value', keep)
             rgba[:, 3] = np.rint(keep[faces] * 255)
     output.extend(rgba.tobytes())
+    if 'Rim weight' in mesh.attributes:
+        # XYZ carries smooth normals independently of the flat face colors.
+        # Signed W selects the source, positive for sky and negative for fire.
+        rim = np.empty((len(positions),4),np.float32)
+        normals = np.empty_like(positions)
+        mesh.vertices.foreach_get('normal',normals.ravel())
+        rim[:,:3] = normals
+        weights = np.empty(len(positions),np.float32)
+        mesh.attributes['Rim weight'].data.foreach_get('value',weights)
+        rim[:,3] = -weights if mesh.materials[0].name=='Ember | fire ring' else weights
+        rim[weights==0] = 0
+        output.extend(np.rint(rim[indices]*127).astype(np.int8).tobytes())
     if 'Distant vertex' not in mesh.attributes:
         return count, 0, 0
 
@@ -333,6 +345,8 @@ def export():
         for obj in objects:
             data.extend(np.asarray(obj.matrix_world.transposed(), dtype='<f4').tobytes())
         meshes.append(dict(name=mesh.name, count=count, distant=distant, instances=len(objects)))
+        if 'Rim weight' in mesh.attributes:
+            meshes[-1]['rim'] = True
         if middle:
             meshes[-1]['middle'] = middle
         if colors:

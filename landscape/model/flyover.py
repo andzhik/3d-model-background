@@ -7,7 +7,7 @@ import bpy
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'model'))
 
-from valley.daylight import daylight
+from valley.daylight import daylight, rim_normals
 from valley.terrain import Basin
 from valley.geometry import collection
 from valley.homestead import hamlet
@@ -67,7 +67,7 @@ def build():
     cottage(scene,crossing,mats)
     well(scene,crossing,mats)
     rocks = populate(scene,basin,mats)
-    skin = lemur(scene,mats['land'])
+    skin = lemur(scene,mats['coat'])
     shallows(scene,basin,mats['land'],rocks)
     mine(scene,basin,mats,rocks)
     clear(scene,8)  # The first outline, which the forest floor grew around
@@ -79,6 +79,7 @@ def build():
     fish(scene,basin,mats['land'])
     cameras(scene)
     tracking(scene,skin)
+    rim_normals(scene)
     bpy.context.view_layer.update()
     bpy.context.view_layer.objects.active = scene.camera
     workspace(scene)

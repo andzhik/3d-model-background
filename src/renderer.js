@@ -88,6 +88,7 @@ export function createRenderer(canvas, meshes, preset = 'auto') {
     sinWeights: { value: new THREE.Vector4() },
     cosWeights: { value: new THREE.Vector4() },
     waterOpacity: { value: waterSettings.opacity },
+    waterIOR: { value: waterSettings.ior },
     fadeDepth: { value: waterSettings.fadeDepth },
     firelight: { value: new THREE.Vector4() },
   }

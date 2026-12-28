@@ -108,6 +108,10 @@ export const vertexShader = /* glsl */ `
   #endif
   attribute vec4 pigment;
   attribute float bakedSun;
+  #ifndef WATER
+    attribute vec4 rim;
+    varying vec4 edgeLight;
+  #endif
   uniform bool night;
   varying vec4 tint;
   varying vec3 point;
@@ -144,6 +148,11 @@ export const vertexShader = /* glsl */ `
       mat3 axes = mat3(transform);
       vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
       landNormal = normalize(axes * (n / scale2));
+      edgeLight = vec4(axes * (rim.xyz / scale2), rim.w);
+      // Mark only the sunlit summit triangles, using their original rose weight.
+      if (bakedSun > 1.5 && pigment.a > 0. && !night) {
+        edgeLight = vec4(landNormal, 2. + pigment.a * (255. / 124.));
+      }
     #endif
     tint = pigment;
     #if defined(USE_BATCHING) && defined(LOD)
@@ -179,9 +188,43 @@ export const fragmentShader = atmosphere + /* glsl */ `
   varying vec3 nextShadowCoord;
   #ifdef WATER
     uniform float waterOpacity;
+    uniform float waterIOR;
     uniform vec2 resolution;
     uniform sampler2D lakeView;
     uniform bool reflections;
+
+    // Unpolarized air-to-water Fresnel, matching the Cycles Fresnel node.
+    float waterFresnel(float cosine) {
+      float transmitted = sqrt(waterIOR * waterIOR - 1. + cosine * cosine);
+      float parallel = waterIOR * waterIOR * cosine;
+      vec2 r = (vec2(cosine, parallel) - transmitted) / (vec2(cosine, parallel) + transmitted);
+      return .5 * dot(r, r);
+    }
+  #else
+    varying vec4 edgeLight;
+
+    vec3 rimLight(vec3 ray, vec3 toFire) {
+      float weight = edgeLight.w;
+      if (weight == 0.) return vec3(0.);
+      vec3 n = edgeLight.xyz * inversesqrt(max(dot(edgeLight.xyz, edgeLight.xyz), .00001));
+      float edge = clamp(1. - abs(dot(n, ray)), 0., 1.);
+      float rim = edge * edge * edge;
+      if (weight < 0.) {
+        // Aim at the bed of coals 35 cm below the flame tips.
+        vec3 coals = normalize(toFire - vec3(0., 0., .35));
+        float side = clamp(.65 + .65 * dot(n, coals), 0., 1.);
+        return vec3(.67, .24, .055) * (-weight * edge * edge * side * firelight.w);
+      }
+      float side = clamp(.56 + dot(n, sun) + .55 * n.z, 0., 1.);
+      float backlight = .6 + .4 * dot(ray, sun);
+      if (weight > 1.) {
+        return vec3(.34, .09, .13) * ((weight - 2.) * edge * edge * side * backlight * (1. - daylight()));
+      }
+      vec3 color = night ? vec3(.19, .32, .51) * moonlight
+                         : mix(vec3(.53, .31, .135), vec3(.23, .21, .18), daylight());
+      // A slightly wider edge than Cycles keeps thin tufts visible at web resolution.
+      return color * (weight * rim * edge * side * backlight);
+    }
   #endif
 
   vec3 lamplight(vec3 normal) {
@@ -273,6 +316,9 @@ export const fragmentShader = atmosphere + /* glsl */ `
       }
     #endif
     vec3 rgb = pigmentColor * sqrt(ambient + direct + tint.a * 3.1875);
+    #ifndef WATER
+      rgb += rimLight(ray, toFire);
+    #endif
     // Compress highlights on the snowy faces, the clouds and the lit windows.
     vec3 bright = max(rgb - .81, 0.);
     rgb = min(rgb, .81) + bright / (1. + bright * 5.);
@@ -287,12 +333,12 @@ export const fragmentShader = atmosphere + /* glsl */ `
         vec2 tilt = vec2(dot(faceNormal.xy, right), dot(faceNormal.xy, forward));
         environment = texture2D(lakeView, uv + tilt * vec2(.6, -.93)).rgb;
       }
-      float fresnel = pow(clamp(1. + dot(ray, faceNormal), 0., 1.), 4.);
+      float fresnel = waterFresnel(clamp(-dot(ray, faceNormal), 0., 1.));
       alpha = mix(waterOpacity, 1., fresnel);
       // Catch sunlight on upturned facets, even when looking straight down.
       float glint = smoothstep(.0, .05, dot(faceNormal.xy, sun.xy));
       rgb += (night ? vec3(.045, .09, .16) : vec3(.21, .29, .32)) * glint * light;
-      rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, .115 + .81 * fresnel);
+      rgb = mix(rgb * vec3(.88, 1.09, 1.13), environment, mix(.10, 1., fresnel));
       vec3 highlight = night ? vec3(.68, .86, 1.) * moonlight : vec3(.85, .57, .29);
       rgb += highlight * visible * exp(-47. * distance(reflected, sun));
     #endif

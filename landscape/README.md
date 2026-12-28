@@ -79,6 +79,24 @@ follow the slope at shared terrain vertices. Each triangle averages its
 three samples into a flat color. On summit faces the alpha channel of
 `Tint` controls the strength of the rose light in both Cycles and Three.js.
 
+### Fresnel highlights
+
+Render frame **1261** in Cycles to see the warm edge on the lemur's ears
+and shoulders. In the browser, visit **Lotus Point**, select **Lotus**
+and choose **Clockwise** for the same sun angle. The rim cools under
+moonlight and fades with the moon phase. The cattle and cat use the same
+effect. At **Ember Cove**, the kettle and stones follow the flicker of the
+fire. **North Pass** uses the existing rose mask on the summit faces.
+
+[`daylight.py`](model/valley/daylight.py) and [`shaders.js`](../src/shaders.js)
+use smooth normals for the animal and fire highlights while retaining flat
+shading on each face. The `Rim weight` point attribute selects parts within
+a shared mesh. The web export stores its weight alongside the normal, with
+negative weights for firelight. Both renderers use the index of refraction
+in [`water.json`](model/valley/water.json) for the lake and river.
+
+### Cameras
+
 Choose a camera under **Scene Properties → Camera**.
 
 - **Flight** has an editable, fixed 38 mm camera move over frames 1–1681 at 24 fps.

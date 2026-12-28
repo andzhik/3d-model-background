@@ -1,5 +1,6 @@
 {
   "opacity": 0.39,
+  "ior": 1.333,
   "fadeDepth": 4.6,
   "waves": [
     { "kx": 0.48, "ky": 0.81, "amplitude": 0.014, "period": 17.5 },

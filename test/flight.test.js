@@ -826,6 +826,38 @@ test('flying away keeps the lemur moving while in view and skips distant off-scr
   assert.ok(lemur.animate(35))
 })
 
+test('rim lighting follows the animals and fire ring without lighting neighboring props', () => {
+  const { lemur, herd, lakeside } = populate(new Scene(), meshes)
+  const marked = meshes.filter(m => m.rim)
+  assert.deepEqual(marked.map(m => m.name.split(' |')[0]).sort(),
+    ['Bell Meadow', 'Ember Cove', 'Highland', 'Lakeview', 'Lemur'])
+  const n = new Vector3()
+  for (const { name, geometry } of marked) {
+    const { rim, pigment } = geometry.attributes
+    let lit = 0
+    for (let i = 0; i < rim.count; i++) {
+      if (!rim.getW(i)) continue
+      lit++
+      assert.equal(rim.getW(i) < 0, name.startsWith('Ember Cove'), name)
+      assert.equal(pigment.getW(i), 0, name)
+      assert.ok(Math.abs(n.fromBufferAttribute(rim, i).length() - 1) < .01, name)
+    }
+    assert.ok(lit > 0 && lit < rim.count, name)
+  }
+  for (const actor of [lemur, herd, lakeside]) {
+    const { rim } = actor.mesh.geometry.attributes
+    actor.animate(0)
+    const before = rim.array.slice()
+    actor.animate(1.5)
+    let changed = false
+    for (let i = 0; i < rim.count; i++) {
+      assert.equal(rim.array[4 * i + 3], before[4 * i + 3])
+      if (rim.getW(i) && rim.array[4 * i] !== before[4 * i]) changed = true
+    }
+    assert.ok(changed, actor.mesh.name)
+  }
+})
+
 test('North Pass ridge light fades across facets and stays flat within each triangle', () => {
   const { position, pigment } = meshes.find(m => m.name.startsWith('Watershed')).geometry.attributes
   const levels = new Set()

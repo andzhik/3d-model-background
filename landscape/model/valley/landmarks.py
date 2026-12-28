@@ -109,7 +109,8 @@ def landmarks(scene,basin,mats):
         group = collection(f'{i}  |  {name}',scene.collection)
         m = Mesh()
         glow = build(m)
-        obj = m.emit(group,f'{name} | {details}',mats['land'],site)
+        material = {BELL:'coat', EMBER:'fire rim'}.get(site,'land')
+        obj = m.emit(group,f'{name} | {details}',mats[material],site)
         if site==BELL:
             meadow.release(scene,group,mats,site)
         if site==BEND:

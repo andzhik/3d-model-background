@@ -100,6 +100,11 @@ class Mesh:
     def __init__(self):
         self.v, self.f, self.colors = [], [], []
         self.rng = rng
+        self.rim = {}
+
+    def rim_from(self, start, weight):
+        """Mark just the vertices built since start, including during animation."""
+        self.rim.update(dict.fromkeys(range(start,len(self.v)),weight))
 
     def point(self, p):
         self.v.append(Vector(p))
@@ -186,6 +191,9 @@ class Mesh:
         data = bpy.data.meshes.new(name)
         data.from_pydata(self.v, [], self.f)
         data.materials.append(material)
+        if self.rim:
+            mask = data.attributes.new('Rim weight','FLOAT','POINT')
+            mask.data.foreach_set('value',[self.rim.get(i,0) for i in range(len(self.v))])
         attr = data.color_attributes.new(name='Tint', type='BYTE_COLOR', domain='CORNER')
         for face, color, poly in zip(self.f, self.colors, data.polygons, strict=True):
             rgba = (*color, 1)
